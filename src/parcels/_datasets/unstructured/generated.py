@@ -198,7 +198,7 @@ def _wrap_uvw_dataset(uxgrid, u, v, w, zc, zf, time, uv_dim, uv_location, descri
         name="U",
         uxgrid=uxgrid,
         dims=["time", "zc", uv_dim],
-        coords=dict(time=(["time"], time), zc=(["zc"], zc)),
+        coords=dict(time=(["time"], time), zc=(["zc"], zc, {"axis": "Z", "positive": "down"})),
         attrs=dict(
             description=f"zonal velocity ({description})",
             units="degrees/s",
@@ -212,7 +212,7 @@ def _wrap_uvw_dataset(uxgrid, u, v, w, zc, zf, time, uv_dim, uv_location, descri
         name="V",
         uxgrid=uxgrid,
         dims=["time", "zc", uv_dim],
-        coords=dict(time=(["time"], time), zc=(["zc"], zc)),
+        coords=dict(time=(["time"], time), zc=(["zc"], zc, {"axis": "Z", "positive": "down"})),
         attrs=dict(
             description=f"meridional velocity ({description})",
             units="degrees/s",
@@ -226,7 +226,7 @@ def _wrap_uvw_dataset(uxgrid, u, v, w, zc, zf, time, uv_dim, uv_location, descri
         name="W",
         uxgrid=uxgrid,
         dims=["time", "zf", "n_node"],
-        coords=dict(time=(["time"], time), zf=(["zf"], zf)),
+        coords=dict(time=(["time"], time), zf=(["zf"], zf, {"axis": "Z", "positive": "down"})),
         attrs=dict(
             description=f"vertical velocity ({description})",
             units="degrees/s",
