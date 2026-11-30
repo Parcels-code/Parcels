@@ -451,37 +451,6 @@ def assert_all_dimensions_correspond_with_axis(da: xr.DataArray, metadata: sgrid
             )
 
 
-def assert_valid_field_array(da: xr.DataArray, metadata: sgrid.SGrid2DMetadata):
-    """
-    Asserts that for a data array:
-    - All dimensions are associated with a direction on the grid
-    - These directions are T, Z, Y, X and the array is ordered as T, Z, Y, X
-    """
-    dim_to_axis = _get_dim_to_axis_mapping(metadata) | {"time": "T"}
-
-    for dim in da.dims:
-        if dim not in dim_to_axis:
-            raise ValueError(
-                f"Dimension {dim!r} for DataArray {da.name!r} with dims {da.dims} is not associated with a direction on the provided grid."
-            )
-
-    dim_to_axis_for_da = {dim: dim_to_axis[dim] for dim in da.dims}
-    dim_to_axis_for_da = cast(dict[Hashable, ptyping.XgcmAxisDirection], dim_to_axis_for_da)
-
-    # Assert all dimensions are present
-    if set(dim_to_axis_for_da.values()) != {"T", "Z", "Y", "X"}:
-        raise ValueError(
-            f"DataArray {da.name!r} with dims {da.dims} has directions {tuple(dim_to_axis_for_da.values())}."
-            "Expected directions of 'T', 'Z', 'Y', and 'X'."
-        )
-
-    # Assert order is t, z, y, x
-    if list(dim_to_axis_for_da.values()) != ["T", "Z", "Y", "X"]:
-        raise ValueError(
-            f"Dimension order for array {da.name!r} is not valid. Got {tuple(dim_to_axis_for_da.keys())} with associated directions of {tuple(dim_to_axis_for_da.values())}.  Expected directions of ('T', 'Z', 'Y', 'X'). Transpose your array accordingly."
-        )
-
-
 def assert_valid_lat_lon(da_lat, da_lon, metadata: sgrid.SGrid2DMetadata):
     """
     Asserts that the provided longitude and latitude DataArrays are defined appropriately

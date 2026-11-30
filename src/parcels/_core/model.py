@@ -25,6 +25,7 @@ from parcels._core.xgrid import (
 )
 from parcels._logger import logger
 from parcels._python import NOTSET, NotSetType
+from parcels._sgrid.accessor import _get_dim_to_axis_mapping
 from parcels.interpolators import (
     CGrid_Velocity,
     Ux_Velocity,
@@ -200,7 +201,26 @@ class StructuredModelData(ModelData):
         self.assert_valid_model_data()
 
     def assert_valid_field_data(self, field_data: xr.DataArray) -> None:
-        assert_all_field_dims_have_axis(field_data, self.grid.sgrid_metadata)
+        metadata = self.grid.sgrid_metadata
+        assert_all_field_dims_have_axis(field_data, metadata)
+
+        mock_dim_to_axis = {f"mock{axis}": axis for axis in "TZYX"}
+        dim_to_axis = _get_dim_to_axis_mapping(metadata) | {"time": "T"} | mock_dim_to_axis
+        field_axes = [dim_to_axis[str(dim)] for dim in field_data.dims]
+
+        if set(field_axes) != {"T", "Z", "Y", "X"}:
+            raise ValueError(
+                f"DataArray {field_data.name!r} with dims {field_data.dims} has directions {tuple(field_axes)}."
+                "Expected directions of 'T', 'Z', 'Y', and 'X'."
+            )
+
+        if field_axes != ["T", "Z", "Y", "X"]:
+            raise ValueError(
+                f"Dimension order for array {field_data.name!r} is not valid. Got {field_data.dims} with "
+                f"associated directions of {tuple(field_axes)}. Expected directions of ('T', 'Z', 'Y', 'X'). "
+                "Transpose your array accordingly."
+            )
+
         _assert_has_time_coordinate(field_data)
 
     @property
