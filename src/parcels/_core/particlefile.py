@@ -253,6 +253,9 @@ def read_particlefile(path: PathLike, decode_times: bool = True) -> pl.DataFrame
 
     Notes
     -----
+    The full file is read eagerly into memory. Time metadata is read separately
+    from the Parquet schema.
+
     Polars Object columns have more limited operation support than native datetime
     columns. Use ``decode_times=False`` to retain numeric values.
     """
@@ -260,10 +263,10 @@ def read_particlefile(path: PathLike, decode_times: bool = True) -> pl.DataFrame
 
     assert path.suffix == ".parquet", "Only Parquet files are supported"
 
-    table = pq.read_table(path)
+    schema = pq.read_schema(path)
 
     try:
-        time_field = table.field("t")
+        time_field = schema.field("t")
     except KeyError as e:
         raise ValueError(f"Could not find 't' column in parquet file. Are you sure {path=!r} is a particlefile?") from e
 
@@ -282,8 +285,7 @@ def read_particlefile(path: PathLike, decode_times: bool = True) -> pl.DataFrame
     if not decode_times:
         return df
 
-    values = table.column("t").to_numpy()
-
+    values = df["t"].to_numpy()
     if "since" in attrs["units"]:
         var = xr.Variable(("t",), values, attrs)
         decoded = xr.coders.CFDatetimeCoder(time_unit="ns").decode(var).values
