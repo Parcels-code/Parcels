@@ -13,7 +13,6 @@ from tqdm import tqdm
 from parcels._core.kernel import Kernel
 from parcels._core.particle import Particle, create_particle_data
 from parcels._core.particlesetview import ParticleSetView
-from parcels._core.statuscodes import StatusCode
 from parcels._core.utils.time import (
     TimeInterval,
     float_to_datelike,
@@ -290,55 +289,6 @@ class ParticleSet:
         raise NotImplementedError(
             "ParticleSet.from_particlefile is not yet implemented in v4."
         )  # TODO implement this when ParticleFile is implemented in v4
-
-    def data_indices(self, variable_name, compare_values, invert=False):
-        """Get the indices of all particles where the value of `variable_name` equals (one of) `compare_values`.
-
-        Parameters
-        ----------
-        variable_name : str
-            Name of the variable to check.
-        compare_values :
-            Value or list of values to compare to.
-        invert :
-            Whether to invert the selection. I.e., when True,
-            return all indices that do not equal (one of)
-            `compare_values`. (Default value = False)
-
-        Returns
-        -------
-        np.ndarray
-            Numpy array of indices that satisfy the test.
-
-        """
-        compare_values = (
-            np.array([compare_values]) if type(compare_values) not in [list, dict, np.ndarray] else compare_values
-        )
-        return np.where(np.isin(self._data[variable_name], compare_values, invert=invert))[
-            0
-        ]  # TODO check if this can be faster with xarray indexing?
-
-    @property
-    def _error_particles(self):
-        """Get indices of all particles that are in an error state.
-
-        Returns
-        -------
-        indices
-            Indices of error particles.
-        """
-        return np.where(self._data["state"] != StatusCode.Success)[0]
-
-    @property
-    def _num_error_particles(self):
-        """Get the number of particles that are in an error state.
-
-        Returns
-        -------
-        int
-            Number of error particles.
-        """
-        return int(np.sum(self._data["state"] != StatusCode.Success))
 
     def execute(
         self,

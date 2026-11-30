@@ -41,15 +41,6 @@ def _get_xgrid_axes(metadata: sgrid.SGrid2DMetadata, ds_dims: set[str]) -> list[
     return sorted(present, key=_XGRID_AXES_ORDERING.index)
 
 
-def _drop_field_data(ds: xr.Dataset) -> xr.Dataset:
-    """
-    Removes DataArrays from the dataset that are associated with field data so that
-    when passed to the XGCM grid, the object only functions as an in memory representation
-    of the grid.
-    """
-    return ds.drop_vars(set(ds.data_vars) - {"grid"})  # don't drop sgrid metadata
-
-
 def assert_all_field_dims_have_axis(da: xr.DataArray, metadata: sgrid.SGrid2DMetadata) -> None:
     mock_dim_to_axis = {f"mock{ax}": ax for ax in _FIELD_DATA_ORDERING}
     dim_to_axis = _get_dim_to_axis_mapping(metadata) | {"time": "T"} | mock_dim_to_axis
@@ -338,9 +329,6 @@ class XGrid(BaseGrid):
             if axis in axis_to_var
         }
 
-    @property
-    def zonal_periodic(self): ...  # ? hmmm, from v3, do we still need this?
-
     def search(self, z, y, x, ei=None, ti=None, tau=None):
         ds = self._ds
         if self.sgrid_metadata.node_coordinates is not None:
@@ -452,14 +440,6 @@ def get_axis_from_dim_name(metadata: sgrid.SGrid2DMetadata, dim: Hashable) -> pt
     """For a given dimension name in a grid, returns the direction axis it is on."""
     dim_to_axis = _get_dim_to_axis_mapping(metadata) | {"time": "T"}
     return dim_to_axis.get(str(dim))
-
-
-def get_xgcm_position_from_dim_name(metadata: sgrid.SGrid2DMetadata, dim: str) -> ptyping.GridPosition | None:
-    """For a given dimension, returns the GridPosition of the variable in the grid."""
-    try:
-        return get_dim_position(metadata, dim)
-    except ValueError:
-        return None
 
 
 def assert_all_dimensions_correspond_with_axis(da: xr.DataArray, metadata: sgrid.SGrid2DMetadata) -> None:
