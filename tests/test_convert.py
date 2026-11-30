@@ -282,7 +282,7 @@ def test_maybe_flip_w_unknown_direction(standard_name, caplog):
     result = convert._maybe_flip_w_to_positive_depth_direction(ds)
 
     np.testing.assert_array_equal(result["W"].values, [1.0, -2.0])
-    assert "positive W may not be in the same direction as positive depth" in caplog.text
+    assert "Cannot determine the positive direction of W from its standard_name" in caplog.text
 
 
 @pytest.mark.parametrize("positive", [None, "invalid"])
