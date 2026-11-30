@@ -70,6 +70,10 @@ class ParticleFile:
     -------
     ParticleFile
         ParticleFile object that can be used to write particle data to file
+
+    Notes
+    -----
+    Writes with no selected particles do not add a Parquet row group.
     """
 
     def __init__(
@@ -180,9 +184,9 @@ class ParticleFile:
         else:
             indices_to_write = _to_write_particles(particle_data, t)
 
-        self._writer.write_table(
-            pa.table({v.name: pa.array(particle_data[v.name][indices_to_write]) for v in vars_to_write}),
-        )
+        table = pa.table({v.name: pa.array(particle_data[v.name][indices_to_write]) for v in vars_to_write})
+        if table.num_rows:
+            self._writer.write_table(table)
 
     def close(self):
         if self._writer is not None:
