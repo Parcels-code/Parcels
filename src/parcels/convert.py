@@ -780,8 +780,6 @@ def swash_to_sgrid(field_files: dict, dt: int | None = None) -> xr.Dataset:
     coord = scipy.io.loadmat(field_files["coord"])
     lon = coord["Xp"]
     lat = coord["Yp"]
-    XG = lon[0, :]
-    YG = lat[:, 0]
     bot = coord["Botlev"]
 
     patterns = {
@@ -816,7 +814,7 @@ def swash_to_sgrid(field_files: dict, dt: int | None = None) -> xr.Dataset:
 
     nzf = len(indices["ZK"][time_keys[0]])
     nzc = nzf - 1
-    nt, ny, nx = len(times), len(YG), len(XG)
+    nt, ny, nx = len(times), lat.shape[0], lon.shape[1]
 
     watlev = np.full((nt, ny, nx), np.nan, dtype=np.float32)
     U = np.full((nt, nzc, ny, nx), np.nan, dtype=np.float32)
@@ -850,8 +848,8 @@ def swash_to_sgrid(field_files: dict, dt: int | None = None) -> xr.Dataset:
             "XC": (["XC"], np.arange(nx) + 0.5, {"axis": "X"}),
             "YG": (["YG"], np.arange(ny), {"axis": "Y"}),
             "YC": (["YC"], np.arange(ny) + 0.5, {"axis": "Y"}),
-            "lat": (["YG"], lat[:, 0], {"axis": "Y", "units": "m"}),
-            "lon": (["XG"], lon[0], {"axis": "X", "units": "m"}),
+            "lat": (["YG", "XG"], lat, {"axis": "Y", "units": "m"}),
+            "lon": (["YG", "XG"], lon, {"axis": "X", "units": "m"}),
             "time": (["time"], times, {"axis": "T", "units": "ms"}),
             "ZF": (["ZF"], np.arange(nzf), {"axis": "Z", "units": "m"}),
             "ZC": (["ZC"], np.arange(nzc) + 0.5, {"axis": "Z", "units": "m"}),
