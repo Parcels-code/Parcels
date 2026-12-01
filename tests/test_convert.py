@@ -297,6 +297,12 @@ def test_convert_dataset_field_without_matching_variable():
         convert.copernicusmarine_to_sgrid(fields={"U": ds, "V": ds})
 
 
+def test_convert_mom6():
+    ds = datasets_circulation_models["ds_mom6"]
+    ds = convert.mom6_to_sgrid(fields={"U": ds["uo"], "V": ds["vo"]}, coords=ds)
+    FieldSet.from_sgrid_conventions(ds)
+
+
 def test_mom6_to_sgrid_cefi_example():
     U = parcels.tutorial.open_dataset("MOM6_example_data/U")["ssu"]
     V = parcels.tutorial.open_dataset("MOM6_example_data/V")["ssv"]
