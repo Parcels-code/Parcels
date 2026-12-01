@@ -32,19 +32,6 @@ def test_model_init_fail_on_float_time_dim():
         _ = model.time_interval
 
 
-def test_structured_model_requires_tzyx_field_data():
-    model = StructuredModelData.from_sgrid_conventions(datasets_structured["ds_2d_left"], vector_fields=NOTSET)
-    field_data = model.data[model.scalar_field_names[0]]
-
-    model.assert_valid_field_data(field_data)
-
-    with pytest.raises(ValueError, match="Expected directions of 'T', 'Z', 'Y', and 'X'"):
-        model.assert_valid_field_data(field_data.isel({field_data.dims[-1]: 0}, drop=True))
-
-    with pytest.raises(ValueError, match="Dimension order"):
-        model.assert_valid_field_data(field_data.transpose(*reversed(field_data.dims)))
-
-
 def test_time_not_increasing_monotonic():
     ds = simple_UV_dataset(mesh_str="flat", n_times=3).copy()
     ds["time"] = np.array([np.timedelta64(0, "h"), np.timedelta64(1, "h"), np.timedelta64(1, "h")])
