@@ -1,3 +1,8 @@
+from ._base import (
+    ScalarInterpolator,
+    VectorInterpolator,
+    VerticalCoordinateInterpolator,
+)
 from ._uxinterpolators import (
     Ux_Velocity,
     UxConstantEdgeConstantZC,
@@ -25,6 +30,10 @@ from ._xinterpolators import (
 )
 
 __all__ = [  # noqa: RUF022
+    # base interpolators
+    "ScalarInterpolator",
+    "VectorInterpolator",
+    "VerticalCoordinateInterpolator",
     # xinterpolators
     "CGrid_Tracer",
     "CGrid_Velocity",

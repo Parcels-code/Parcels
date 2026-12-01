@@ -27,6 +27,7 @@ from parcels._logger import logger
 from parcels._python import NOTSET, NotSetType
 from parcels.interpolators import (
     CGrid_Velocity,
+    ScalarInterpolator,
     Ux_Velocity,
     UxConstantEdgeConstantZC,
     UxConstantEdgeLinearZF,
@@ -34,10 +35,10 @@ from parcels.interpolators import (
     UxConstantFaceLinearZF,
     UxLinearNodeConstantZC,
     UxLinearNodeLinearZF,
+    VectorInterpolator,
     XLinear,
     XLinear_Velocity,
 )
-from parcels.interpolators._base import ScalarInterpolator, VectorInterpolator
 
 if TYPE_CHECKING:
     import uxarray as ux
