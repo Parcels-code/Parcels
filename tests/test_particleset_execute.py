@@ -22,8 +22,7 @@ from parcels._core.utils.time import timedelta_to_float
 from parcels._datasets.structured.generated import simple_UV_dataset
 from parcels._datasets.structured.generic import datasets as datasets_structured
 from parcels._datasets.unstructured.generic import datasets as datasets_unstructured
-from parcels.interpolators import Ux_Velocity, UxConstantFaceConstantZC
-from parcels.interpolators._base import VectorInterpolator
+from parcels.interpolators import Ux_Velocity, UxConstantFaceConstantZC, VectorInterpolator
 from parcels.kernels import AdvectionEE, AdvectionRK2, AdvectionRK4, AdvectionRK4_3D, AdvectionRK45
 from tests.common_kernels import DoNothing
 from tests.utils import DEFAULT_PARTICLES

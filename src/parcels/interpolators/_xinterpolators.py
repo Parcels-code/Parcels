@@ -12,7 +12,7 @@ import parcels._core.utils.interpolation as i_u
 import parcels._sgrid as sgrid
 import parcels._typing as ptyping
 from parcels._sgrid.accessor import get_dim_position
-from parcels.interpolators._base import ScalarInterpolator, VectorInterpolator, VerticalCoordinateInterpolator
+from parcels.interpolators import ScalarInterpolator, VectorInterpolator, VerticalCoordinateInterpolator
 
 if TYPE_CHECKING:
     from parcels._core._windowed_array import WindowedArray

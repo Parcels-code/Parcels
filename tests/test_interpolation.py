@@ -20,13 +20,13 @@ from parcels._datasets.structured.generated import simple_UV_dataset
 from parcels._sgrid.core import Padding
 from parcels.interpolators import (
     CGrid_Velocity,
+    VectorInterpolator,
     XFreeslip,
     XLinear,
     XLinearInvdistLandTracer,
     XNearest,
     XPartialslip,
 )
-from parcels.interpolators._base import VectorInterpolator
 from parcels.interpolators._xinterpolators import _get_corner_data_Agrid, _get_offsets_dictionary
 from parcels.kernels import AdvectionRK4_3D
 from tests.utils import TEST_DATA
