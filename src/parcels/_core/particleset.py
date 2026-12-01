@@ -11,7 +11,7 @@ import xarray as xr
 from tqdm import tqdm
 
 from parcels._core.kernel import Kernel
-from parcels._core.particle import Particle, create_particle_data
+from parcels._core.particle import Particle, Variable, _create_variable_data, create_particle_data
 from parcels._core.particlesetview import ParticleSetView
 from parcels._core.utils.time import (
     TimeInterval,
@@ -227,6 +227,29 @@ class ParticleSet:
         for d in self._data:
             self._data[d] = np.concatenate((self._data[d], particles._data[d]))
 
+        return self
+
+    def add_variable(self, variables: Variable | list[Variable]):
+        """Add a new variable to this ParticleSet.
+
+        Parameters
+        ----------
+        variable : Variable or list[Variable]
+            Variable or list of Variables to be added to the Particle class.
+            If a list is provided, all variables will be added to the class.
+
+        Returns
+        -------
+        ParticleSet
+            This ParticleSet, with the added variables.
+        """
+        pclass = self._pclass.add_variable(variables)
+        new_variables = pclass.variables[len(self._pclass.variables) :]
+        new_data = self._data.copy()
+        for variable in new_variables:
+            _create_variable_data(var=variable, nparticles=len(self), data=new_data)
+        self._data.update({var.name: new_data[var.name] for var in new_variables})
+        self._pclass = pclass
         return self
 
     def __iadd__(self, particles):
