@@ -184,6 +184,8 @@ class ParticleFile:
         else:
             indices_to_write = _to_write_particles(particle_data, t)
 
+        if indices_to_write is None or len(indices_to_write) == 0:
+            return
         table = pa.table({v.name: pa.array(particle_data[v.name][indices_to_write]) for v in vars_to_write})
         if table.num_rows:
             self._writer.write_table(table)
