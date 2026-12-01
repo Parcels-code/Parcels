@@ -334,8 +334,8 @@ def _mom6():
                     "axis": "Y",
                 },
             ),
-            "xh": (
-                ["xh"],
+            "xq": (
+                ["xq"],
                 np.linspace(-90, 90, X + 1),
                 {
                     "units": "degrees_east",
