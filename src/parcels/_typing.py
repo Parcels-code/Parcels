@@ -8,7 +8,7 @@ used for runtime parameter validation (to ensure users are only using the right 
 
 import os
 from datetime import datetime
-from typing import Literal, get_args
+from typing import Literal
 
 import numpy as np
 from cftime import datetime as cftime_datetime
@@ -33,17 +33,3 @@ def _is_xarray_object(obj):  # with no imports
         return "xarray.core" in obj.__module__
     except AttributeError:
         return False
-
-
-def _validate_against_pure_literal(value, typing_literal):
-    """Uses a Literal type alias to validate.
-
-    Can't be used with ``Literal[...] | None`` etc. as its not a pure literal.
-    """
-    # Xarray objects don't work normally in `in` statements - see https://github.com/pydata/xarray/issues/11209 (this is unlikely to be resolved anytime soon)
-    if _is_xarray_object(value):
-        raise ValueError(f"Invalid input type {type(value)}")
-
-    if value not in get_args(typing_literal):
-        msg = f"Invalid value {value!r}. Valid options are {get_args(typing_literal)!r}"
-        raise ValueError(msg)
