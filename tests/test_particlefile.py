@@ -50,6 +50,20 @@ def test_metadata(fieldset, tmp_parquet):
     assert tab.schema.metadata[b"parcels_kernels"].decode().lower() == "DoNothing DoNothing".lower()
 
 
+def test_particlefile_writes_variables_added_to_pset(fieldset, tmp_parquet):
+    pset = ParticleSet(fieldset, x=0, y=0)
+    pset.add_variable(Variable("sample_var", initial=5.0))
+
+    pset.execute(
+        DoNothing,
+        runtime=np.timedelta64(1, "s"),
+        dt=np.timedelta64(1, "s"),
+        output_file=ParticleFile(tmp_parquet, outputdt=np.timedelta64(1, "s")),
+    )
+
+    np.testing.assert_array_equal(pq.read_table(tmp_parquet)["sample_var"].to_numpy(), [5.0, 5.0])
+
+
 @pytest.mark.parametrize("compression", ["zstd", "gzip", "snappy", "brotli", None])
 def test_compression(fieldset, tmp_parquet, compression):
     pset = ParticleSet(fieldset, pclass=Particle, x=0, y=0)

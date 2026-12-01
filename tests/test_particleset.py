@@ -117,6 +117,33 @@ def test_pset_customvars_on_pset(fieldset, aslist):
         assert np.allclose([p.sample_var2 for p in pset], 10.0)
 
 
+def test_pset_add_variables_after_creation(fieldset):
+    pset = ParticleSet(fieldset, x=[1.0, 2.0], y=[3.0, 4.0])
+    first_particle = pset[0]
+
+    pset.add_variable(
+        [
+            Variable("sample_var", dtype=np.float64, initial=5.0),
+            Variable("copy_x", dtype=np.float64, initial=attrgetter("x")),
+        ]
+    )
+
+    np.testing.assert_array_equal(pset.sample_var, [5.0, 5.0])
+    np.testing.assert_array_equal(pset.copy_x, [1.0, 2.0])
+    np.testing.assert_array_equal(pset.x, [1.0, 2.0])
+    assert first_particle.sample_var == 5.0
+    assert [var.name for var in pset._pclass.variables][-2:] == ["sample_var", "copy_x"]
+
+
+def test_pset_add_variables_rejects_duplicate_names(fieldset):
+    pset = ParticleSet(fieldset, x=[1.0], y=[2.0])
+
+    with pytest.raises(ValueError, match="Variable name already exists: sample_var"):
+        pset.add_variable([Variable("sample_var"), Variable("sample_var")])
+
+    assert "sample_var" not in pset._data
+
+
 def test_pset_custominit_on_pset_attrgetter(fieldset):
     MyParticle = Particle.add_variable(Variable("sample_var", initial=attrgetter("x")))
 

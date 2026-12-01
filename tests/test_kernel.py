@@ -115,13 +115,8 @@ def test_RK45Kernel_error_no_next_dt(fieldset):
 
 
 def test_rk45_kernel_warnings(fieldset):
-    pset = ParticleSet(
-        fieldset=fieldset,
-        pclass=Particle.add_variable(Variable("next_dt", dtype=np.float32, initial=1)),
-        x=[0],
-        y=[0],
-        next_dt=1,
-    )
+    pset = ParticleSet(fieldset=fieldset, x=[0], y=[0])
+    pset.add_variable(Variable("next_dt", dtype=np.float32, initial=1))
     with pytest.warns(KernelWarning):
         pset.execute(AdvectionRK45, runtime=1, dt=1)
 
