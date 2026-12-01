@@ -139,6 +139,24 @@ def test_pfile_array_remove_all_particles(fieldset, tmp_parquet):
 
     df = pd.read_parquet(tmp_parquet)
     assert df["particle_id"].nunique() == npart
+    assert pq.ParquetFile(tmp_parquet).num_row_groups == 1
+
+
+@pytest.mark.parametrize("write_particle", [False, True])
+def test_empty_writes_do_not_create_row_groups(fieldset, tmp_parquet, write_particle):
+    pset = ParticleSet(fieldset, pclass=Particle, x=0, y=0)
+    pfile = ParticleFile(tmp_parquet, outputdt=np.timedelta64(1, "s"))
+    pfile.set_time_interval(fieldset.time_interval)
+    pfile.write(pset, t=0, indices=np.array([], dtype=int))
+    if write_particle:
+        pfile.write(pset, t=0, indices=np.array([0]))
+    pfile.write(pset, t=0, indices=np.array([], dtype=int))
+    pfile.close()
+
+    parquet = pq.ParquetFile(tmp_parquet)
+    assert parquet.metadata.num_rows == int(write_particle)
+    assert parquet.num_row_groups == int(write_particle)
+    assert parcels.read_particlefile(tmp_parquet).height == int(write_particle)
 
 
 def test_write_dtypes_pfile(fieldset, tmp_parquet):

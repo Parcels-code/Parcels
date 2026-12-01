@@ -70,6 +70,10 @@ class ParticleFile:
     -------
     ParticleFile
         ParticleFile object that can be used to write particle data to file
+
+    Notes
+    -----
+    Writes with no selected particles do not add a Parquet row group.
     """
 
     def __init__(
@@ -180,9 +184,11 @@ class ParticleFile:
         else:
             indices_to_write = _to_write_particles(particle_data, t)
 
-        self._writer.write_table(
-            pa.table({v.name: pa.array(particle_data[v.name][indices_to_write]) for v in vars_to_write}),
-        )
+        if indices_to_write is None or len(indices_to_write) == 0:
+            return
+        table = pa.table({v.name: pa.array(particle_data[v.name][indices_to_write]) for v in vars_to_write})
+        if table.num_rows:
+            self._writer.write_table(table)
 
     def close(self):
         if self._writer is not None:
@@ -249,6 +255,9 @@ def read_particlefile(path: PathLike, decode_times: bool = True) -> pl.DataFrame
 
     Notes
     -----
+    The full file is read eagerly into memory. Time metadata is read separately
+    from the Parquet schema.
+
     Polars Object columns have more limited operation support than native datetime
     columns. Use ``decode_times=False`` to retain numeric values.
     """
@@ -256,10 +265,10 @@ def read_particlefile(path: PathLike, decode_times: bool = True) -> pl.DataFrame
 
     assert path.suffix == ".parquet", "Only Parquet files are supported"
 
-    table = pq.read_table(path)
+    schema = pq.read_schema(path)
 
     try:
-        time_field = table.field("t")
+        time_field = schema.field("t")
     except KeyError as e:
         raise ValueError(f"Could not find 't' column in parquet file. Are you sure {path=!r} is a particlefile?") from e
 
@@ -278,8 +287,7 @@ def read_particlefile(path: PathLike, decode_times: bool = True) -> pl.DataFrame
     if not decode_times:
         return df
 
-    values = table.column("t").to_numpy()
-
+    values = df["t"].to_numpy()
     if "since" in attrs["units"]:
         var = xr.Variable(("t",), values, attrs)
         decoded = xr.coders.CFDatetimeCoder(time_unit="ns").decode(var).values
