@@ -19,7 +19,7 @@ from parcels._core.uxgrid import UxGrid
 from parcels._core.warnings import FieldEvalWarning
 from parcels._core.xgrid import XGrid
 from parcels._typing import VectorType
-from parcels.interpolators._base import ScalarInterpolator, VectorInterpolator
+from parcels.interpolators import ScalarInterpolator, VectorInterpolator
 
 if TYPE_CHECKING:
     from parcels._core.model import ModelData

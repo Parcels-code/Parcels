@@ -9,6 +9,7 @@ from parcels._core.mesh import FlatMesh
 from parcels._datasets.structured.generated import simple_UV_sigma_dataset
 from parcels._datasets.unstructured.generated import sigma_coordinate_lattice_dataset
 from parcels.interpolators import (
+    ScalarInterpolator,
     UxConstantFaceConstantZC,
     UxVerticalCoordinateConstantFace,
     UxVerticalCoordinateLinearNode,
@@ -17,7 +18,6 @@ from parcels.interpolators import (
     XVerticalCoordinateLinear,
     XVerticalCoordinateNearest,
 )
-from parcels.interpolators._base import ScalarInterpolator
 from parcels.interpolators._xinterpolators import _get_offsets_dictionary, _position_between_cell_centres
 
 # Time-varying depth used to test the vertical coordinate interpolators. It is linear in level, lateral index and time,
