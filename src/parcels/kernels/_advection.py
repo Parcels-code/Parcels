@@ -4,6 +4,7 @@ import math
 
 import numpy as np
 
+from parcels._core.particle import Variable
 from parcels._core.statuscodes import StatusCode
 from parcels.kernels._integration import RK2, RK4
 
@@ -72,6 +73,9 @@ def AdvectionRK45(particles, fieldset):  # pragma: no cover
     Time-step dt is halved if error is larger than fieldset.RK45_tol,
     and doubled if error is smaller than 1/10th of tolerance.
     """
+    if "next_dt" not in particles:
+        particles.add_variable(Variable("next_dt", dtype=np.float32, initial=particles.dt))
+
     sign_dt = np.sign(particles.dt)
 
     c = [1.0 / 4.0, 3.0 / 8.0, 12.0 / 13.0, 1.0, 1.0 / 2.0]
