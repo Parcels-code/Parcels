@@ -353,7 +353,7 @@ def _update_particle_states_position(field, particles, grid_positions: dict):
                     particles.state,
                 )
         if "Z" in grid_positions:
-            positive = field.grid.depth_positive_direction
+            positive = field.grid.depth_positive_direction.lower()
             surface_bound = LEFT_OUT_OF_BOUNDS if positive == "down" else RIGHT_OUT_OF_BOUNDS
             bottom_bound = RIGHT_OUT_OF_BOUNDS if positive == "down" else LEFT_OUT_OF_BOUNDS
 
