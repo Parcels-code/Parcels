@@ -320,6 +320,29 @@ def test_maybe_flip_w_without_depth_or_w(caplog):
     assert not caplog.records
 
 
+@pytest.mark.parametrize("vertical_coord", ["zf", "zc"])
+def test_maybe_flip_w_with_vertical_coordinate(vertical_coord):
+    ds = xr.Dataset(
+        {"W": ((vertical_coord,), [1.0, -2.0], {"standard_name": "upward_sea_water_velocity"})},
+        coords={vertical_coord: (vertical_coord, [0.0, 1.0], {"positive": "down"})},
+    )
+
+    result = convert._maybe_flip_w_to_positive_depth_direction(ds)
+
+    np.testing.assert_array_equal(result["W"].values, [-1.0, 2.0])
+
+
+def test_maybe_flip_w_uses_next_coordinate_when_positive_is_missing():
+    ds = xr.Dataset(
+        {"W": ("zf", [1.0, -2.0], {"standard_name": "upward_sea_water_velocity"})},
+        coords={"zf": ("zf", [0.0, 1.0]), "zc": ("zc", [0.5], {"positive": "down"})},
+    )
+
+    result = convert._maybe_flip_w_to_positive_depth_direction(ds)
+
+    np.testing.assert_array_equal(result["W"].values, [-1.0, 2.0])
+
+
 @pytest.mark.parametrize("converter", ["nemo_to_sgrid", "copernicusmarine_to_sgrid"])
 def test_convert_w_direction_matches_depth(converter):
     if converter == "nemo_to_sgrid":

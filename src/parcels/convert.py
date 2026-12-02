@@ -329,7 +329,11 @@ def _maybe_flip_w_to_positive_depth_direction(ds: xr.Dataset) -> xr.Dataset:
     if "W" not in ds.data_vars:
         return ds
 
-    positive = ds["depth"].attrs.get("positive") if "depth" in ds else None
+    positive = None
+    for name in ("depth", "zf", "zc"):
+        if name in ds and "positive" in ds[name].attrs:
+            positive = ds[name].attrs["positive"]
+            break
     positive = positive.lower() if isinstance(positive, str) else None
 
     standard_name = ds["W"].attrs.get("standard_name", "")
