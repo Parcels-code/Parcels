@@ -329,19 +329,21 @@ def _maybe_flip_w_to_positive_depth_direction(ds: xr.Dataset) -> xr.Dataset:
     if "W" not in ds.data_vars:
         return ds
 
+    positive = ds["depth"].attrs.get("positive") if "depth" in ds else None
+    positive = positive.lower() if isinstance(positive, str) else None
+
     standard_name = ds["W"].attrs.get("standard_name", "")
     standard_name = standard_name.lower() if isinstance(standard_name, str) else ""
     upward = "upward" in standard_name
     downward = "downward" in standard_name
-    if upward == downward:
+    if (upward == downward) and (positive not in ["up"]):
         logger.warning(
             "Cannot determine the positive direction of W from its standard_name. "
+            "Since the positive direction of depth is not 'up', it could be that W is in the opposite direction as expected. "
             "Be careful to confirm that positive W is in the same direction as positive depth."
         )
         return ds
 
-    positive = ds["depth"].attrs.get("positive") if "depth" in ds else None
-    positive = positive.lower() if isinstance(positive, str) else None
     if positive not in ("up", "down"):
         logger.warning(
             "Cannot determine the positive direction of depth from its positive attribute. "
