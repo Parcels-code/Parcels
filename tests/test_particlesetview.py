@@ -4,6 +4,18 @@ from parcels import Particle, ParticleSet, Variable
 from parcels._core.statuscodes import StatusCode
 
 
+def test_add_variable_through_particle_set_view(fieldset):
+    pset = ParticleSet(fieldset, x=[0, 1, 2], y=[0, 0, 0])
+    pset.dt = np.array([1.0, 2.0, 3.0])
+    view = pset[np.array([True, False, True])]
+    assert "next_dt" not in view
+
+    view.add_variable(Variable("next_dt", dtype=np.float32, initial=view.dt))
+
+    np.testing.assert_array_equal(pset.next_dt, [1.0, 2.0, 3.0])
+    assert "next_dt" in view
+
+
 def test_execution_changing_particle_mask(fieldset):
     """Test that particle masks can change during kernel execution."""
     npart = 10

@@ -12,7 +12,7 @@ from tqdm import tqdm
 
 from parcels._core.kernel import Kernel
 from parcels._core.particle import Particle, Variable, _create_variable_data, create_particle_data
-from parcels._core.particlesetview import ParticleSetView
+from parcels._core.particlesetview import ParticleSetView, ParticleSetViewArray
 from parcels._core.utils.time import (
     TimeInterval,
     float_to_datelike,
@@ -169,7 +169,7 @@ class ParticleSet:
 
     def __getitem__(self, index):
         """Get a single particle by index."""
-        return ParticleSetView(self._data, index=index, pclass=self._pclass)
+        return ParticleSetView(self._data, index=index, pclass=self._pclass, pset=self)
 
     def __setattr__(self, name, value):
         if name in ["_data"]:
@@ -247,7 +247,13 @@ class ParticleSet:
         new_variables = pclass.variables[len(self._pclass.variables) :]
         new_data = self._data.copy()
         for variable in new_variables:
-            _create_variable_data(var=variable, nparticles=len(self), data=new_data)
+            if isinstance(variable.initial, ParticleSetViewArray):
+                if variable.initial._data is not self._data:
+                    raise ValueError("Initial values from a ParticleSetView must belong to this ParticleSet.")
+                values = variable.initial._data[variable.initial._name]
+                new_data[variable.name] = values.astype(variable.dtype, copy=True)
+            else:
+                _create_variable_data(var=variable, nparticles=len(self), data=new_data)
         self._data.update({var.name: new_data[var.name] for var in new_variables})
         self._pclass = pclass
         return self
