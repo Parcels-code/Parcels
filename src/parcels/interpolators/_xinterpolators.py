@@ -15,7 +15,6 @@ from parcels._sgrid.accessor import get_dim_position
 from parcels.interpolators import ScalarInterpolator, VectorInterpolator, VerticalCoordinateInterpolator
 
 if TYPE_CHECKING:
-    from parcels._core._windowed_array import WindowedArray
     from parcels._core.field import Field, VectorField
     from parcels._core.xgrid import XGrid
 
@@ -24,7 +23,7 @@ _CORNER_AXES: tuple[ptyping.XgcmAxisDirection, ...] = ("T", "Z", "Y", "X")
 
 
 def _gather_corners(
-    data: xr.DataArray | WindowedArray,
+    data: xr.DataArray,
     axis_dim: dict[ptyping.XgridAxis, str],
     levels: dict[ptyping.XgcmAxisDirection, tuple[np.ndarray, ...]],
     npart: int,
@@ -38,7 +37,7 @@ def _gather_corners(
 
     Parameters
     ----------
-    data : xr.DataArray or WindowedArray
+    data : xr.DataArray
         Field data, with dimensions ordered ``(time, Z, Y, X)``.
     axis_dim : dict
         Maps ``"X"``, ``"Y"`` and ``"Z"`` to dimension names. The ``"T"``
@@ -77,7 +76,7 @@ def _gather_corners(
 
 
 def _get_corner_data_Agrid(
-    data: xr.DataArray | WindowedArray,
+    data: xr.DataArray,
     ti: np.ndarray,
     zi: np.ndarray,
     yi: np.ndarray,
