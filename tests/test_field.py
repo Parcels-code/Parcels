@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 import numpy as np
 import pytest
 import xarray as xr
@@ -41,11 +43,15 @@ def test_field_init_param_types():
 
 
 def test_field_repr(fieldset):
-    Matches(r"Field\(name=.*, model=.*\)").assert_matches(repr(fieldset.U))
+    Matches(
+        r"<Field 'U'>\n    Parcels attributes:.*interp_method +: .*DataArray:.*<XGrid>", flags=re.DOTALL
+    ).assert_matches(repr(fieldset.U))
 
 
 def test_vectorfield_repr(fieldset):
-    Matches(r"\<.*VectorField object at.*\>").assert_matches(repr(fieldset.UV))
+    Matches(r"<VectorField 'UV'>\n    Parcels attributes:.*vector_type +: '2D'", flags=re.DOTALL).assert_matches(
+        repr(fieldset.UV)
+    )
 
 
 def test_vectorfield_init_different_time_intervals():

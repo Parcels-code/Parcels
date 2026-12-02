@@ -1,4 +1,5 @@
 import itertools
+import re
 from collections import namedtuple
 
 import numpy as np
@@ -60,7 +61,9 @@ def test_grid_init_param_types(ds):
 
 
 def test_xgrid_repr(fieldset):
-    Matches(r"\<.*XGrid object at.*\>").assert_matches(repr(fieldset.U.grid))
+    Matches(r"<XGrid>\n    Parcels attributes:.*mesh +: .*SGRID Metadata:", flags=re.DOTALL).assert_matches(
+        repr(fieldset.U.grid)
+    )
 
 
 @pytest.mark.parametrize("ds, attr, expected", test_cases)

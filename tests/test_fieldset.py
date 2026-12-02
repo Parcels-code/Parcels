@@ -1,3 +1,4 @@
+import re
 from io import StringIO
 
 import cf_xarray  # noqa: F401
@@ -49,7 +50,9 @@ def test_fieldset_init_wrong_types():
 
 
 def test_fieldset_repr(fieldset):
-    Matches(r"\<.*FieldSet object at.*\>").assert_matches(repr(fieldset))
+    Matches(r"<FieldSet>\n    fields:.*vectorfields:.*<VectorField 'UV'>", flags=re.DOTALL).assert_matches(
+        repr(fieldset)
+    )
 
 
 def test_fieldset_add_context(fieldset):
