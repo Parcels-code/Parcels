@@ -82,7 +82,7 @@ To find the value of a {py:obj}`parcels.Field` at any particle location, Parcels
 Once the environment has a {py:obj}`parcels.FieldSet` object, you can start defining your particles in a **{py:obj}`parcels.ParticleSet`** object. This object requires:
 
 1. The {py:obj}`parcels.FieldSet` object in which the particles will be released.
-2. The type of {py:obj}`parcels.Particle`: A default `Particle` or a custom `Particle`-type with additional {py:obj}`parcels.Variable`s (see the [custom kernel example](custom-kernel)).
+2. The type of {py:obj}`parcels.Particle`: A default `Particle` or a custom `Particle`-type with additional {py:obj}`parcels.Variable`s (see below).
 3. Initial conditions for each {py:obj}`parcels.Variable` defined in the {py:obj}`parcels.Particle`, most notably the release coordinates of `t`, `z`, `y` and `x`.
 
 ```python
@@ -95,6 +95,17 @@ x = np.array([0])
 pset = parcels.ParticleSet(
     fieldset=fieldset, pclass=parcels.Particle, t=t, z=z, y=y, x=x
 )
+```
+
+You can also add extra variables to your particles by defining a custom {py:obj}`parcels.Particle` class with (a list of) additional {py:obj}`parcels.Variable`s.
+
+```python
+# Create a custom Particle object with an "age" variable
+CustomParticle = parcels.Particle.add_variable([parcels.Variable("age", initial=0)])
+```
+
+```{note}
+It is also possible to add a custom `Variable` to particles after the `ParticleSet` has been created, using the {py:func}`parcels.ParticleSet.add_variable` method. However, it is not possible to write these new variables to a `ParticleFile`, because the parquet schema is fixed at the time of file creation.
 ```
 
 ```{admonition} 🖥️ Learn more about how to create ParticleSets
@@ -140,10 +151,6 @@ It is advised _not_ to update the particle coordinates (`particles.t`, `particle
 We can write custom kernels to add many different types of 'behaviour' to the particles. To do so, we write a function with two arguments: `particles` and `fieldset`. We can then write any computation as a function of any variables defined in the `Particle` and any `Field` defined in the `FieldSet`. Kernels can then be combined by creating a `list` of the kernels. The kernels are executed in order:
 
 ```python
-# Create a custom Particle object with an "age" variable
-CustomParticle = parcels.Particle.add_variable(parcels.Variable("age", initial=0))
-
-
 # Create a custom kernel which keeps track of the particle age
 def Age(particles, fieldset):
     particles.age += particles.dt
