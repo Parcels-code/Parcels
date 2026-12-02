@@ -26,6 +26,7 @@ from parcels._core.xgrid import (
 from parcels._logger import logger
 from parcels._python import NOTSET, NotSetType
 from parcels.interpolators import (
+    BGrid_Velocity,
     CGrid_Velocity,
     ScalarInterpolator,
     Ux_Velocity,
@@ -227,9 +228,12 @@ class StructuredModelData(ModelData):
         for vfield_name, components in self.vector_field_components.items():
             interp_method = self.field_to_interpolator.get(vfield_name)
             if interp_method is None:
-                interp_method = (
-                    XLinear_Velocity() if _is_agrid(self.data, u=components[0], v=components[1]) else CGrid_Velocity()
-                )
+                if _is_bgrid(self.data, self.grid.sgrid_metadata, components):
+                    interp_method = BGrid_Velocity()
+                elif _is_agrid(self.data, u=components[0], v=components[1]):
+                    interp_method = XLinear_Velocity()
+                else:
+                    interp_method = CGrid_Velocity()
 
             component_fields = [single_fields[name] for name in components]
             vector_fields[vfield_name] = VectorField(vfield_name, *component_fields, interp_method=interp_method)  # type:ignore[misc,arg-type]
@@ -581,6 +585,25 @@ def _select_uxinterpolator(da: ux.UxDataArray):
             return supported_uxinterp_mapping[key]
 
     return None
+
+
+def _is_bgrid(ds: xr.Dataset, metadata: sgrid.SGrid2DMetadata, components: Sequence[str]) -> bool:
+    """Check if the velocities are on a B-grid (e.g., MOM5).
+
+    On a B-grid, U and V are both on the horizontal nodes (the corners of the cells), while W is on the horizontal
+    faces (the centres of the cells), and U and V are on the vertical faces (the vertical centres of the cells).
+    Without W and a vertical axis, the velocities can't be told apart from an A-grid, where the interpolation in the
+    horizontal is the same.
+    """
+    u, v = components[0], components[1]
+    if set(ds[u].dims) != set(ds[v].dims):
+        return False
+    fnp_x, fnp_y = metadata.face_dimensions
+    if not {fnp_x.node, fnp_y.node} <= set(ds[u].dims):
+        return False
+    if len(components) == 3 and {fnp_x.face, fnp_y.face} <= set(ds[components[2]].dims):
+        return True
+    return metadata.vertical_dimensions is not None and metadata.vertical_dimensions[0].face in ds[u].dims
 
 
 def _is_agrid(ds: xr.Dataset, u: str, v: str) -> bool:

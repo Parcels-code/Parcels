@@ -523,3 +523,180 @@ def test_normalize_fields_warns_about_other_variables(caplog):
 
     xr.testing.assert_identical(result["U"], ds["U"])
     assert "other data variables are ignored for this entry: ['V']" in caplog.text
+
+
+def _mom5_synthetic(nx=6, ny=5, ntime=2):
+    """Small MOM5-like B-grid: U and V on (st_ocean, yu_ocean, xu_ocean), W on (sw_ocean, yt_ocean, xt_ocean)
+    and tracers on (st_ocean, yt_ocean, xt_ocean). Tracer cell i lies between corners i-1 and i."""
+    xu = np.linspace(-100.0, -95.0, nx)
+    yu = np.linspace(-65.0, -60.0, ny)
+    xt = xu - 0.5 * (xu[1] - xu[0])
+    yt = yu - 0.5 * (yu[1] - yu[0])
+    sw = np.array([10.0, 30.0, 60.0])
+    st = np.array([5.0, 20.0, 45.0])
+    time = np.array(["2000-01-01", "2000-01-02", "2000-01-03"], dtype="datetime64[ns]")[:ntime]
+
+    i = np.arange(nx)[None, None, None, :]
+    k = np.arange(3)[None, :, None, None]
+    shape = (ntime, 3, ny, nx)
+
+    def coord(name, values, units, **attrs):
+        return xr.DataArray(values, dims=name, attrs={"units": units, **attrs})
+
+    coords_u = {
+        "time": time,
+        "st_ocean": coord("st_ocean", st, "meters", positive="down"),
+        "yu_ocean": coord("yu_ocean", yu, "degrees_N"),
+        "xu_ocean": coord("xu_ocean", xu, "degrees_E"),
+    }
+    coords_wt = {
+        "time": time,
+        "sw_ocean": coord("sw_ocean", sw, "meters", positive="down"),
+        "yt_ocean": coord("yt_ocean", yt, "degrees_N"),
+        "xt_ocean": coord("xt_ocean", xt, "degrees_E"),
+    }
+    coords_t = {
+        "time": time,
+        "st_ocean": coords_u["st_ocean"],
+        "yt_ocean": coords_wt["yt_ocean"],
+        "xt_ocean": coords_wt["xt_ocean"],
+    }
+
+    # U and V change with the corner index along X and with the vertical level; wt (positive upward) changes with the
+    # vertical index and with the tracer cell index along X
+    u = xr.DataArray(np.broadcast_to(0.1 + 0.01 * i + 0.1 * k, shape), dims=list(coords_u), coords=coords_u, name="u")
+    v = xr.DataArray(np.broadcast_to(0.05 - 0.01 * i + 0.1 * k, shape), dims=list(coords_u), coords=coords_u, name="v")
+    wt = xr.DataArray(
+        np.broadcast_to(1e-4 * (k + 1) + 1e-5 * i, shape),
+        dims=list(coords_wt),
+        coords=coords_wt,
+        name="wt",
+        attrs={"units": "m/sec"},
+    )
+    temp = xr.DataArray(np.broadcast_to(10.0 - k + 0.0 * i, shape), dims=list(coords_t), coords=coords_t, name="temp")
+    return u, v, wt, temp
+
+
+def test_mom5_to_sgrid():
+    u, v, wt, temp = _mom5_synthetic()
+    ds = convert.mom5_to_sgrid(fields={"U": u, "V": v, "W": wt, "T": temp})
+
+    assert ds["grid"].attrs == {
+        "cf_role": "grid_topology",
+        "topology_dimension": 2,
+        "node_dimensions": "xu_ocean yu_ocean",
+        "face_dimensions": "xt_ocean:xu_ocean (padding:low) yt_ocean:yu_ocean (padding:low)",
+        "vertical_dimensions": "st_ocean:depth (padding:none)",
+        "node_coordinates": "lon lat",
+    }
+    # the sea surface is added as the first vertical node, where W is zero
+    np.testing.assert_array_equal(ds["depth"].values, [0.0, 10.0, 30.0, 60.0])
+    assert ds["depth"].attrs["positive"] == "down"
+    np.testing.assert_array_equal(ds["W"].isel(depth=0).values, 0.0)
+    # wt is positive upward, W is positive downward like depth
+    np.testing.assert_allclose(ds["W"].isel(depth=slice(1, None)).values, -wt.values)
+    np.testing.assert_array_equal(ds["lon"].values, u["xu_ocean"].values)
+    assert ds["lon"].attrs["units"] == "degrees"
+
+    fieldset = FieldSet.from_sgrid_conventions(ds)
+    assert isinstance(fieldset.UVW.interp_method, parcels.interpolators.BGrid_Velocity)
+    assert isinstance(fieldset.UV.interp_method, parcels.interpolators.BGrid_Velocity)
+
+
+def test_mom5_to_sgrid_2d():
+    u, v, _, _ = _mom5_synthetic()
+    ds = convert.mom5_to_sgrid(fields={"U": u.isel(st_ocean=0), "V": v.isel(st_ocean=0)})
+
+    assert "vertical_dimensions" not in ds["grid"].attrs
+    fieldset = FieldSet.from_sgrid_conventions(ds)
+
+    # at the surface, U and V are only interpolated in the horizontal, as on an A-grid
+    assert isinstance(fieldset.UV.interp_method, parcels.interpolators.XLinear_Velocity)
+    pset = parcels.ParticleSet(fieldset, x=[-98.0], y=[-62.0])
+    pset.execute(parcels.kernels.AdvectionRK2, runtime=np.timedelta64(1, "D"), dt=np.timedelta64(1, "h"))
+    assert np.isfinite(pset.x).all() and np.isfinite(pset.y).all()
+    assert pset.x[0] > -98.0
+
+
+def test_mom5_to_sgrid_3d_needs_sw_ocean():
+    u, v, wt, _ = _mom5_synthetic()
+    with pytest.raises(ValueError, match="'sw_ocean' is missing"):
+        convert.mom5_to_sgrid(fields={"U": u, "V": v})
+
+    ds = convert.mom5_to_sgrid(fields={"U": u, "V": v}, coords=wt.to_dataset())
+    np.testing.assert_array_equal(ds["depth"].values, [0.0, 10.0, 30.0, 60.0])
+    assert "W" not in ds
+    fieldset = FieldSet.from_sgrid_conventions(ds)
+    assert isinstance(fieldset.UV.interp_method, parcels.interpolators.BGrid_Velocity)
+
+
+def test_mom5_to_sgrid_inconsistent_sizes():
+    u, v, wt, _ = _mom5_synthetic()
+    with pytest.raises(ValueError, match="Unexpected MOM5 grid sizes"):
+        convert.mom5_to_sgrid(fields={"U": u, "V": v, "W": wt.isel(xt_ocean=slice(1, None))})
+
+
+def test_mom5_to_sgrid_does_not_modify_input_w():
+    u, v, wt, _ = _mom5_synthetic()
+    wt_before = wt.copy(deep=True)
+    convert.mom5_to_sgrid(fields={"U": u, "V": v, "W": wt})
+    xr.testing.assert_identical(wt, wt_before)
+
+
+@pytest.mark.parametrize(
+    "x, y, z",
+    [
+        (-98.2, -62.3, 7.0),  # in the first vertical cell, between the surface and sw_ocean[0]
+        (-96.4, -61.1, 25.0),
+        (-99.9, -64.6, 59.0),
+    ],
+)
+def test_bgrid_velocity_interpolation(x, y, z):
+    u, v, wt, _ = _mom5_synthetic()
+    ds = convert.mom5_to_sgrid(fields={"U": u, "V": v, "W": wt})
+    fieldset = FieldSet.from_sgrid_conventions(ds)
+
+    xu = u["xu_ocean"].values
+    i = np.searchsorted(xu, x) - 1  # corner to the west of the particle
+    xsi = (x - xu[i]) / (xu[i + 1] - xu[i])
+    nodes = np.array([0.0, 10.0, 30.0, 60.0])
+    k = np.searchsorted(nodes, z) - 1  # vertical cell of the particle
+    zeta = (z - nodes[k]) / (nodes[k + 1] - nodes[k])
+
+    # U and V: bilinear between the corners (here they only change along X), using the values of the cell's level
+    u_expected = 0.1 + 0.01 * (i + xsi) + 0.1 * k
+    v_expected = 0.05 - 0.01 * (i + xsi) + 0.1 * k
+    # W: linear between the top and the bottom of the cell, using the values of the tracer cell (i + 1) the particle
+    # is in. W is zero at the surface, and is -wt (positive downward) below
+    wt_nodes = np.concatenate([[0.0], 1e-4 * (np.arange(3) + 1) + 1e-5 * (i + 1)])
+    w_expected = -((1 - zeta) * wt_nodes[k] + zeta * wt_nodes[k + 1])
+
+    deg2m = 1852 * 60.0
+    uvw = fieldset.UVW[0.0, z, y, x]
+    np.testing.assert_allclose(uvw[0], u_expected / (deg2m * np.cos(np.radians(y))), rtol=1e-6)
+    np.testing.assert_allclose(uvw[1], v_expected / deg2m, rtol=1e-6)
+    np.testing.assert_allclose(uvw[2], w_expected, rtol=1e-6)
+
+
+def test_mom5_advection_3d():
+    u, v, wt, temp = _mom5_synthetic()
+    ds = convert.mom5_to_sgrid(fields={"U": u, "V": v, "W": wt, "T": temp})
+    fieldset = FieldSet.from_sgrid_conventions(ds)
+    fieldset.T.interp_method = parcels.interpolators.CGrid_Tracer()
+
+    pset = parcels.ParticleSet(fieldset, x=[-98.0, -97.0], y=[-62.0, -61.0], z=[15.0, 40.0])
+    pset.execute(parcels.kernels.AdvectionRK2_3D, runtime=np.timedelta64(12, "h"), dt=np.timedelta64(1, "h"))
+
+    assert np.isfinite(pset.x).all() and np.isfinite(pset.y).all() and np.isfinite(pset.z).all()
+    assert (pset.x > [-98.0, -97.0]).all()  # U is positive
+    assert (pset.z < [15.0, 40.0]).all()  # wt is positive (upward), so the particles rise
+
+
+def test_mom5_tracer_is_constant_in_cell():
+    u, v, wt, temp = _mom5_synthetic()
+    ds = convert.mom5_to_sgrid(fields={"U": u, "V": v, "W": wt, "T": temp})
+    fieldset = FieldSet.from_sgrid_conventions(ds)
+    fieldset.T.interp_method = parcels.interpolators.CGrid_Tracer()
+
+    # temp is 10 - k in vertical cell k, which is between the vertical nodes [0, 10, 30, 60]
+    np.testing.assert_array_equal(fieldset.T[0.0, [5.0, 15.0, 40.0], [-62.0] * 3, [-98.0] * 3], [10.0, 9.0, 8.0])

@@ -122,6 +122,29 @@ _MOM6_DIMENSION_COORD_NAMES: list[str] = [
     "geolat_c",
 ]
 
+_MOM5 = _ModelConventions(
+    axis_varnames={
+        "xu_ocean": "X",
+        "xt_ocean": "X",
+        "yu_ocean": "Y",
+        "yt_ocean": "Y",
+        "depth": "Z",
+        "st_ocean": "Z",
+        "time": "T",
+    },
+)
+
+# Dimensions and coordinates kept in the MOM5 output (others are dropped)
+_MOM5_DIMENSION_COORD_NAMES: list[str] = [
+    "time",
+    "xu_ocean",
+    "yu_ocean",
+    "xt_ocean",
+    "yt_ocean",
+    "st_ocean",
+    "depth",
+]
+
 _MITGCM = _ModelConventions(
     expected_coords=[(name, _Status.REQUIRED) for name in ["XG", "YG", "Zl"]],
     varnames_mapping={
@@ -322,6 +345,33 @@ def _normalize_fields(fields: dict[str, xr.Dataset | xr.DataArray]) -> dict[str,
         else:
             normalized[name] = field.rename(name)
     return normalized
+
+
+def _add_mom5_surface_node(
+    field_das: dict[str, xr.DataArray], coords: xr.Dataset | None
+) -> tuple[dict[str, xr.DataArray], xr.DataArray | None]:
+    """Make the vertical nodes of MOM5 output: the sea surface followed by the bottoms of the cells (``sw_ocean``).
+
+    MOM5 saves the vertical velocity ``wt`` at the bottom of each tracer cell (``sw_ocean``), so the top of the
+    first cell (the sea surface) is not in the output. Parcels needs it as the first vertical node to find particles
+    in the top half of the first cell. The vertical velocity there is zero. Fields on ``sw_ocean`` get a zero
+    added at the surface, and ``sw_ocean`` is renamed to ``depth``.
+    """
+    sources = list(field_das.values()) + ([coords] if coords is not None else [])
+    sw_ocean = next((source["sw_ocean"] for source in sources if "sw_ocean" in source.coords), None)
+    if sw_ocean is None:
+        return field_das, None
+
+    depth = xr.DataArray(
+        np.concatenate([[0.0], sw_ocean.values]),
+        dims="depth",
+        attrs={"units": sw_ocean.attrs.get("units", "m"), "positive": "down"},
+    )
+    for name, field_da in field_das.items():
+        if "sw_ocean" in field_da.dims:
+            field_da = field_da.pad(sw_ocean=(1, 0), constant_values=0.0).drop_vars("sw_ocean")
+            field_das[name] = field_da.rename(sw_ocean="depth").assign_coords(depth=depth)
+    return field_das, depth
 
 
 def _maybe_flip_w_to_positive_depth_direction(ds: xr.Dataset) -> xr.Dataset:
@@ -538,6 +588,110 @@ def mom6_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.Da
 
     # Use lon and lat for internal naming
     ds = ds.sgrid.rename({"geolat_c": "lat", "geolon_c": "lon"})
+    return ds
+
+
+def mom5_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.Dataset | None = None) -> xr.Dataset:
+    """Create an sgrid-compliant xarray.Dataset from a dataset of MOM5 netcdf files.
+
+    Parameters
+    ----------
+    fields : dict[str, xr.Dataset | xr.DataArray]
+        Dictionary mapping Parcels field names (e.g., "U", "V") to xarray.DataArray objects as obtained from a
+        set of MOM5 netcdf files, e.g. ``{"U": ds["u"], "V": ds["v"], "W": ds["wt"], "T": ds["temp"]}``. An
+        xarray.Dataset can be given instead of a DataArray if it contains a variable with the field name, which
+        is then used (e.g., ``{"U": ds_u}`` uses ``ds_u["U"]``). U and V must be on ``(yu_ocean, xu_ocean)``,
+        W on ``(sw_ocean, yt_ocean, xt_ocean)``, and tracers on ``(yt_ocean, xt_ocean)``.
+    coords : xarray.Dataset, optional
+        xarray.Dataset with the ``sw_ocean`` coordinate (the depths of the bottoms of the cells). This is only needed
+        for 3D fields without W, since W already has ``sw_ocean``.
+
+    Returns
+    -------
+    xarray.Dataset
+        Dataset object following SGRID conventions to be (optionally) modified and passed to a FieldSet constructor.
+
+    Notes
+    -----
+    MOM5 (https://github.com/mom-ocean/MOM5) uses an Arakawa B-grid. U and V are on the corners of the tracer
+    cells, at (``xu_ocean``, ``yu_ocean``), and tracer cell ``i`` lies between corners ``i-1`` and ``i``.
+    Vertically, U, V and the tracers are at the centres of the cells (``st_ocean``), and W is at the
+    bottoms of the cells (``sw_ocean``). The sea surface, where W is zero, is added as the first vertical node,
+    so the ``depth`` of the vertical nodes is ``[0, *sw_ocean]``.
+
+    The velocities on a B-grid need the :class:`parcels.interpolators.BGrid_Velocity` interpolator, which
+    :meth:`parcels.FieldSet.from_sgrid_conventions` uses by default for this dataset. Use
+    :class:`parcels.interpolators.CGrid_Tracer` for tracers, which are at the centres of the cells as on a C-grid.
+
+    The node coordinates are the one-dimensional ``xu_ocean`` and ``yu_ocean``. On a tripolar grid (as in
+    ACCESS-OM2), these are the actual longitudes and latitudes only south of the tripolar region, where the grid
+    is a regular latitude-longitude grid, and U and V are eastward and northward only there too.
+
+    MOM5 output does not have a periodic halo. For a global domain, you can add one (e.g., with
+    ``xarray.Dataset.pad(..., mode="wrap")`` along ``xu_ocean`` and ``xt_ocean``, shifting the longitudes of the
+    halo by 360 degrees) and a kernel that moves particles across the periodic boundary.
+
+    The vertical velocity of MOM5 (``wt``) is positive upward, so W is negated, since depth is positive downward.
+    """
+    field_das = {name: da.reset_coords(drop=True) for name, da in _normalize_fields(fields).items()}
+    field_das, depth = _add_mom5_surface_node(field_das, coords)
+
+    if any("st_ocean" in da.dims for da in field_das.values()) and depth is None:
+        raise ValueError(
+            "The fields have a vertical dimension (st_ocean), but 'sw_ocean' is missing. The depths of the bottoms of "
+            "the cells are needed for the vertical grid. Either pass the W field (e.g., fields={..., 'W': ds['wt']}) "
+            "or pass a dataset with 'sw_ocean' as coords (e.g., coords=ds_wt)."
+        )
+
+    ds = xr.merge(list(field_das.values()), join="exact", compat="override")
+    if depth is not None and "depth" not in ds.dims:
+        ds = ds.assign_coords(depth=depth)
+    ds.attrs.clear()  # Clear global attributes from the merging
+
+    for face, node in [("xt_ocean", "xu_ocean"), ("yt_ocean", "yu_ocean"), ("st_ocean", "depth")]:
+        expected_face_size = ds.sizes.get(node, 0) - 1 if face == "st_ocean" else ds.sizes.get(node, 0)
+        if face in ds.dims and node in ds.dims and ds.sizes[face] != expected_face_size:
+            raise ValueError(
+                f"Unexpected MOM5 grid sizes: {face}={ds.sizes[face]}, {node}={ds.sizes[node]}. "
+                "When subsetting MOM5 output, select the same indices along the t-cell and u-cell dimensions "
+                "(e.g., xt_ocean and xu_ocean) and all the depths."
+            )
+
+    if "xu_ocean" not in ds.dims or "yu_ocean" not in ds.dims:
+        raise ValueError(
+            "The MOM5 output needs the dimensions 'xu_ocean' and 'yu_ocean' (the corners of the cells). "
+            "Pass U and V (e.g., fields={'U': ds['u'], 'V': ds['v']})."
+        )
+
+    ds = _drop_unused_dimensions_and_coords(ds, _MOM5_DIMENSION_COORD_NAMES)
+    ds = _set_axis_attrs(ds, _MOM5.axis_varnames)
+
+    if "W" in ds.data_vars and "standard_name" not in ds["W"].attrs:
+        # MOM5's vertical velocity (wt) is positive upward, but its output lacks a standard_name
+        ds["W"].attrs = {**ds["W"].attrs, "standard_name": "upward_sea_water_velocity"}
+    ds = _maybe_flip_w_to_positive_depth_direction(ds)
+
+    ds = ds.assign_coords(
+        lon=("xu_ocean", ds["xu_ocean"].values, {"units": "degrees"}),
+        lat=("yu_ocean", ds["yu_ocean"].values, {"units": "degrees"}),
+    )
+
+    ds = sgrid._attach_sgrid_metadata(
+        ds,
+        sgrid.SGrid2DMetadata(
+            cf_role="grid_topology",
+            topology_dimension=2,
+            node_dimensions=("xu_ocean", "yu_ocean"),
+            node_coordinates=("lon", "lat"),
+            face_dimensions=(
+                sgrid.FaceNodePadding("xt_ocean", "xu_ocean", sgrid.Padding.LOW),
+                sgrid.FaceNodePadding("yt_ocean", "yu_ocean", sgrid.Padding.LOW),
+            ),
+            vertical_dimensions=(sgrid.FaceNodePadding("st_ocean", "depth", sgrid.Padding.NONE),)
+            if "depth" in ds.dims
+            else None,
+        ),
+    )
     return ds
 
 
