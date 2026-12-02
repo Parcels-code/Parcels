@@ -18,9 +18,6 @@ class ParticleSetView:
         self._pclass = self._pset._pclass
         return self
 
-    def __contains__(self, name):
-        return name in self._data
-
     def __getattr__(self, name):
         # Return a proxy that behaves like the underlying numpy array but
         # writes back into the parent arrays when sliced/modified. This
