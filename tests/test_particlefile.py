@@ -65,12 +65,6 @@ def test_particlefile_writes_variables_added_to_pset(fieldset, tmp_parquet):
     assert pset[0].sample_var == 3
 
 
-def test_particlefile_cant_write_new_variables(fieldset, tmp_parquet):
-    pset = ParticleSet(fieldset, x=0, y=0)
-    with pytest.raises(RuntimeError, match="Cannot write new variables to ParticleFile"):
-        pset.add_variable(Variable("sample_var", initial=5.0))
-
-
 @pytest.mark.parametrize("compression", ["zstd", "gzip", "snappy", "brotli", None])
 def test_compression(fieldset, tmp_parquet, compression):
     pset = ParticleSet(fieldset, pclass=Particle, x=0, y=0)

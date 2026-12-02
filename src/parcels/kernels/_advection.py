@@ -74,7 +74,7 @@ def AdvectionRK45(particles, fieldset):  # pragma: no cover
     and doubled if error is smaller than 1/10th of tolerance.
     """
     if "next_dt" not in particles._data.keys():
-        particles.add_variable(Variable("next_dt", dtype=np.float32, initial=particles.dt))
+        particles.add_variable(Variable("next_dt", dtype=np.float32, initial=particles.dt, to_write=False))
 
     sign_dt = np.sign(particles.dt)
 

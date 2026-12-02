@@ -123,8 +123,8 @@ def test_pset_add_variables_after_creation(fieldset):
 
     pset.add_variable(
         [
-            Variable("sample_var", dtype=np.float64, initial=5.0),
-            Variable("copy_x", dtype=np.float64, initial=attrgetter("x")),
+            Variable("sample_var", dtype=np.float64, initial=5.0, to_write=False),
+            Variable("copy_x", dtype=np.float64, initial=attrgetter("x"), to_write=False),
         ]
     )
 
@@ -133,6 +133,12 @@ def test_pset_add_variables_after_creation(fieldset):
     np.testing.assert_array_equal(pset.x, [1.0, 2.0])
     assert first_particle.sample_var == 5.0
     assert [var.name for var in pset._pclass.variables][-2:] == ["sample_var", "copy_x"]
+
+
+def test_particlefile_cant_write_new_variables(fieldset, tmp_parquet):
+    pset = ParticleSet(fieldset, x=0, y=0)
+    with pytest.raises(RuntimeError, match="Cannot write new variables to ParticleFile"):
+        pset.add_variable(Variable("sample_var", initial=5.0))
 
 
 def test_pset_add_variables_rejects_duplicate_names(fieldset):
