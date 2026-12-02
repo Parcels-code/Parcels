@@ -337,6 +337,10 @@ def _assert_has_positive_attribute(depth: xr.DataArray) -> None:
         raise ValueError(
             f"Vertical coordinate {depth.name!r} must have a 'positive' attribute specifying 'up' or 'down'."
         )
+    if depth.attrs["positive"] not in ("up", "down"):
+        raise ValueError(
+            f"Vertical coordinate 'positive' attribute must be 'up' or 'down', got {depth.attrs['positive']!r}"
+        )
 
 
 def assert_vector_field_components_in_dataset(ds: xr.Dataset, vector_fields: ptyping.VectorFields) -> None:
