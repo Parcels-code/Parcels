@@ -1,19 +1,25 @@
+from contextlib import nullcontext
+
 import numpy as np
+import pytest
 
 from parcels import Particle, ParticleSet, Variable
 from parcels._core.statuscodes import StatusCode
 
 
-def test_add_variable_through_particle_set_view(fieldset):
+@pytest.mark.parametrize("to_write", [True, False])
+def test_add_variable_through_particle_set_view(fieldset, to_write):
     pset = ParticleSet(fieldset, x=[0, 1, 2], y=[0, 0, 0])
     pset.dt = np.array([1.0, 2.0, 3.0])
     view = pset[np.array([True, False, True])]
     assert "next_dt" not in view
 
-    view.add_variable(Variable("next_dt", dtype=np.float32, initial=view.dt))
+    with pytest.raises(RuntimeError) if to_write else nullcontext():
+        view.add_variable(Variable("next_dt", dtype=np.float32, initial=view.dt, to_write=to_write))
 
-    np.testing.assert_array_equal(pset.next_dt, [1.0, 2.0, 3.0])
-    assert "next_dt" in view
+    if not to_write:
+        np.testing.assert_array_equal(pset.next_dt, [1.0, 2.0, 3.0])
+        assert "next_dt" in view._data.keys()
 
 
 def test_execution_changing_particle_mask(fieldset):

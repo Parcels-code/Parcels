@@ -52,16 +52,23 @@ def test_metadata(fieldset, tmp_parquet):
 
 def test_particlefile_writes_variables_added_to_pset(fieldset, tmp_parquet):
     pset = ParticleSet(fieldset, x=0, y=0)
-    pset.add_variable(Variable("sample_var", initial=5.0))
+    ofile = ParticleFile(tmp_parquet, outputdt=np.timedelta64(1, "s"))
 
-    pset.execute(
-        DoNothing,
-        runtime=np.timedelta64(1, "s"),
-        dt=np.timedelta64(1, "s"),
-        output_file=ParticleFile(tmp_parquet, outputdt=np.timedelta64(1, "s")),
-    )
+    def AddVariable(particles, fieldset):  # pragma: no cover
+        if particles.t[0] == 3:
+            particles.add_variable(Variable("sample_var", initial=particles.t, to_write=False))
 
-    np.testing.assert_array_equal(pq.read_table(tmp_parquet)["sample_var"].to_numpy(), [5.0, 5.0])
+    pset.execute(AddVariable, runtime=np.timedelta64(10, "s"), dt=np.timedelta64(1, "s"), output_file=ofile)
+
+    df = parcels.read_particlefile(tmp_parquet)
+    assert "sample_var" not in df.columns
+    assert pset[0].sample_var == 3
+
+
+def test_particlefile_cant_write_new_variables(fieldset, tmp_parquet):
+    pset = ParticleSet(fieldset, x=0, y=0)
+    with pytest.raises(RuntimeError, match="Cannot write new variables to ParticleFile"):
+        pset.add_variable(Variable("sample_var", initial=5.0))
 
 
 @pytest.mark.parametrize("compression", ["zstd", "gzip", "snappy", "brotli", None])

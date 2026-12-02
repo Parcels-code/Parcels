@@ -242,11 +242,20 @@ class ParticleSet:
         -------
         ParticleSet
             This ParticleSet, with the added variables.
+
+        Notes
+        -----
+        - New variables must have `to_write=False` if added after the ParticleSet is created.
         """
         pclass = self._pclass.add_variable(variables)
         new_variables = pclass.variables[len(self._pclass.variables) :]
         new_data = self._data.copy()
         for variable in new_variables:
+            if variable.to_write:
+                raise RuntimeError(
+                    "Cannot write new variables to ParticleFile, as the schema has already been defined. "
+                    "Please use to_write=False, or define new Variables in the Particle class before creating the ParticleSet."
+                )
             if isinstance(variable.initial, ParticleSetViewArray):
                 if variable.initial._data is not self._data:
                     raise ValueError("Initial values from a ParticleSetView must belong to this ParticleSet.")
