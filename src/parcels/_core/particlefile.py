@@ -63,8 +63,8 @@ class ParticleFile:
         Compression algorithm to use for the Parquet file. Default is "zstd".
     mode : {None, "w"}, optional
         Writing behaviour.
-        - None (default): Write dataset, and raise an error if it already exists.
-        - "w": Write dataset, overwriting it.
+        - "w" (default): Write dataset, overwriting it.
+        - None: Write dataset, and raise an error if it already exists.
 
     Returns
     -------
@@ -81,7 +81,7 @@ class ParticleFile:
         path: PathLike,
         outputdt,
         compression: Literal["zstd", "gzip", "snappy", "brotli", None] = "zstd",
-        mode: Literal[None, "w"] = None,
+        mode: Literal[None, "w"] = "w",
     ):
         if not isinstance(outputdt, (np.timedelta64, timedelta, float)):
             raise ValueError(
