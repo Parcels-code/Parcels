@@ -26,7 +26,6 @@ from parcels.interpolators import Ux_Velocity, UxConstantFaceConstantZC
 from parcels.interpolators._base import VectorInterpolator
 from parcels.kernels import AdvectionEE, AdvectionRK2, AdvectionRK4, AdvectionRK4_3D, AdvectionRK45
 from tests.common_kernels import DoNothing
-from tests.utils import DEFAULT_PARTICLES
 
 
 @pytest.fixture
@@ -255,7 +254,7 @@ def test_particleset_run_RK_to_endtime_fwd_bwd(fieldset, kernel, dt):
     fieldset.U.data[:] = 0.0
     fieldset.V.data[:] = 0.0
 
-    pset = ParticleSet(fieldset, pclass=DEFAULT_PARTICLES[kernel], x=[0.2], y=[5.0], t=[starttime])
+    pset = ParticleSet(fieldset, x=[0.2], y=[5.0], t=[starttime])
     pset.execute(kernel, endtime=endtime, dt=dt)
     assert pset[0].t == fieldset.time_interval.time_length_as_flt
 
