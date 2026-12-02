@@ -101,7 +101,9 @@ You can also add extra variables to your particles by defining a custom {py:obj}
 
 ```python
 # Create a custom Particle object with an "age" variable
-CustomParticle = parcels.Particle.add_variable([parcels.Variable("age", initial=0)])
+CustomParticle = parcels.Particle.add_variable(
+    [parcels.Variable("age", initial=0, to_write=True)]
+)
 ```
 
 ```{note}
