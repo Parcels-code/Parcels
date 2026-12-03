@@ -1245,6 +1245,55 @@ def _CROCO_idealized():
     )
 
 
+def _MOM5():
+    """MOM5 model dataset (e.g., ACCESS-OM2) on a B-grid, with deterministic values to test the interpolation
+
+    U and V are on (st_ocean, yu_ocean, xu_ocean), W on (sw_ocean, yt_ocean, xt_ocean) and tracers on
+    (st_ocean, yt_ocean, xt_ocean). Tracer cell i lies between corners i-1 and i. U and V change with the corner index
+    along X and with the vertical level; wt (positive upward) changes with the vertical index and with the tracer cell
+    index along X; temp only changes with the vertical level.
+    """
+    nx, ny, nz, nt = 6, 5, 3, 2
+    xu = np.linspace(-100.0, -95.0, nx)
+    yu = np.linspace(-65.0, -60.0, ny)
+    i = np.arange(nx)[None, None, None, :]
+    k = np.arange(nz)[None, :, None, None]
+    shape = (nt, nz, ny, nx)
+    return xr.Dataset(
+        {
+            "u": (
+                ["time", "st_ocean", "yu_ocean", "xu_ocean"],
+                np.broadcast_to(0.1 + 0.01 * i + 0.1 * k, shape),
+                {"long_name": "i-current", "units": "m/sec", "standard_name": "sea_water_x_velocity"},
+            ),
+            "v": (
+                ["time", "st_ocean", "yu_ocean", "xu_ocean"],
+                np.broadcast_to(0.05 - 0.01 * i + 0.1 * k, shape),
+                {"long_name": "j-current", "units": "m/sec", "standard_name": "sea_water_y_velocity"},
+            ),
+            "wt": (
+                ["time", "sw_ocean", "yt_ocean", "xt_ocean"],
+                np.broadcast_to(1e-4 * (k + 1) + 1e-5 * i, shape),
+                {"long_name": "dia-surface velocity T-points", "units": "m/sec"},
+            ),
+            "temp": (
+                ["time", "st_ocean", "yt_ocean", "xt_ocean"],
+                np.broadcast_to(10.0 - k + 0.0 * i, shape),
+                {"long_name": "Conservative temperature", "units": "K"},
+            ),
+        },
+        coords={
+            "time": np.array(["2000-01-01", "2000-01-02"], dtype="datetime64[ns]"),
+            "st_ocean": ("st_ocean", [5.0, 20.0, 45.0], {"units": "meters", "positive": "down"}),
+            "sw_ocean": ("sw_ocean", [10.0, 30.0, 60.0], {"units": "meters", "positive": "down"}),
+            "yu_ocean": ("yu_ocean", yu, {"units": "degrees_N"}),
+            "xu_ocean": ("xu_ocean", xu, {"units": "degrees_E"}),
+            "yt_ocean": ("yt_ocean", yu - 0.5 * (yu[1] - yu[0]), {"units": "degrees_N"}),
+            "xt_ocean": ("xt_ocean", xu - 0.5 * (xu[1] - xu[0]), {"units": "degrees_E"}),
+        },
+    )
+
+
 datasets = {
     "ds_copernicusmarine": _copernicusmarine(),
     "ds_copernicusmarine_waves": _copernicusmarine_waves(),
@@ -1258,4 +1307,5 @@ datasets = {
     "ds_hycom_espc": _hycom_espc(),
     "ds_ecco4": _ecco4(),
     "ds_CROCO_idealized": _CROCO_idealized(),
+    "ds_MOM5": _MOM5(),
 }

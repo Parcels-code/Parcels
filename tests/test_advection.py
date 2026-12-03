@@ -19,6 +19,7 @@ from parcels import (
 from parcels._core.field import _get_positions
 from parcels._core.utils.time import timedelta_to_float
 from parcels._core.warnings import FieldEvalWarning
+from parcels._datasets.structured.circulation_models import datasets as datasets_circulation_models
 from parcels._datasets.structured.generated import (
     decaying_moving_eddy_dataset,
     moving_eddy_dataset,
@@ -596,3 +597,18 @@ def test_advection_on_moving_sigma_grid_keeps_depth():
     np.testing.assert_array_equal(pset.z, z0)
     np.testing.assert_allclose(pset.x, x0 + u0 * 7200.0)
     assert np.all(pset.state < StatusCode.Error)
+
+
+def test_mom5_advection_3d():
+    ds_mom5 = datasets_circulation_models["ds_MOM5"]
+    u, v, wt, temp = ds_mom5["u"], ds_mom5["v"], ds_mom5["wt"], ds_mom5["temp"]
+    ds = convert.mom5_to_sgrid(fields={"U": u, "V": v, "W": wt, "T": temp})
+    fieldset = FieldSet.from_sgrid_conventions(ds)
+    fieldset.T.interp_method = parcels.interpolators.CGrid_Tracer()
+
+    pset = ParticleSet(fieldset, x=[-98.0, -97.0], y=[-62.0, -61.0], z=[15.0, 40.0])
+    pset.execute(AdvectionRK2_3D, runtime=np.timedelta64(12, "h"), dt=np.timedelta64(1, "h"))
+
+    assert np.isfinite(pset.x).all() and np.isfinite(pset.y).all() and np.isfinite(pset.z).all()
+    assert (pset.x > [-98.0, -97.0]).all()  # U is positive
+    assert (pset.z < [15.0, 40.0]).all()  # wt is positive (upward), so the particles rise

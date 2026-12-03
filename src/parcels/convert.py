@@ -145,6 +145,10 @@ _MOM5_DIMENSION_COORD_NAMES: list[str] = [
     "depth",
 ]
 
+# The tripolar region of ACCESS-OM2 starts at 65°N, but its first row of corners is at 64.97°N (0.25°) and 64.99°N
+# (0.1°), so corners from this latitude northward are not on a regular latitude-longitude grid
+_MOM5_TRIPOLAR_LATITUDE = 64.9
+
 _MITGCM = _ModelConventions(
     expected_coords=[(name, _Status.REQUIRED) for name in ["XG", "YG", "Zl"]],
     varnames_mapping={
@@ -361,6 +365,11 @@ def _add_mom5_surface_node(
     sw_ocean = next((source["sw_ocean"] for source in sources if "sw_ocean" in source.coords), None)
     if sw_ocean is None:
         return field_das, None
+    if (sw_ocean <= 0).any():
+        raise ValueError(
+            "Expected 'sw_ocean' to be the depths of the bottoms of the cells, which are all positive, but it has "
+            f"values <= 0: {sw_ocean.values[sw_ocean.values <= 0]}. The sea surface (depth 0) is added by Parcels."
+        )
 
     depth = xr.DataArray(
         np.concatenate([[0.0], sw_ocean.values]),
@@ -625,7 +634,9 @@ def mom5_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.Da
 
     The node coordinates are the one-dimensional ``xu_ocean`` and ``yu_ocean``. On a tripolar grid (as in
     ACCESS-OM2), these are the actual longitudes and latitudes only south of the tripolar region, where the grid
-    is a regular latitude-longitude grid, and U and V are eastward and northward only there too.
+    is a regular latitude-longitude grid, and U and V are eastward and northward only there too. Fields that extend
+    to 64.9°N or further north, close to where the tripolar region of ACCESS-OM2 starts (65°N), are therefore not
+    supported yet.
 
     MOM5 output does not have a periodic halo. For a global domain, you can add one (e.g., with
     ``xarray.Dataset.pad(..., mode="wrap")`` along ``xu_ocean`` and ``xt_ocean``, shifting the longitudes of the
@@ -635,6 +646,16 @@ def mom5_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.Da
     """
     field_das = {name: da.reset_coords(drop=True) for name, da in _normalize_fields(fields).items()}
     field_das, depth = _add_mom5_surface_node(field_das, coords)
+
+    if any(
+        float(da["yu_ocean"].max()) >= _MOM5_TRIPOLAR_LATITUDE for da in field_das.values() if "yu_ocean" in da.dims
+    ):
+        raise NotImplementedError(
+            f"The fields extend to {_MOM5_TRIPOLAR_LATITUDE}°N or further north, where the tripolar grid of MOM5 is not "
+            "a regular latitude-longitude grid. This isn't supported yet. Select the region south of it, with the same "
+            "indices along yu_ocean and yt_ocean, e.g., ds.isel(yu_ocean=slice(0, j), yt_ocean=slice(0, j)) with "
+            f"j = int((ds.yu_ocean < {_MOM5_TRIPOLAR_LATITUDE}).sum())."
+        )
 
     if any("st_ocean" in da.dims for da in field_das.values()) and depth is None:
         raise ValueError(
@@ -676,6 +697,10 @@ def mom5_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.Da
         lat=("yu_ocean", ds["yu_ocean"].values, {"units": "degrees"}),
     )
 
+    vertical_dimensions = None
+    if "depth" in ds.dims:
+        vertical_dimensions = (sgrid.FaceNodePadding("st_ocean", "depth", sgrid.Padding.NONE),)
+
     ds = sgrid._attach_sgrid_metadata(
         ds,
         sgrid.SGrid2DMetadata(
@@ -687,9 +712,7 @@ def mom5_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.Da
                 sgrid.FaceNodePadding("xt_ocean", "xu_ocean", sgrid.Padding.LOW),
                 sgrid.FaceNodePadding("yt_ocean", "yu_ocean", sgrid.Padding.LOW),
             ),
-            vertical_dimensions=(sgrid.FaceNodePadding("st_ocean", "depth", sgrid.Padding.NONE),)
-            if "depth" in ds.dims
-            else None,
+            vertical_dimensions=vertical_dimensions,
         ),
     )
     return ds

@@ -590,20 +590,35 @@ def _select_uxinterpolator(da: ux.UxDataArray):
 def _is_bgrid(ds: xr.Dataset, metadata: sgrid.SGrid2DMetadata, components: Sequence[str]) -> bool:
     """Check if the velocities are on a B-grid (e.g., MOM5).
 
-    On a B-grid, U and V are both on the horizontal nodes (the corners of the cells), while W is on the horizontal
-    faces (the centres of the cells), and U and V are on the vertical faces (the vertical centres of the cells).
-    Without W and a vertical axis, the velocities can't be told apart from an A-grid, where the interpolation in the
-    horizontal is the same.
+    We assume that, on a B-grid:
+
+    1. U and V are on the same dimensions (like on an A-grid);
+    2. U and V are on the horizontal nodes (the corners of the cells);
+    3. W is on the horizontal faces (the centres of the cells), so not at the same horizontal location as U and V;
+    4. U and V are on the vertical faces (the centres of the layers), while W is on the vertical nodes.
+
+    Checks 1 and 2 hold on both A-grids and B-grids, so we need check 3 (if W is given) or check 4 (if W isn't
+    given) to tell them apart. Without W and without a vertical axis (i.e., 2D velocities), a B-grid can't be told
+    apart from an A-grid; that's fine, since both then use the same bilinear interpolation.
     """
     u, v = components[0], components[1]
-    if set(ds[u].dims) != set(ds[v].dims):
+    u_dims, v_dims = set(ds[u].dims), set(ds[v].dims)
+    x, y = metadata.face_dimensions
+
+    uv_on_same_dims = u_dims == v_dims
+    uv_on_horizontal_nodes = {x.node, y.node} <= u_dims
+    if not (uv_on_same_dims and uv_on_horizontal_nodes):
         return False
-    fnp_x, fnp_y = metadata.face_dimensions
-    if not {fnp_x.node, fnp_y.node} <= set(ds[u].dims):
-        return False
-    if len(components) == 3 and {fnp_x.face, fnp_y.face} <= set(ds[components[2]].dims):
-        return True
-    return metadata.vertical_dimensions is not None and metadata.vertical_dimensions[0].face in ds[u].dims
+
+    if len(components) == 3:
+        w_on_horizontal_faces = {x.face, y.face} <= set(ds[components[2]].dims)
+        return w_on_horizontal_faces
+
+    if metadata.vertical_dimensions is None:
+        return False  # 2D velocities; use the A-grid interpolation
+    z = metadata.vertical_dimensions[0]
+    uv_on_vertical_faces = z.face != z.node and z.face in u_dims
+    return uv_on_vertical_faces
 
 
 def _is_agrid(ds: xr.Dataset, u: str, v: str) -> bool:

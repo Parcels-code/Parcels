@@ -348,12 +348,7 @@ class BGrid_Velocity(VectorInterpolator):  # noqa:  N801
         grid_positions: dict[ptyping.XgridAxis, dict[str, int | float | np.ndarray]],
         vectorfield: VectorField,
     ):
-        """Interpolation kernel for velocity fields on a B-Grid.
-
-        Following Delandmeter and Van Sebille (2019), U and V are interpolated bilinearly in the horizontal and are
-        constant in the vertical within a cell, while W is interpolated linearly in the vertical and is constant in
-        the horizontal within a cell.
-        """
+        """Interpolation kernel for velocity fields on a B-Grid."""
         xi, xsi = grid_positions["X"]["index"], grid_positions["X"]["bcoord"]
         yi, eta = grid_positions["Y"]["index"], grid_positions["Y"]["bcoord"]
         zi, zeta = grid_positions["Z"]["index"], grid_positions["Z"]["bcoord"]
@@ -365,7 +360,10 @@ class BGrid_Velocity(VectorInterpolator):  # noqa:  N801
         npart = len(xsi)
 
         def _gather(data, levels):
-            """Gather the corners of the given levels, and interpolate linearly in time."""
+            """Gather the corners of the given levels, and interpolate linearly in time.
+
+            Returns an array with shape (Z, Y, X, npart), with the number of levels given along each axis.
+            """
             levels = {
                 "T": (ti,) if lenT == 1 else (ti, np.clip(ti + 1, 0, data.shape[0] - 1)),
                 **levels,
@@ -384,12 +382,12 @@ class BGrid_Velocity(VectorInterpolator):  # noqa:  N801
                     "Y": (yi, np.clip(yi + 1, 0, data.shape[2] - 1)),
                     "X": (xi, np.clip(xi + 1, 0, data.shape[3] - 1)),
                 },
-            )[0]
+            )  # shape (1, 2, 2, npart)
             return (
-                (1 - xsi) * (1 - eta) * corner_data[0, 0]
-                + xsi * (1 - eta) * corner_data[0, 1]
-                + (1 - xsi) * eta * corner_data[1, 0]
-                + xsi * eta * corner_data[1, 1]
+                (1 - xsi) * (1 - eta) * corner_data[0, 0, 0, :]
+                + xsi * (1 - eta) * corner_data[0, 0, 1, :]
+                + (1 - xsi) * eta * corner_data[0, 1, 0, :]
+                + xsi * eta * corner_data[0, 1, 1, :]
             )
 
         u = _horizontal_velocity(vectorfield.U.data)
@@ -412,8 +410,8 @@ class BGrid_Velocity(VectorInterpolator):  # noqa:  N801
                     "Y": (np.clip(yi + offsets["Y"], 0, W.shape[2] - 1),),
                     "X": (np.clip(xi + offsets["X"], 0, W.shape[3] - 1),),
                 },
-            )
-            w = (1 - zeta) * corner_data[0, 0, 0] + zeta * corner_data[1, 0, 0]
+            )  # shape (2, 1, 1, npart)
+            w = (1 - zeta) * corner_data[0, 0, 0, :] + zeta * corner_data[1, 0, 0, :]
             if is_dask_collection(w):
                 w = w.compute()
         else:
