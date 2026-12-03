@@ -686,7 +686,7 @@ class XVerticalCoordinateLinear(VerticalCoordinateInterpolator):
     def columns(
         self, grid_positions: dict[ptyping.XgridAxis, dict[str, int | float | np.ndarray]], grid: XGrid
     ) -> np.ndarray:
-        if get_dim_position(grid.sgrid_metadata, grid.depth.dims[-1]) == "face":
+        if get_dim_position(grid.sgrid_metadata, grid.z.dims[-1]) == "face":
             offsets = _get_offsets_dictionary(grid)
             yi, eta = _position_between_cell_centres(
                 grid_positions["Y"]["index"] + offsets["Y"], grid_positions["Y"]["bcoord"]
@@ -712,6 +712,6 @@ class XVerticalCoordinateNearest(VerticalCoordinateInterpolator):
     def columns(
         self, grid_positions: dict[ptyping.XgridAxis, dict[str, int | float | np.ndarray]], grid: XGrid
     ) -> np.ndarray:
-        if get_dim_position(grid.sgrid_metadata, grid.depth.dims[-1]) == "face":
+        if get_dim_position(grid.sgrid_metadata, grid.z.dims[-1]) == "face":
             return XVerticalCoordinateConstant().columns(grid_positions, grid)
         return self._columns_from_scalar(XNearest(), grid_positions, grid)

@@ -85,16 +85,16 @@ class ParticleSet:
             minz = None
             for field in self.fieldset.fields.values():
                 has_time_varying_z = (isinstance(field.grid, UxGrid) and field.grid.z.ndim == 3) or (
-                    isinstance(field.grid, XGrid) and field.grid.depth.ndim == 4
+                    isinstance(field.grid, XGrid) and field.grid.z.ndim == 4
                 )
                 if has_time_varying_z:
                     raise ValueError(
                         f"Field {field.name!r} has a time-varying vertical grid, so there is no default "
                         "particle.z. Pass the particle vertical start locations explicitly with `z`."
                     )
-                for depth in field.grid.depth:
-                    if minz is None or np.abs(depth) < np.abs(minz):
-                        minz = depth
+                for level in np.asarray(field.grid.z):
+                    if minz is None or np.abs(level) < np.abs(minz):
+                        minz = level
             if minz is not None:
                 z = np.ones(x.size) * minz
             else:

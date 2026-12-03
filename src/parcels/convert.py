@@ -60,7 +60,8 @@ _NEMO = _ModelConventions(
     ],
     varnames_mapping={
         "time_counter": "time",
-        "depthw": "depth",
+        "depthw": "zf",
+        "deptht": "zc",
         "uo": "U",
         "vo": "V",
         "wo": "W",
@@ -70,8 +71,8 @@ _NEMO = _ModelConventions(
         "x_center": "X",
         "y": "Y",
         "y_center": "Y",
-        "depth": "Z",
-        "depth_center": "Z",
+        "zf": "Z",
+        "zc": "Z",
         "time": "T",
     },
 )
@@ -83,18 +84,18 @@ _NEMO_DIMENSION_COORD_NAMES: list[str] = [
     "x_center",
     "y",
     "y_center",
-    "depth",
-    "depth_center",
+    "zf",
+    "zc",
     "glamf",
     "gphif",
 ]
 
 # NEMO uses a separate depth dimension per grid (T, U, V and W points)
 _NEMO_DEPTH_DIM_RENAMES: dict[str, str] = {
-    "depthu": "depth_center",
-    "depthv": "depth_center",
-    "deptht": "depth_center",
-    "depthw": "depth",
+    "depthu": "zc",
+    "depthv": "zc",
+    "deptht": "zc",
+    "depthw": "zf",
 }
 
 _MOM6 = _ModelConventions(
@@ -127,7 +128,7 @@ _MITGCM = _ModelConventions(
     varnames_mapping={
         "XG": "lon",
         "YG": "lat",
-        "Zl": "depth",
+        "Zl": "zf",
     },
     axis_varnames={
         "XC": "X",
@@ -157,7 +158,7 @@ _CROCO = _ModelConventions(
 _COPERNICUS_MARINE_AXIS_VARNAMES: dict[XgcmAxisDirection, str] = {
     "X": "lon",
     "Y": "lat",
-    "Z": "depth",
+    "Z": "z",
     "T": "time",
 }
 
@@ -166,7 +167,7 @@ _DELFT3D_X = _ModelConventions(
     varnames_mapping={
         "XZETA": "lon",
         "YZETA": "lat",
-        "SIGMA_C": "depth",
+        "SIGMA_C": "zf",
         "TIME": "time",
     },
     axis_varnames={
@@ -198,10 +199,10 @@ def _rename_nemo_depth_dims(ds: xr.Dataset) -> xr.Dataset:
         for old_depth, target in _NEMO_DEPTH_DIM_RENAMES.items():
             if old_depth in ds[var].dims:
                 ds[var] = ds[var].rename({old_depth: target})
-    if "depth_center" in ds.dims and "depth" not in ds.dims:
+    if "zc" in ds.dims and "zf" not in ds.dims:
         raise ValueError(
             "The fields have a vertical dimension (depthu, depthv or deptht), but 'depthw' is missing. "
-            "The depth levels of the W points are needed for the vertical grid. Either pass the W field "
+            "The z levels of the W points are needed for the vertical grid. Either pass the W field "
             "(e.g., fields={..., 'W': ds_w['wo']}) or add 'depthw' from the W files to coords."
         )
     return ds
@@ -279,22 +280,23 @@ def _maybe_convert_time_from_float_to_timedelta(ds: xr.Dataset) -> xr.Dataset:
     return ds
 
 
-def _maybe_swap_depth_direction(ds: xr.Dataset) -> xr.Dataset:
-    if ds["depth"].size > 1:
-        if ds["depth"][0] > ds["depth"][-1]:
+def _maybe_swap_z_direction(ds: xr.Dataset) -> xr.Dataset:
+    if ds["zf"].size > 1:
+        if ds["zf"][0] > ds["zf"][-1]:
             logger.info(
-                "Depth dimension appears to be decreasing upward (i.e., from positive to negative values). Swapping depth dimension to be increasing upward for Parcels simulation."
+                "Z dimension appears to be decreasing upward (i.e., from positive to negative values). Swapping zf dimension to be increasing upward for Parcels simulation."
             )
-            ds = ds.reindex(depth=ds["depth"][::-1])
+            ds = ds.reindex(zf=ds["zf"][::-1])
+        if "zc" in ds and ds["zc"].size > 1:
+            if ds["zc"][0] > ds["zc"][-1]:
+                ds = ds.reindex(zc=ds["zc"][::-1])
     return ds
 
 
-def _maybe_expand_depth_dimension(ds: xr.Dataset) -> xr.Dataset:
-    if "depth" not in ds.dims:
-        logger.info(
-            "No depth dimension found in dataset. Assuming surface data and adding a singleton depth dimension."
-        )
-        ds = ds.expand_dims(depth=[0]).transpose("time", "depth", ..., missing_dims="ignore")
+def _maybe_expand_z_dimension(ds: xr.Dataset) -> xr.Dataset:
+    if "z" not in ds.dims:
+        logger.info("No z dimension found in dataset. Assuming surface data and adding a singleton z dimension.")
+        ds = ds.expand_dims(z=[0]).transpose("time", "z", ..., missing_dims="ignore")
     return ds
 
 
@@ -408,7 +410,7 @@ def nemo_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.Da
                 sgrid.FaceNodePadding("x_center", "x", sgrid.Padding.LOW),
                 sgrid.FaceNodePadding("y_center", "y", sgrid.Padding.LOW),
             ),
-            vertical_dimensions=(sgrid.FaceNodePadding("depth_center", "depth", sgrid.Padding.HIGH),),
+            vertical_dimensions=(sgrid.FaceNodePadding("zc", "zf", sgrid.Padding.HIGH),),
         ),
     )
 
@@ -538,7 +540,7 @@ def mitgcm_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.
 
     ds = _maybe_rename_variables(ds, _MITGCM.varnames_mapping)
     ds = _set_axis_attrs(ds, _MITGCM.axis_varnames)
-    ds = _maybe_swap_depth_direction(ds)
+    ds = _maybe_swap_z_direction(ds)
 
     ds = sgrid._attach_sgrid_metadata(
         ds,
@@ -551,7 +553,9 @@ def mitgcm_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.
                 sgrid.FaceNodePadding("XC", "lon", sgrid.Padding.HIGH),
                 sgrid.FaceNodePadding("YC", "lat", sgrid.Padding.HIGH),
             ),
-            vertical_dimensions=(sgrid.FaceNodePadding("depth", "depth", sgrid.Padding.HIGH),),
+            vertical_dimensions=(
+                sgrid.FaceNodePadding("zf", "zf", sgrid.Padding.HIGH),
+            ),  # TODO check if this is correct
         ),
     )
 
@@ -642,7 +646,8 @@ def copernicusmarine_to_sgrid(
     ds.attrs.clear()  # Clear global attributes from the merging
 
     ds = _maybe_rename_coords(ds, _COPERNICUS_MARINE_AXIS_VARNAMES)
-    ds = _maybe_expand_depth_dimension(ds)
+    ds = _maybe_expand_z_dimension(ds)
+    ds = ds.rename({"z": "zf"})  # TODO move into rename_coords
 
     ds = _flip_w_to_positive_down(ds)
 
@@ -658,7 +663,7 @@ def copernicusmarine_to_sgrid(
                 sgrid.FaceNodePadding("x_center", "lon", sgrid.Padding.LOW),
                 sgrid.FaceNodePadding("y_center", "lat", sgrid.Padding.LOW),
             ),
-            vertical_dimensions=(sgrid.FaceNodePadding("depth_center", "depth", sgrid.Padding.LOW),),
+            vertical_dimensions=(sgrid.FaceNodePadding("zc", "zf", sgrid.Padding.LOW),),
         ),
     )
 
@@ -853,7 +858,7 @@ def swash_to_sgrid(field_files: dict, dt: int | None = None) -> xr.Dataset:
             "time": (["time"], times, {"axis": "T", "units": "ms"}),
             "ZF": (["ZF"], np.arange(nzf), {"axis": "Z", "units": "m"}),
             "ZC": (["ZC"], np.arange(nzc) + 0.5, {"axis": "Z", "units": "m"}),
-            "depth": (["time", "ZF", "YC", "XC"], zf, {"axis": "Z", "positive": "up"}),
+            "z": (["time", "ZF", "YC", "XC"], zf, {"axis": "Z", "positive": "up"}),
         },
     ).pipe(
         sgrid._attach_sgrid_metadata,

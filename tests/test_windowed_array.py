@@ -18,7 +18,7 @@ def test_windowed_isel_matches_dask_loads_once_and_evicts():
     ntime, n, npart = 20, 64, 200
     rng = np.random.default_rng(0)
     base = rng.standard_normal((ntime, 3, n, n))
-    lazy = xr.DataArray(da.from_array(base, chunks=(1, 3, n, n)), dims=("time", "depth", "lat", "lon"))
+    lazy = xr.DataArray(da.from_array(base, chunks=(1, 3, n, n)), dims=("time", "z", "lat", "lon"))
     win = WindowedArray(lazy)
 
     worst, max_cache = 0.0, 0
@@ -28,7 +28,7 @@ def test_windowed_isel_matches_dask_loads_once_and_evicts():
         zi = np.zeros(npart, dtype=int)
         sel = dict(
             time=xr.DataArray(np.r_[np.full(npart, ti), np.full(npart, ti + 1)], dims="p"),
-            depth=xr.DataArray(np.r_[zi, zi], dims="p"),
+            z=xr.DataArray(np.r_[zi, zi], dims="p"),
             lat=xr.DataArray(np.r_[yi, yi], dims="p"),
             lon=xr.DataArray(np.r_[xi, xi], dims="p"),
         )
@@ -49,7 +49,7 @@ def test_windowed_isel_backward_clock_loads_once_and_evicts():
     ntime, n, npart = 20, 64, 200
     rng = np.random.default_rng(0)
     base = rng.standard_normal((ntime, 3, n, n))
-    lazy = xr.DataArray(da.from_array(base, chunks=(1, 3, n, n)), dims=("time", "depth", "lat", "lon"))
+    lazy = xr.DataArray(da.from_array(base, chunks=(1, 3, n, n)), dims=("time", "z", "lat", "lon"))
     win = WindowedArray(lazy)
 
     worst, max_cache = 0.0, 0
@@ -59,7 +59,7 @@ def test_windowed_isel_backward_clock_loads_once_and_evicts():
         zi = np.zeros(npart, dtype=int)
         sel = dict(
             time=xr.DataArray(np.r_[np.full(npart, ti), np.full(npart, ti + 1)], dims="p"),
-            depth=xr.DataArray(np.r_[zi, zi], dims="p"),
+            z=xr.DataArray(np.r_[zi, zi], dims="p"),
             lat=xr.DataArray(np.r_[yi, yi], dims="p"),
             lon=xr.DataArray(np.r_[xi, xi], dims="p"),
         )
@@ -129,11 +129,11 @@ def test_windowed_isel_empty_selection():
     """
     ntime, n = 4, 8
     base = np.arange(ntime * 3 * n * n, dtype=float).reshape(ntime, 3, n, n)
-    lazy = xr.DataArray(da.from_array(base, chunks=(1, 3, n, n)), dims=("time", "depth", "lat", "lon"))
+    lazy = xr.DataArray(da.from_array(base, chunks=(1, 3, n, n)), dims=("time", "z", "lat", "lon"))
     win = WindowedArray(lazy)
 
     empty = xr.DataArray(np.array([], dtype=int), dims="p")
-    sel = dict(time=empty, depth=empty, lat=empty, lon=empty)
+    sel = dict(time=empty, z=empty, lat=empty, lon=empty)
     got = win.isel(sel)
     ref = lazy.isel(sel)
 
@@ -144,7 +144,7 @@ def test_windowed_isel_empty_selection():
 
     # a warm cache must survive an interleaved empty call (no spurious eviction)
     full = xr.DataArray(np.zeros(5, dtype=int), dims="p")
-    win.isel(dict(time=full, depth=full, lat=full, lon=full))
+    win.isel(dict(time=full, z=full, lat=full, lon=full))
     assert list(win._cache["time"].values) == [0]
     win.isel(sel)
     assert list(win._cache["time"].values) == [0]

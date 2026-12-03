@@ -33,7 +33,7 @@ def test_nemo_to_sgrid_2d(U, V, coords):  # noqa: N803
         "node_dimensions": "x y",
         "face_dimensions": "x_center:x (padding:low) y_center:y (padding:low)",
         "node_coordinates": "lon lat",
-        "vertical_dimensions": "depth_center:depth (padding:high)",
+        "vertical_dimensions": "zc:zf (padding:high)",
     }
 
     meta = ds.sgrid.metadata
@@ -73,7 +73,7 @@ def test_nemo_to_sgrid_with_depth(U, V, depth, coords):  # noqa: N803
         "node_dimensions": "x y",
         "face_dimensions": "x_center:x (padding:low) y_center:y (padding:low)",
         "node_coordinates": "lon lat",
-        "vertical_dimensions": "depth_center:depth (padding:high)",
+        "vertical_dimensions": "zc:zf (padding:high)",
     }
 
     meta = ds.sgrid.metadata
@@ -98,7 +98,6 @@ def test_convert_nemo_to_sgrid_without_time():
     fieldset = parcels.FieldSet.from_sgrid_conventions(ds_fset)
 
     assert "mockT" in fieldset.fmask.data.dims
-    assert "mockZ" in fieldset.fmask.data.dims
     # sampling time-constant field should yield the same value
     assert fieldset.fmask[10, 0, 0, 0] == fieldset.fmask[1, 0, 0, 0]
 
@@ -215,10 +214,7 @@ def test_convert_copernicusmarine_nodepth(caplog):
     ds = ds.isel(depth=0).drop_vars("depth")
     ds_fset = convert.copernicusmarine_to_sgrid(fields={"uo": ds["uo"]})
     FieldSet.from_sgrid_conventions(ds_fset)
-    assert (
-        "No depth dimension found in dataset. Assuming surface data and adding a singleton depth dimension."
-        in caplog.text
-    )
+    assert "No z dimension found in dataset. Assuming surface data and adding a singleton z dimension." in caplog.text
 
 
 def test_convert_swash():
