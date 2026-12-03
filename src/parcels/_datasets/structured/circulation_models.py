@@ -1246,7 +1246,7 @@ def _CROCO_idealized():
 
 
 def _MOM5():
-    """MOM5 model dataset (e.g., ACCESS-OM2) on a B-grid, with deterministic values to test the interpolation
+    """MOM5 model dataset on a B-grid, with deterministic values to test the interpolation
 
     U and V are on (st_ocean, yu_ocean, xu_ocean), W on (sw_ocean, yt_ocean, xt_ocean) and tracers on
     (st_ocean, yt_ocean, xt_ocean). Tracer cell i lies between corners i-1 and i. U and V change with the corner index

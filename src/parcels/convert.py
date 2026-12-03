@@ -145,10 +145,6 @@ _MOM5_DIMENSION_COORD_NAMES: list[str] = [
     "depth",
 ]
 
-# The tripolar region of ACCESS-OM2 starts at 65°N, but its first row of corners is at 64.97°N (0.25°) and 64.99°N
-# (0.1°), so corners from this latitude northward are not on a regular latitude-longitude grid
-_MOM5_TRIPOLAR_LATITUDE = 64.9
-
 _MITGCM = _ModelConventions(
     expected_coords=[(name, _Status.REQUIRED) for name in ["XG", "YG", "Zl"]],
     varnames_mapping={
@@ -383,6 +379,42 @@ def _add_mom5_surface_node(
     return field_das, depth
 
 
+def _assert_mom5_grid_is_regular(field_das: dict[str, xr.DataArray], coords: xr.Dataset | None) -> None:
+    """Raise a NotImplementedError if the corners of the cells are not on a regular latitude-longitude grid.
+
+    Parcels uses the one-dimensional ``xu_ocean`` and ``yu_ocean`` as the longitudes and latitudes of the corners. On a
+    regular grid, these are the same as the two-dimensional ``geolon_c`` and ``geolat_c``, but not, e.g., in the
+    tripolar region of a global grid. ``geolon_c`` and ``geolat_c`` are taken from the fields or from ``coords``, and
+    only the rows (``yu_ocean``) of the fields are checked. Without ``geolon_c`` and ``geolat_c``, nothing is checked.
+    """
+    sources = [*field_das.values(), *([coords] if coords is not None else [])]
+    source = next(
+        (src for src in sources if {"geolon_c", "geolat_c"} <= set(src.coords) | set(getattr(src, "data_vars", ()))),
+        None,
+    )
+    yu_ocean = [da["yu_ocean"] for da in field_das.values() if "yu_ocean" in da.dims]
+    if source is None or not yu_ocean:
+        return
+
+    lon_c, lat_c = source["geolon_c"], source["geolat_c"]
+    if not {"xu_ocean", "yu_ocean"} <= set(lat_c.dims) or not {"xu_ocean", "yu_ocean"} <= set(lon_c.dims):
+        raise ValueError(
+            f"Expected geolon_c and geolat_c on (yu_ocean, xu_ocean), but they are on {lon_c.dims} and {lat_c.dims}."
+        )
+    rows = slice(min(float(y.min()) for y in yu_ocean), max(float(y.max()) for y in yu_ocean))
+    lon_c, lat_c = lon_c.sel(yu_ocean=rows), lat_c.sel(yu_ocean=rows)
+    dlon = abs((lon_c - lon_c["xu_ocean"] + 180) % 360 - 180).max()  # NaNs (e.g., land-masked tiles) are skipped
+    dlat = abs(lat_c - lat_c["yu_ocean"]).max()
+    max_difference = max(float(dlon), float(dlat))
+    if max_difference > 1e-3:
+        raise NotImplementedError(
+            f"The corners of the cells (geolon_c, geolat_c) differ from xu_ocean and yu_ocean by up to "
+            f"{max_difference:.3g} degrees in the rows of the fields, so the grid is not a regular latitude-longitude "
+            "grid there (e.g., in the tripolar region of a global grid). This isn't supported yet. Select a region "
+            "where the grid is regular."
+        )
+
+
 def _maybe_flip_w_to_positive_depth_direction(ds: xr.Dataset) -> xr.Dataset:
     """Negate W when its standard name and the depth coordinate have opposite positive directions."""
     if "W" not in ds.data_vars:
@@ -612,8 +644,10 @@ def mom5_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.Da
         is then used (e.g., ``{"U": ds_u}`` uses ``ds_u["U"]``). U and V must be on ``(yu_ocean, xu_ocean)``,
         W on ``(sw_ocean, yt_ocean, xt_ocean)``, and tracers on ``(yt_ocean, xt_ocean)``.
     coords : xarray.Dataset, optional
-        xarray.Dataset with the ``sw_ocean`` coordinate (the depths of the bottoms of the cells). This is only needed
-        for 3D fields without W, since W already has ``sw_ocean``.
+        xarray.Dataset with the ``sw_ocean`` coordinate (the depths of the bottoms of the cells), which is only needed
+        for 3D fields without W, since W already has ``sw_ocean``. It can also contain the corners of the cells
+        (``geolon_c`` and ``geolat_c`` on ``(yu_ocean, xu_ocean)``, e.g., from MOM5's ``ocean_grid.nc``), which are
+        used to check that the grid is a regular latitude-longitude grid.
 
     Returns
     -------
@@ -632,11 +666,11 @@ def mom5_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.Da
     :meth:`parcels.FieldSet.from_sgrid_conventions` uses by default for this dataset. Use
     :class:`parcels.interpolators.CGrid_Tracer` for tracers, which are at the centres of the cells as on a C-grid.
 
-    The node coordinates are the one-dimensional ``xu_ocean`` and ``yu_ocean``. On a tripolar grid (as in
-    ACCESS-OM2), these are the actual longitudes and latitudes only south of the tripolar region, where the grid
-    is a regular latitude-longitude grid, and U and V are eastward and northward only there too. Fields that extend
-    to 64.9°N or further north, close to where the tripolar region of ACCESS-OM2 starts (65°N), are therefore not
-    supported yet.
+    The node coordinates are the one-dimensional ``xu_ocean`` and ``yu_ocean``, so the grid must be a regular
+    latitude-longitude grid. This is not the case, e.g., in the tripolar region of a global grid, where ``xu_ocean``
+    and ``yu_ocean`` are not the actual longitudes and latitudes, and U and V are not eastward and northward. If the
+    corners of the cells (``geolon_c`` and ``geolat_c``) are given, on the fields or in ``coords``, this is checked,
+    and a NotImplementedError is raised if the grid is not regular in the rows of the fields.
 
     MOM5 output does not have a periodic halo. For a global domain, you can add one (e.g., with
     ``xarray.Dataset.pad(..., mode="wrap")`` along ``xu_ocean`` and ``xt_ocean``, shifting the longitudes of the
@@ -644,18 +678,10 @@ def mom5_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.Da
 
     The vertical velocity of MOM5 (``wt``) is positive upward, so W is automatically negated, since depth is positive downward.
     """
-    field_das = {name: da.reset_coords(drop=True) for name, da in _normalize_fields(fields).items()}
+    field_das = _normalize_fields(fields)
+    _assert_mom5_grid_is_regular(field_das, coords)
+    field_das = {name: da.reset_coords(drop=True) for name, da in field_das.items()}
     field_das, depth = _add_mom5_surface_node(field_das, coords)
-
-    if any(
-        float(da["yu_ocean"].max()) >= _MOM5_TRIPOLAR_LATITUDE for da in field_das.values() if "yu_ocean" in da.dims
-    ):
-        raise NotImplementedError(
-            f"The fields extend to {_MOM5_TRIPOLAR_LATITUDE}°N or further north, where the tripolar grid of MOM5 is not "
-            "a regular latitude-longitude grid. This isn't supported yet. Select the region south of it, with the same "
-            "indices along yu_ocean and yt_ocean, e.g., ds.isel(yu_ocean=slice(0, j), yt_ocean=slice(0, j)) with "
-            f"j = int((ds.yu_ocean < {_MOM5_TRIPOLAR_LATITUDE}).sum())."
-        )
 
     if any("st_ocean" in da.dims for da in field_das.values()) and depth is None:
         raise ValueError(

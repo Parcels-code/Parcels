@@ -603,8 +603,23 @@ def test_mom5_to_sgrid_sw_ocean_without_surface():
         convert.mom5_to_sgrid(fields={"U": ds_mom5["u"], "V": ds_mom5["v"], "W": wt})
 
 
-def test_mom5_to_sgrid_tripolar_region_not_implemented():
+def test_mom5_to_sgrid_checks_regular_grid():
     ds_mom5 = datasets_circulation_models["ds_MOM5"]
-    ds_mom5 = ds_mom5.assign_coords(yu_ocean=ds_mom5["yu_ocean"] + 130.0, yt_ocean=ds_mom5["yt_ocean"] + 130.0)
-    with pytest.raises(NotImplementedError, match="tripolar"):
-        convert.mom5_to_sgrid(fields={"U": ds_mom5["u"], "V": ds_mom5["v"], "W": ds_mom5["wt"]})
+    lon_c, lat_c = xr.broadcast(ds_mom5["xu_ocean"], ds_mom5["yu_ocean"])
+    grid = xr.Dataset({"geolon_c": lon_c.T, "geolat_c": lat_c.T})  # on (yu_ocean, xu_ocean)
+    fields = {"U": ds_mom5["u"], "V": ds_mom5["v"], "W": ds_mom5["wt"]}
+
+    convert.mom5_to_sgrid(fields=fields, coords=grid)  # regular grid
+    convert.mom5_to_sgrid(fields={**fields, "U": ds_mom5["u"].assign_coords(grid)})  # corners on the field
+
+    # e.g., the tripolar region of a global grid, in the last row
+    lat_c_tripolar = grid["geolat_c"].where(grid["yu_ocean"] < -60.0, grid["geolat_c"] + 0.01 * grid["xu_ocean"])
+    with pytest.raises(NotImplementedError, match="not a regular latitude-longitude grid"):
+        convert.mom5_to_sgrid(fields=fields, coords=grid.assign(geolat_c=lat_c_tripolar))
+    # only the rows of the fields are checked
+    convert.mom5_to_sgrid(
+        fields={
+            n: da.isel(yu_ocean=slice(0, -1), yt_ocean=slice(0, -1), missing_dims="ignore") for n, da in fields.items()
+        },
+        coords=grid.assign(geolat_c=lat_c_tripolar),
+    )
