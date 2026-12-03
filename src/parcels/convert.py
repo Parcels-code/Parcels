@@ -631,7 +631,7 @@ def mom5_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.Da
     ``xarray.Dataset.pad(..., mode="wrap")`` along ``xu_ocean`` and ``xt_ocean``, shifting the longitudes of the
     halo by 360 degrees) and a kernel that moves particles across the periodic boundary.
 
-    The vertical velocity of MOM5 (``wt``) is positive upward, so W is negated, since depth is positive downward.
+    The vertical velocity of MOM5 (``wt``) is positive upward, so W is automatically negated, since depth is positive downward.
     """
     field_das = {name: da.reset_coords(drop=True) for name, da in _normalize_fields(fields).items()}
     field_das, depth = _add_mom5_surface_node(field_das, coords)
