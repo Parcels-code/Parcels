@@ -12,7 +12,7 @@ import parcels._core.utils.interpolation as i_u
 import parcels._sgrid as sgrid
 import parcels._typing as ptyping
 from parcels._sgrid.accessor import get_dim_position
-from parcels.interpolators import ScalarInterpolator, VectorInterpolator, VerticalCoordinateInterpolator
+from parcels.interpolators._base import ScalarInterpolator, VectorInterpolator, VerticalCoordinateInterpolator
 
 if TYPE_CHECKING:
     from parcels._core.field import Field, VectorField
@@ -217,7 +217,6 @@ class CGrid_Velocity(VectorInterpolator):  # noqa:  N801
         V = vectorfield.V.data
         grid = vectorfield.grid
         offsets = _get_offsets_dictionary(grid)
-        tdim, zdim, ydim, xdim = U.shape[0], U.shape[1], U.shape[2], U.shape[3]
         lenT = 2 if np.any(tau > 0) else 1
 
         if grid.lon.ndim == 1:
@@ -245,7 +244,7 @@ class CGrid_Velocity(VectorInterpolator):  # noqa:  N801
         )
 
         npart = len(xsi)
-        t_levels = (ti,) if lenT == 1 else (ti, np.clip(ti + 1, 0, tdim - 1))
+        t_levels = (ti,) if lenT == 1 else (ti, np.clip(ti + 1, 0, U.shape[0] - 1))
 
         def _compute_corner_data(data, y_levels, x_levels, z_levels=None) -> np.ndarray:
             """Gather the two bracketing face values and reduce over time if needed.
@@ -270,8 +269,8 @@ class CGrid_Velocity(VectorInterpolator):  # noqa:  N801
             return corner_data
 
         # Compute U velocity: the two corners are the X faces
-        yi_o = np.clip(yi + offsets["Y"], 0, ydim - 1)
-        xi_1 = np.clip(xi + 1, 0, xdim - 1)
+        yi_o = np.clip(yi + offsets["Y"], 0, U.shape[2] - 1)
+        xi_1 = np.clip(xi + 1, 0, U.shape[3] - 1)
         corner_data = _compute_corner_data(U, y_levels=(yi_o,), x_levels=(xi, xi_1))
 
         U0 = corner_data[0, :] * c4
@@ -279,8 +278,8 @@ class CGrid_Velocity(VectorInterpolator):  # noqa:  N801
         Uvel = (1 - xsi) * U0 + xsi * U1
 
         # Compute V velocity: the two corners are the Y faces
-        yi_1 = np.clip(yi + 1, 0, ydim - 1)
-        xi_o = np.clip(xi + offsets["X"], 0, xdim - 1)
+        yi_1 = np.clip(yi + 1, 0, V.shape[2] - 1)
+        xi_o = np.clip(xi + offsets["X"], 0, V.shape[3] - 1)
         corner_data = _compute_corner_data(V, y_levels=(yi, yi_1), x_levels=(xi_o,))
 
         V0 = corner_data[0, :] * c1
@@ -317,10 +316,10 @@ class CGrid_Velocity(VectorInterpolator):  # noqa:  N801
             W = vectorfield.W.data
 
             # Compute W velocity: the two corners are the Z faces
-            yi_o = np.clip(yi + offsets["Y"], 0, ydim - 1)
-            xi_o = np.clip(xi + offsets["X"], 0, xdim - 1)
-            zi_0 = np.clip(zi + offsets["Z"], 0, zdim - 1)
-            zi_1 = np.clip(zi + offsets["Z"] + 1, 0, zdim - 1)
+            yi_o = np.clip(yi + offsets["Y"], 0, W.shape[2] - 1)
+            xi_o = np.clip(xi + offsets["X"], 0, W.shape[3] - 1)
+            zi_0 = np.clip(zi + offsets["Z"], 0, W.shape[1] - 1)
+            zi_1 = np.clip(zi + offsets["Z"] + 1, 0, W.shape[1] - 1)
             corner_data = _compute_corner_data(W, y_levels=(yi_o,), x_levels=(xi_o,), z_levels=(zi_0, zi_1))
 
             w = corner_data[0, :] * (1 - zeta) + corner_data[1, :] * zeta

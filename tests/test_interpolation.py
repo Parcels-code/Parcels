@@ -3,6 +3,7 @@ import pytest
 import xarray as xr
 
 import parcels._sgrid as sgrid
+import parcels.convert
 from parcels import (
     FieldSet,
     Particle,
@@ -50,7 +51,7 @@ def field():
         {"P": (["time", "depth", "lat", "lon"], temporal_data)},
         coords={
             "time": (["time"], [np.timedelta64(t, "s") for t in [0, 2, 4]], {"axis": "T"}),
-            "depth": (["depth"], [0, 1, 2, 3], {"axis": "Z", "units": "m"}),
+            "depth": (["depth"], [0, 1, 2, 3], {"axis": "Z", "units": "m", "positive": "down"}),
             "lat": (["lat"], [0, 1, 2, 3], {"axis": "Y", "units": "m"}),
             "lon": (["lon"], [0, 1, 2, 3], {"axis": "X", "units": "m"}),
             "x": (["x"], [0.5, 1.5, 2.5, 3.5], {"axis": "X", "units": "m"}),
@@ -74,6 +75,28 @@ def field():
     assert isinstance(field.interp_method, XLinear)
 
     return field
+
+
+def test_cgrid_velocity_with_unequal_staggered_dimensions():
+    x, y = np.meshgrid(np.arange(5.0), np.arange(4.0))
+    coords = xr.Dataset(
+        {
+            "x_rho": (("eta_rho", "xi_rho"), x, {"units": "m"}),
+            "y_rho": (("eta_rho", "xi_rho"), y, {"units": "m"}),
+            "s_w": 0.0,
+            "time": (("time",), [np.timedelta64(0, "s")], {"axis": "T"}),
+        }
+    )
+    fields = {
+        "U": xr.DataArray(np.full((1, 4, 4), 2.0), dims=("time", "eta_rho", "xi_u")),
+        "V": xr.DataArray(np.broadcast_to(np.arange(5.0) + 3.0, (1, 3, 5)), dims=("time", "eta_v", "xi_rho")),
+    }
+    ds = parcels.convert.croco_to_sgrid(fields=fields, coords=coords.set_coords(["x_rho", "y_rho", "s_w"]))
+    fieldset = FieldSet.from_sgrid_conventions(ds)
+
+    u, v = fieldset.UV[[0, 0], [0, 0], [0.5, 2.5], [3.5, 0.5]]
+    np.testing.assert_allclose(u, [2.0, 2.0])
+    np.testing.assert_allclose(v, [6.0, 3.0])
 
 
 @pytest.mark.parametrize(
@@ -377,7 +400,7 @@ def test_interp_regression_v3(interp_name, interp_method, tmp_zarr, tmp_parquet)
         },
         coords={
             "time": (["time"], time, {"axis": "T"}),
-            "depth": (["depth"], ds_input["depth"].values, {"axis": "Z", "units": "m"}),
+            "depth": (["depth"], ds_input["depth"].values, {"axis": "Z", "units": "m", "positive": "down"}),
             "YC": (["YC"], np.arange(ydim) + 0.5, {"axis": "Y", "units": "m"}),
             "YG": (["YG"], np.arange(ydim), {"axis": "Y", "units": "m"}),
             "XC": (["XC"], np.arange(xdim) + 0.5, {"axis": "X", "units": "m"}),
@@ -413,7 +436,7 @@ def test_interp_regression_v3(interp_name, interp_method, tmp_zarr, tmp_parquet)
         any_error = particles.state >= 50  # This captures all Errors
         particles[any_error].state = StatusCode.Delete
 
-    outfile = ParticleFile(tmp_parquet, outputdt=np.timedelta64(1, "s"), mode="w")
+    outfile = ParticleFile(tmp_parquet, outputdt=np.timedelta64(1, "s"))
     pset.execute(
         [AdvectionRK4_3D, DeleteParticle],
         runtime=np.timedelta64(4, "s"),
