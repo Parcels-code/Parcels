@@ -2,7 +2,6 @@ import datetime  # noqa: ICN001
 import sys
 import types
 import warnings
-from collections.abc import Iterable
 from contextlib import nullcontext
 from typing import Literal
 
@@ -451,9 +450,9 @@ class ParticleSet:
             pbar.close()
 
 
-def _warn_outputdt_release_desync(outputdt: float, starttime: float, release_times: Iterable[float]):
+def _warn_outputdt_release_desync(outputdt: float, starttime: float, release_times: np.ndarray):
     """Gives the user a warning if the release time isn't a multiple of outputdt."""
-    if outputdt and any((np.isfinite(t) and (t - starttime) % outputdt != 0) for t in release_times):
+    if outputdt and np.any(np.isfinite(release_times) & ((release_times - starttime) % outputdt != 0)):
         warnings.warn(
             "Some of the particles have a start time difference that is not a multiple of outputdt. "
             "This could cause the first output of some of the particles that start later "
@@ -520,9 +519,9 @@ def _get_simulation_start_and_end_times(
         raise ValueError("Either runtime or endtime must be provided.")
 
     if sign_dt == 1:
-        first_release_time = particle_release_times.min()
+        first_release_time = float(particle_release_times.min())
     else:
-        first_release_time = particle_release_times.max()
+        first_release_time = float(particle_release_times.max())
 
     if (time_interval is not None) and (endtime is not None):
         if type(endtime) != type(time_interval.left):  # noqa: E721
