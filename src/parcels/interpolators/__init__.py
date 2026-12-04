@@ -15,6 +15,7 @@ from ._uxinterpolators import (
     UxVerticalCoordinateLinearNode,
 )
 from ._xinterpolators import (
+    BGrid_Velocity,
     CGrid_Tracer,
     CGrid_Velocity,
     XConstantField,
@@ -35,6 +36,7 @@ __all__ = [  # noqa: RUF022
     "VectorInterpolator",
     "VerticalCoordinateInterpolator",
     # xinterpolators
+    "BGrid_Velocity",
     "CGrid_Tracer",
     "CGrid_Velocity",
     "XConstantField",

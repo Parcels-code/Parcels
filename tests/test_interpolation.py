@@ -17,9 +17,12 @@ from parcels import (
 )
 from parcels._core.index_search import _search_time_index
 from parcels._core.mesh import FlatMesh, SphericalMesh
+from parcels._datasets.structured.circulation_models import datasets as datasets_circulation_models
 from parcels._datasets.structured.generated import simple_UV_dataset
 from parcels._sgrid.core import Padding
+from parcels.convert import mom5_to_sgrid
 from parcels.interpolators import (
+    CGrid_Tracer,
     CGrid_Velocity,
     VectorInterpolator,
     XFreeslip,
@@ -454,3 +457,50 @@ def test_interp_regression_v3(interp_name, interp_method, tmp_zarr, tmp_parquet)
     np.testing.assert_allclose(ds_v3["lon"].values, ds_v4["lon"].values[:, :-1], atol=1e-6, equal_nan=True)
     np.testing.assert_allclose(ds_v3["lat"].values, ds_v4["lat"].values[:, :-1], atol=1e-6, equal_nan=True)
     np.testing.assert_allclose(ds_v3["z"].values, ds_v4["z"].values[:, :-1], atol=1e-6, equal_nan=True)
+
+
+@pytest.mark.parametrize(
+    "x, y, z",
+    [
+        (-98.2, -62.3, 7.0),  # in the first vertical cell, between the surface and sw_ocean[0]
+        (-96.4, -61.1, 25.0),
+        (-99.9, -64.6, 59.0),
+    ],
+)
+def test_bgrid_velocity_interpolation(x, y, z):
+    ds_mom5 = datasets_circulation_models["ds_MOM5"]
+    u, v, wt = ds_mom5["u"], ds_mom5["v"], ds_mom5["wt"]
+    ds = mom5_to_sgrid(fields={"U": u, "V": v, "W": wt})
+    fieldset = FieldSet.from_sgrid_conventions(ds)
+
+    xu = u["xu_ocean"].values
+    i = np.searchsorted(xu, x) - 1  # corner to the west of the particle
+    xsi = (x - xu[i]) / (xu[i + 1] - xu[i])
+    nodes = np.array([0.0, 10.0, 30.0, 60.0])
+    k = np.searchsorted(nodes, z) - 1  # vertical cell of the particle
+    zeta = (z - nodes[k]) / (nodes[k + 1] - nodes[k])
+
+    # U and V: bilinear between the corners (here they only change along X), using the values of the cell's level
+    u_expected = 0.1 + 0.01 * (i + xsi) + 0.1 * k
+    v_expected = 0.05 - 0.01 * (i + xsi) + 0.1 * k
+    # W: linear between the top and the bottom of the cell, using the values of the tracer cell (i + 1) the particle
+    # is in. W is zero at the surface, and is -wt (positive downward) below
+    wt_nodes = np.concatenate([[0.0], 1e-4 * (np.arange(3) + 1) + 1e-5 * (i + 1)])
+    w_expected = -((1 - zeta) * wt_nodes[k] + zeta * wt_nodes[k + 1])
+
+    deg2m = 1852 * 60.0
+    uvw = fieldset.UVW[0.0, z, y, x]
+    np.testing.assert_allclose(uvw[0], u_expected / (deg2m * np.cos(np.radians(y))), rtol=1e-6)
+    np.testing.assert_allclose(uvw[1], v_expected / deg2m, rtol=1e-6)
+    np.testing.assert_allclose(uvw[2], w_expected, rtol=1e-6)
+
+
+def test_mom5_tracer_is_constant_in_cell():
+    ds_mom5 = datasets_circulation_models["ds_MOM5"]
+    u, v, wt, temp = ds_mom5["u"], ds_mom5["v"], ds_mom5["wt"], ds_mom5["temp"]
+    ds = mom5_to_sgrid(fields={"U": u, "V": v, "W": wt, "T": temp})
+    fieldset = FieldSet.from_sgrid_conventions(ds)
+    fieldset.T.interp_method = CGrid_Tracer()
+
+    # temp is 10 - k in vertical cell k, which is between the vertical nodes [0, 10, 30, 60]
+    np.testing.assert_array_equal(fieldset.T[0.0, [5.0, 15.0, 40.0], [-62.0] * 3, [-98.0] * 3], [10.0, 9.0, 8.0])
