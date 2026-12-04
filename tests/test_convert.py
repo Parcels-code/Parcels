@@ -257,6 +257,119 @@ def test_convert_does_not_modify_input_w(converter):
     xr.testing.assert_identical(W, W_before)
 
 
+@pytest.mark.parametrize(
+    "standard_name, positive, expected",
+    [
+        ("upward_sea_water_velocity", "down", [-1.0, 2.0]),
+        ("upward_sea_water_velocity", "up", [1.0, -2.0]),
+        ("downward_sea_water_velocity", "up", [-1.0, 2.0]),
+        ("downward_sea_water_velocity", "down", [1.0, -2.0]),
+        ("UPWARD_sea_water_velocity", "DOWN", [-1.0, 2.0]),
+    ],
+)
+def test_maybe_flip_w_to_match_depth(standard_name, positive, expected, caplog):
+    W = xr.DataArray([1.0, -2.0], dims="depth", attrs={"standard_name": standard_name, "units": "m s-1"})
+    ds = xr.Dataset({"W": W}, coords={"depth": ("depth", [0, 1], {"positive": positive})})
+    original = W.copy(deep=True)
+
+    result = convert._maybe_flip_w_to_positive_depth_direction(ds)
+
+    np.testing.assert_array_equal(result["W"].values, expected)
+    assert result["W"].attrs == original.attrs
+    xr.testing.assert_identical(W, original)
+    assert not caplog.records
+
+
+@pytest.mark.parametrize("standard_name", [None, "sea_water_velocity", "upward_and_downward_velocity"])
+def test_maybe_flip_w_unknown_direction(standard_name, caplog):
+    attrs = {} if standard_name is None else {"standard_name": standard_name}
+    ds = xr.Dataset({"W": ("depth", [1.0, -2.0], attrs)}, coords={"depth": ("depth", [0, 1], {"positive": "down"})})
+
+    result = convert._maybe_flip_w_to_positive_depth_direction(ds)
+
+    np.testing.assert_array_equal(result["W"].values, [1.0, -2.0])
+    assert "Cannot determine the positive direction of W from its standard_name" in caplog.text
+
+
+@pytest.mark.parametrize("positive", [None, "invalid"])
+def test_maybe_flip_w_unknown_depth_direction(positive, caplog):
+    attrs = {} if positive is None else {"positive": positive}
+    ds = xr.Dataset(
+        {"W": ("depth", [1.0, -2.0], {"standard_name": "upward_sea_water_velocity"})},
+        coords={"depth": ("depth", [0, 1], attrs)},
+    )
+
+    result = convert._maybe_flip_w_to_positive_depth_direction(ds)
+
+    np.testing.assert_array_equal(result["W"].values, [1.0, -2.0])
+    assert "positive direction of depth" in caplog.text
+
+
+def test_maybe_flip_w_without_depth_or_w(caplog):
+    ds = xr.Dataset({"W": ((), 1.0, {"standard_name": "upward_sea_water_velocity"})})
+    result = convert._maybe_flip_w_to_positive_depth_direction(ds)
+    assert result["W"].item() == 1.0
+    assert "positive direction of depth" in caplog.text
+
+    caplog.clear()
+    convert._maybe_flip_w_to_positive_depth_direction(xr.Dataset())
+    assert not caplog.records
+
+
+@pytest.mark.parametrize("vertical_coord", ["zf", "zc"])
+def test_maybe_flip_w_with_vertical_coordinate(vertical_coord):
+    ds = xr.Dataset(
+        {"W": ((vertical_coord,), [1.0, -2.0], {"standard_name": "upward_sea_water_velocity"})},
+        coords={vertical_coord: (vertical_coord, [0.0, 1.0], {"positive": "down"})},
+    )
+
+    result = convert._maybe_flip_w_to_positive_depth_direction(ds)
+
+    np.testing.assert_array_equal(result["W"].values, [-1.0, 2.0])
+
+
+def test_maybe_flip_w_uses_next_coordinate_when_positive_is_missing():
+    ds = xr.Dataset(
+        {"W": ("zf", [1.0, -2.0], {"standard_name": "upward_sea_water_velocity"})},
+        coords={"zf": ("zf", [0.0, 1.0]), "zc": ("zc", [0.5], {"positive": "down"})},
+    )
+
+    result = convert._maybe_flip_w_to_positive_depth_direction(ds)
+
+    np.testing.assert_array_equal(result["W"].values, [-1.0, 2.0])
+
+
+@pytest.mark.parametrize("converter", ["nemo_to_sgrid", "copernicusmarine_to_sgrid"])
+def test_convert_w_direction_matches_depth(converter):
+    if converter == "nemo_to_sgrid":
+        coords = xr.Dataset(
+            {
+                "glamf": (("y", "x"), np.zeros((2, 2))),
+                "gphif": (("y", "x"), np.zeros((2, 2))),
+            },
+            coords={"depthw": ("depthw", [0.0, 1.0], {"positive": "down"})},
+        )
+        W = xr.DataArray(
+            np.ones((2, 2, 2)), dims=("depthw", "y", "x"), attrs={"standard_name": "upward_sea_water_velocity"}
+        )
+        result = convert.nemo_to_sgrid(fields={"W": W}, coords=coords)
+    else:
+        W = xr.DataArray(
+            np.ones((2, 2, 2)),
+            dims=("depth", "latitude", "longitude"),
+            coords={
+                "depth": ("depth", [0.0, 1.0], {"axis": "Z", "positive": "down"}),
+                "latitude": ("latitude", [0.0, 1.0], {"axis": "Y"}),
+                "longitude": ("longitude", [0.0, 1.0], {"axis": "X"}),
+            },
+            attrs={"standard_name": "upward_sea_water_velocity"},
+        )
+        result = convert.copernicusmarine_to_sgrid(fields={"W": W})
+
+    np.testing.assert_array_equal(result["W"].values, -np.ones((2, 2, 2)))
+    np.testing.assert_array_equal(W.values, np.ones((2, 2, 2)))
+
+
 def test_convert_raises_on_existing_grid_metadata():
     ds = datasets_circulation_models["ds_copernicusmarine"]
     coords = ds[["time", "depth", "latitude", "longitude"]]
@@ -406,3 +519,103 @@ def test_normalize_fields_warns_about_other_variables(caplog):
 
     xr.testing.assert_identical(result["U"], ds["U"])
     assert "other data variables are ignored for this entry: ['V']" in caplog.text
+
+
+def test_mom5_to_sgrid():
+    ds_mom5 = datasets_circulation_models["ds_MOM5"]
+    u, v, wt, temp = ds_mom5["u"], ds_mom5["v"], ds_mom5["wt"], ds_mom5["temp"]
+    ds = convert.mom5_to_sgrid(fields={"U": u, "V": v, "W": wt, "T": temp})
+
+    assert ds["grid"].attrs == {
+        "cf_role": "grid_topology",
+        "topology_dimension": 2,
+        "node_dimensions": "xu_ocean yu_ocean",
+        "face_dimensions": "xt_ocean:xu_ocean (padding:low) yt_ocean:yu_ocean (padding:low)",
+        "vertical_dimensions": "st_ocean:depth (padding:none)",
+        "node_coordinates": "lon lat",
+    }
+    # the sea surface is added as the first vertical node, where W is zero
+    np.testing.assert_array_equal(ds["depth"].values, [0.0, 10.0, 30.0, 60.0])
+    assert ds["depth"].attrs["positive"] == "down"
+    np.testing.assert_array_equal(ds["W"].isel(depth=0).values, 0.0)
+    # wt is positive upward, W is positive downward like depth
+    np.testing.assert_allclose(ds["W"].isel(depth=slice(1, None)).values, -wt.values)
+    np.testing.assert_array_equal(ds["lon"].values, u["xu_ocean"].values)
+    assert ds["lon"].attrs["units"] == "degrees"
+
+    fieldset = FieldSet.from_sgrid_conventions(ds)
+    assert isinstance(fieldset.UVW.interp_method, parcels.interpolators.BGrid_Velocity)
+    assert isinstance(fieldset.UV.interp_method, parcels.interpolators.BGrid_Velocity)
+
+
+def test_mom5_to_sgrid_2d():
+    ds_mom5 = datasets_circulation_models["ds_MOM5"]
+    u, v = ds_mom5["u"], ds_mom5["v"]
+    ds = convert.mom5_to_sgrid(fields={"U": u.isel(st_ocean=0), "V": v.isel(st_ocean=0)})
+
+    assert "vertical_dimensions" not in ds["grid"].attrs
+    fieldset = FieldSet.from_sgrid_conventions(ds)
+
+    # at the surface, U and V are only interpolated in the horizontal, as on an A-grid
+    assert isinstance(fieldset.UV.interp_method, parcels.interpolators.XLinear_Velocity)
+    pset = parcels.ParticleSet(fieldset, x=[-98.0], y=[-62.0])
+    pset.execute(parcels.kernels.AdvectionRK2, runtime=np.timedelta64(1, "D"), dt=np.timedelta64(1, "h"))
+    assert np.isfinite(pset.x).all() and np.isfinite(pset.y).all()
+    assert pset.x[0] > -98.0
+
+
+def test_mom5_to_sgrid_3d_needs_sw_ocean():
+    ds_mom5 = datasets_circulation_models["ds_MOM5"]
+    u, v, wt = ds_mom5["u"], ds_mom5["v"], ds_mom5["wt"]
+    with pytest.raises(ValueError, match="'sw_ocean' is missing"):
+        convert.mom5_to_sgrid(fields={"U": u, "V": v})
+
+    ds = convert.mom5_to_sgrid(fields={"U": u, "V": v}, coords=wt.to_dataset())
+    np.testing.assert_array_equal(ds["depth"].values, [0.0, 10.0, 30.0, 60.0])
+    assert "W" not in ds
+    fieldset = FieldSet.from_sgrid_conventions(ds)
+    assert isinstance(fieldset.UV.interp_method, parcels.interpolators.BGrid_Velocity)
+
+
+def test_mom5_to_sgrid_inconsistent_sizes():
+    ds_mom5 = datasets_circulation_models["ds_MOM5"]
+    u, v, wt = ds_mom5["u"], ds_mom5["v"], ds_mom5["wt"]
+    with pytest.raises(ValueError, match="Unexpected MOM5 grid sizes"):
+        convert.mom5_to_sgrid(fields={"U": u, "V": v, "W": wt.isel(xt_ocean=slice(1, None))})
+
+
+def test_mom5_to_sgrid_does_not_modify_input_w():
+    ds_mom5 = datasets_circulation_models["ds_MOM5"]
+    u, v, wt = ds_mom5["u"], ds_mom5["v"], ds_mom5["wt"]
+    wt_before = wt.copy(deep=True)
+    convert.mom5_to_sgrid(fields={"U": u, "V": v, "W": wt})
+    xr.testing.assert_identical(wt, wt_before)
+
+
+def test_mom5_to_sgrid_sw_ocean_without_surface():
+    ds_mom5 = datasets_circulation_models["ds_MOM5"]
+    wt = ds_mom5["wt"].assign_coords(sw_ocean=[0.0, 30.0, 60.0])
+    with pytest.raises(ValueError, match="values <= 0"):
+        convert.mom5_to_sgrid(fields={"U": ds_mom5["u"], "V": ds_mom5["v"], "W": wt})
+
+
+def test_mom5_to_sgrid_checks_regular_grid():
+    ds_mom5 = datasets_circulation_models["ds_MOM5"]
+    lon_c, lat_c = xr.broadcast(ds_mom5["xu_ocean"], ds_mom5["yu_ocean"])
+    grid = xr.Dataset({"geolon_c": lon_c.T, "geolat_c": lat_c.T})  # on (yu_ocean, xu_ocean)
+    fields = {"U": ds_mom5["u"], "V": ds_mom5["v"], "W": ds_mom5["wt"]}
+
+    convert.mom5_to_sgrid(fields=fields, coords=grid)  # regular grid
+    convert.mom5_to_sgrid(fields={**fields, "U": ds_mom5["u"].assign_coords(grid)})  # corners on the field
+
+    # e.g., the tripolar region of a global grid, in the last row
+    lat_c_tripolar = grid["geolat_c"].where(grid["yu_ocean"] < -60.0, grid["geolat_c"] + 0.01 * grid["xu_ocean"])
+    with pytest.raises(NotImplementedError, match="not a regular latitude-longitude grid"):
+        convert.mom5_to_sgrid(fields=fields, coords=grid.assign(geolat_c=lat_c_tripolar))
+    # only the rows of the fields are checked
+    convert.mom5_to_sgrid(
+        fields={
+            n: da.isel(yu_ocean=slice(0, -1), yt_ocean=slice(0, -1), missing_dims="ignore") for n, da in fields.items()
+        },
+        coords=grid.assign(geolat_c=lat_c_tripolar),
+    )

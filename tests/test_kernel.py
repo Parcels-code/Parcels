@@ -106,24 +106,14 @@ def test_kernel_from_list_error_checking(fieldset):
         Kernel(kernels=[Kernel(kernels=[AdvectionRK4], pset=pset), MoveEast, MoveNorth], pset=pset)
 
 
-def test_RK45Kernel_error_no_next_dt(fieldset):
-    """Tests that kernel throws error if Particle class does not have next_dt for RK45"""
+def test_RK45Kernel_adds_next_dt_to_particleset_view(fieldset):
     pset = ParticleSet(fieldset, x=[0.5], y=[0.5])
 
-    with pytest.raises(ValueError, match='ParticleClass requires a "next_dt" for AdvectionRK45 Kernel.'):
-        Kernel(kernels=[AdvectionRK45], pset=pset)
-
-
-def test_rk45_kernel_warnings(fieldset):
-    pset = ParticleSet(
-        fieldset=fieldset,
-        pclass=Particle.add_variable(Variable("next_dt", dtype=np.float32, initial=1)),
-        x=[0],
-        y=[0],
-        next_dt=1,
-    )
     with pytest.warns(KernelWarning):
         pset.execute(AdvectionRK45, runtime=1, dt=1)
+
+    assert "next_dt" in pset._data
+    assert any(var.name == "next_dt" for var in pset._pclass.variables)
 
 
 @ignore_kernel_warnings

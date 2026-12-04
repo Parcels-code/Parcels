@@ -39,7 +39,9 @@ signature.
 | The horizontal node (corner) coordinates are named `lon` and `lat`. They sit on the node dimensions and have a `units` attribute. | Particles are located using these coordinates. Units containing `degree` give a spherical mesh; anything else gives a flat mesh. |
 | The vertical node coordinate is named `zf` and is strictly increasing.                                                            | Parcels uses `zf` for vertical search.                                                                                           |
 | A `time` coordinate of datetimes, timedeltas or `cftime` objects.                                                                 | Parcels uses it to interpolate in time and to check that the calendars of fields are compatible.                                 |
-| Velocities are named `U`, `V` and (optionally) `W`, with `W` positive in the same direction as positive z.                        | Parcels auto-detects the `UV` and `UVW` vector fields from these names, which are then used in the built-in advection Kernels.   |
+| Velocities are named `U`, `V` and (optionally) `W`.                                                                               | Parcels auto-detects the `UV` and `UVW` vector fields from these names, which are then used in the built-in advection Kernels.   |
+| The vertical dimension has a `positive` attribute indicating the direction of increasing depth, either `"up"` or `"down"`.        | Parcels uses it to determine the orientation of the vertical axis.                                                               |
+| The vertical velocity `W` has the word `"upward"` or `"downward"` in its `standard_name` attribute.                               | Parcels uses it to flip the vertical velocity if it's in the opposite direction as positive depth.                               |
 
 ## SGRID in a nutshell
 

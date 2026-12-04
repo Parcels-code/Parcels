@@ -11,8 +11,8 @@ import xarray as xr
 from tqdm import tqdm
 
 from parcels._core.kernel import Kernel
-from parcels._core.particle import Particle, create_particle_data
-from parcels._core.particlesetview import ParticleSetView
+from parcels._core.particle import Particle, Variable, _create_variable_data, create_particle_data
+from parcels._core.particlesetview import ParticleSetView, ParticleSetViewArray
 from parcels._core.utils.time import (
     TimeInterval,
     float_to_datelike,
@@ -169,7 +169,7 @@ class ParticleSet:
 
     def __getitem__(self, index):
         """Get a single particle by index."""
-        return ParticleSetView(self._data, index=index, pclass=self._pclass)
+        return ParticleSetView(self._data, index=index, pclass=self._pclass, pset=self)
 
     def __setattr__(self, name, value):
         if name in ["_data"]:
@@ -227,6 +227,44 @@ class ParticleSet:
         for d in self._data:
             self._data[d] = np.concatenate((self._data[d], particles._data[d]))
 
+        return self
+
+    def add_variable(self, variables: Variable | list[Variable]):
+        """Add a new variable to this ParticleSet.
+
+        Parameters
+        ----------
+        variable : Variable or list[Variable]
+            Variable or list of Variables to be added to the Particle class.
+            If a list is provided, all variables will be added to the class.
+
+        Returns
+        -------
+        ParticleSet
+            This ParticleSet, with the added variables.
+
+        Notes
+        -----
+        - New variables must have `to_write=False` if added after the ParticleSet is created.
+        """
+        pclass = self._pclass.add_variable(variables)
+        new_variables = pclass.variables[len(self._pclass.variables) :]
+        new_data = self._data.copy()
+        for variable in new_variables:
+            if variable.to_write:
+                raise RuntimeError(
+                    "Cannot write new variables to ParticleFile, as the schema has already been defined. "
+                    "Please use to_write=False, or define new Variables in the Particle class before creating the ParticleSet."
+                )
+            if isinstance(variable.initial, ParticleSetViewArray):
+                if variable.initial._data is not self._data:
+                    raise ValueError("Initial values from a ParticleSetView must belong to this ParticleSet.")
+                values = variable.initial._data[variable.initial._name]
+                new_data[variable.name] = values.astype(variable.dtype, copy=True)
+            else:
+                _create_variable_data(var=variable, nparticles=len(self), data=new_data)
+        self._data.update({var.name: new_data[var.name] for var in new_variables})
+        self._pclass = pclass
         return self
 
     def __iadd__(self, particles):

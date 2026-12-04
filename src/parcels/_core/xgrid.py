@@ -233,6 +233,13 @@ class XGrid(BaseGrid):
         return self._ds["zf"].values
 
     @property
+    def depth_positive_direction(self) -> str:
+        """Direction of positive vertical coordinates."""
+        if "Z" not in self.axes:
+            return "up"
+        return self._ds["depth"].attrs["positive"]
+
+    @property
     def _datetimes(self):
         if "time" not in self._ds.dims:
             return np.zeros(1)
