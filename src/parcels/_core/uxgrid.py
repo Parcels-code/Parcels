@@ -108,7 +108,7 @@ class UxGrid(BaseGrid):
     @property
     def depth_positive_direction(self) -> str:
         """Direction of positive vertical coordinates."""
-        return self.z.attrs["positive"]
+        return self._z.attrs["positive"]
 
     @property
     def axes(self) -> list[_UXGRID_AXES]:

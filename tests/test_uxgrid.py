@@ -33,7 +33,7 @@ def test_uxgrid_depth_positive_direction(time_varying):
     grid = UxGrid(uxds.uxgrid, z=z, mesh=FlatMesh())
 
     assert grid.depth_positive_direction == "up"
-    grid.z.attrs["positive"] = "down"
+    grid._z.attrs["positive"] = "down"
     assert grid.depth_positive_direction == "down"
 
 

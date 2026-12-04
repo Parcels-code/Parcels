@@ -237,7 +237,7 @@ class XGrid(BaseGrid):
         """Direction of positive vertical coordinates."""
         if "Z" not in self.axes:
             return "up"
-        return self._ds["depth"].attrs["positive"]
+        return self._ds["zf"].attrs["positive"]
 
     @property
     def _datetimes(self):

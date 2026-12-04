@@ -129,7 +129,7 @@ _MOM5 = _ModelConventions(
         "xt_ocean": "X",
         "yu_ocean": "Y",
         "yt_ocean": "Y",
-        "depth": "Z",
+        "zf": "Z",
         "st_ocean": "Z",
         "time": "T",
     },
@@ -143,7 +143,7 @@ _MOM5_DIMENSION_COORD_NAMES: list[str] = [
     "xt_ocean",
     "yt_ocean",
     "st_ocean",
-    "depth",
+    "zf",
 ]
 
 _MITGCM = _ModelConventions(
@@ -174,6 +174,7 @@ _CROCO = _ModelConventions(
     varnames_mapping={
         "x_rho": "lon",
         "y_rho": "lat",
+        "s_w": "zf",
     },
 )
 
@@ -357,7 +358,7 @@ def _add_mom5_surface_node(
     MOM5 saves the vertical velocity ``wt`` at the bottom of each tracer cell (``sw_ocean``), so the top of the
     first cell (the sea surface) is not in the output. Parcels needs it as the first vertical node to find particles
     in the top half of the first cell. The vertical velocity there is zero. Fields on ``sw_ocean`` get a zero
-    added at the surface, and ``sw_ocean`` is renamed to ``depth``.
+    added at the surface, and ``sw_ocean`` is renamed to ``zf``.
     """
     sources = list(field_das.values()) + ([coords] if coords is not None else [])
     sw_ocean = next((source["sw_ocean"] for source in sources if "sw_ocean" in source.coords), None)
@@ -371,13 +372,13 @@ def _add_mom5_surface_node(
 
     depth = xr.DataArray(
         np.concatenate([[0.0], sw_ocean.values]),
-        dims="depth",
+        dims="zf",
         attrs={"units": sw_ocean.attrs.get("units", "m"), "positive": "down"},
     )
     for name, field_da in field_das.items():
         if "sw_ocean" in field_da.dims:
             field_da = field_da.pad(sw_ocean=(1, 0), constant_values=0.0).drop_vars("sw_ocean")
-            field_das[name] = field_da.rename(sw_ocean="depth").assign_coords(depth=depth)
+            field_das[name] = field_da.rename(sw_ocean="zf").assign_coords(zf=depth)
     return field_das, depth
 
 
@@ -694,7 +695,7 @@ def mom5_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.Da
 
     ds = xr.merge(list(field_das.values()), join="exact", compat="override")
     if depth is not None and "depth" not in ds.dims:
-        ds = ds.assign_coords(depth=depth)
+        ds = ds.assign_coords(zf=depth)
     ds.attrs.clear()  # Clear global attributes from the merging
 
     for face, node in [("xt_ocean", "xu_ocean"), ("yt_ocean", "yu_ocean"), ("st_ocean", "depth")]:
@@ -726,8 +727,8 @@ def mom5_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.Da
     )
 
     vertical_dimensions = None
-    if "depth" in ds.dims:
-        vertical_dimensions = (sgrid.FaceNodePadding("st_ocean", "depth", sgrid.Padding.NONE),)
+    if "zf" in ds.dims:
+        vertical_dimensions = (sgrid.FaceNodePadding("st_ocean", "zf", sgrid.Padding.NONE),)
 
     ds = sgrid._attach_sgrid_metadata(
         ds,
@@ -834,6 +835,7 @@ def croco_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.D
     ds = _maybe_rename_variables(ds, _CROCO.varnames_mapping)
     ds = _maybe_convert_time_from_float_to_timedelta(ds)
     ds = _maybe_flip_w_to_positive_z_direction(ds)
+    ds.variables["zf"].attrs["positive"] = "up"  # TODO fix that this can be inferred from ds["z"]
 
     ds = sgrid._attach_sgrid_metadata(
         ds,
@@ -846,7 +848,7 @@ def croco_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.D
                 sgrid.FaceNodePadding("xi_u", "xi_rho", sgrid.Padding.NONE),
                 sgrid.FaceNodePadding("eta_v", "eta_rho", sgrid.Padding.NONE),
             ),
-            vertical_dimensions=(sgrid.FaceNodePadding("s_rho", "s_w", sgrid.Padding.NONE),),
+            vertical_dimensions=(sgrid.FaceNodePadding("s_rho", "zf", sgrid.Padding.NONE),),
         ),
     )
 
@@ -964,7 +966,7 @@ def delft3d_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr
             vertical_dimensions=(sgrid.FaceNodePadding("Z", "LAYER", sgrid.Padding.HIGH),),
         ),
     )
-    ds.variables["z"].attrs["positive"] = "up"
+    ds.variables["zf"].attrs["positive"] = "up"
 
     return ds
 
@@ -1086,7 +1088,7 @@ def swash_to_sgrid(field_files: dict, dt: int | None = None) -> xr.Dataset:
         "watlev": (["time", "YC", "XC"], watlev),
         "U": (["time", "ZC", "YC", "XG"], U),
         "V": (["time", "ZC", "YG", "XC"], V),
-        "W": (["time", "ZF", "YC", "XC"], W),
+        "W": (["time", "zf", "YC", "XC"], W),
         "botlev": (["YC", "XC"], bot),
     }
 
@@ -1100,9 +1102,9 @@ def swash_to_sgrid(field_files: dict, dt: int | None = None) -> xr.Dataset:
             "lat": (["YG", "XG"], lat, {"axis": "Y", "units": "m"}),
             "lon": (["YG", "XG"], lon, {"axis": "X", "units": "m"}),
             "time": (["time"], times, {"axis": "T", "units": "ms"}),
-            "ZF": (["ZF"], np.arange(nzf), {"axis": "Z", "units": "m"}),
-            "ZC": (["ZC"], np.arange(nzc) + 0.5, {"axis": "Z", "units": "m"}),
-            "z": (["time", "ZF", "YC", "XC"], zf, {"axis": "Z", "positive": "up"}),
+            "zf": (["zf"], np.arange(nzf), {"axis": "Z", "units": "m", "positive": "up"}),
+            "ZC": (["ZC"], np.arange(nzc) + 0.5, {"axis": "Z", "units": "m", "positive": "up"}),
+            "z": (["time", "zf", "YC", "XC"], zf, {"axis": "Z", "positive": "up"}),
         },
     ).pipe(
         sgrid._attach_sgrid_metadata,
@@ -1115,7 +1117,7 @@ def swash_to_sgrid(field_files: dict, dt: int | None = None) -> xr.Dataset:
                 sgrid.FaceNodePadding("YC", "YG", sgrid.Padding.HIGH),
             ),
             node_coordinates=("lon", "lat"),
-            vertical_dimensions=(sgrid.FaceNodePadding("ZC", "ZF", sgrid.Padding.NONE),),
+            vertical_dimensions=(sgrid.FaceNodePadding("ZC", "zf", sgrid.Padding.NONE),),
         ),
     )
     return ds
