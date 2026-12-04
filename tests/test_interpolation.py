@@ -3,6 +3,7 @@ import pytest
 import xarray as xr
 
 import parcels._sgrid as sgrid
+import parcels.convert
 from parcels import (
     FieldSet,
     Particle,
@@ -77,6 +78,28 @@ def field():
     assert isinstance(field.interp_method, XLinear)
 
     return field
+
+
+def test_cgrid_velocity_with_unequal_staggered_dimensions():
+    x, y = np.meshgrid(np.arange(5.0), np.arange(4.0))
+    coords = xr.Dataset(
+        {
+            "x_rho": (("eta_rho", "xi_rho"), x, {"units": "m"}),
+            "y_rho": (("eta_rho", "xi_rho"), y, {"units": "m"}),
+            "s_w": 0.0,
+            "time": (("time",), [np.timedelta64(0, "s")], {"axis": "T"}),
+        }
+    )
+    fields = {
+        "U": xr.DataArray(np.full((1, 4, 4), 2.0), dims=("time", "eta_rho", "xi_u")),
+        "V": xr.DataArray(np.broadcast_to(np.arange(5.0) + 3.0, (1, 3, 5)), dims=("time", "eta_v", "xi_rho")),
+    }
+    ds = parcels.convert.croco_to_sgrid(fields=fields, coords=coords.set_coords(["x_rho", "y_rho", "s_w"]))
+    fieldset = FieldSet.from_sgrid_conventions(ds)
+
+    u, v = fieldset.UV[[0, 0], [0, 0], [0.5, 2.5], [3.5, 0.5]]
+    np.testing.assert_allclose(u, [2.0, 2.0])
+    np.testing.assert_allclose(v, [6.0, 3.0])
 
 
 @pytest.mark.parametrize(
