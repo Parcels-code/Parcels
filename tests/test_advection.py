@@ -44,7 +44,7 @@ from parcels.kernels import (
     AdvectionRK45,
 )
 from tests.mark import ignore_kernel_warnings
-from tests.utils import DEFAULT_PARTICLES, assert_cftime_like_particlefile
+from tests.utils import assert_cftime_like_particlefile
 
 
 @pytest.mark.parametrize("mesh_str", ["spherical", "flat"])
@@ -356,9 +356,7 @@ def test_moving_eddy(kernel, rtol):
         fieldset.add_context("RK45_min_dt", 1)
         fieldset.add_context("RK45_max_dt", 24 * 60 * 60)
 
-    pset = ParticleSet(
-        fieldset, pclass=DEFAULT_PARTICLES[kernel], x=start_lon, y=start_lat, z=start_z, t=np.timedelta64(0, "s")
-    )
+    pset = ParticleSet(fieldset, x=start_lon, y=start_lat, z=start_z, t=np.timedelta64(0, "s"))
     pset.execute(kernel, dt=dt, endtime=endtime)
 
     def truth_moving(x_0, y_0, t):
@@ -396,7 +394,7 @@ def test_decaying_moving_eddy(kernel, rtol):
         fieldset.add_context("RK45_min_dt", 10 * 60)
         fieldset.add_context("RK45_max_dt", 24 * 60 * 60)
 
-    pset = ParticleSet(fieldset, pclass=DEFAULT_PARTICLES[kernel], x=start_lon, y=start_lat, t=np.timedelta64(0, "s"))
+    pset = ParticleSet(fieldset, x=start_lon, y=start_lat, t=np.timedelta64(0, "s"))
     pset.execute(kernel, dt=dt, endtime=endtime)
 
     def truth_moving(x_0, y_0, t):
@@ -436,7 +434,7 @@ def test_stommelgyre_fieldset(kernel, rtol, grid_type):
     start_lon = np.linspace(10e3, 100e3, npart)
     start_lat = np.ones_like(start_lon) * 5000e3
 
-    SampleParticle = DEFAULT_PARTICLES[kernel].add_variable(
+    SampleParticle = Particle.add_variable(
         [Variable("p", initial=0.0, dtype=np.float32), Variable("p_start", initial=0.0, dtype=np.float32)]
     )
 
@@ -477,7 +475,7 @@ def test_peninsula_fieldset(kernel, rtol, grid_type, mesh_str):
         start_lat = start_lat / 1852.0 / 60.0
         start_lon = start_lon / 1852.0 / 60.0
 
-    SampleParticle = DEFAULT_PARTICLES[kernel].add_variable(
+    SampleParticle = Particle.add_variable(
         [Variable("p", initial=0.0, dtype=np.float32), Variable("p_start", initial=0.0, dtype=np.float32)]
     )
 

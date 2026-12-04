@@ -50,6 +50,21 @@ def test_metadata(fieldset, tmp_parquet):
     assert tab.schema.metadata[b"parcels_kernels"].decode().lower() == "DoNothing DoNothing".lower()
 
 
+def test_particlefile_writes_variables_added_to_pset(fieldset, tmp_parquet):
+    pset = ParticleSet(fieldset, x=0, y=0)
+    ofile = ParticleFile(tmp_parquet, outputdt=np.timedelta64(1, "s"))
+
+    def AddVariable(particles, fieldset):  # pragma: no cover
+        if particles.t[0] == 3:
+            particles.add_variable(Variable("sample_var", initial=particles.t, to_write=False))
+
+    pset.execute(AddVariable, runtime=np.timedelta64(10, "s"), dt=np.timedelta64(1, "s"), output_file=ofile)
+
+    df = parcels.read_particlefile(tmp_parquet)
+    assert "sample_var" not in df.columns
+    assert pset[0].sample_var == 3
+
+
 @pytest.mark.parametrize("compression", ["zstd", "gzip", "snappy", "brotli", None])
 def test_compression(fieldset, tmp_parquet, compression):
     pset = ParticleSet(fieldset, pclass=Particle, x=0, y=0)
