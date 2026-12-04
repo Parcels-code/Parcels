@@ -40,15 +40,65 @@ def is_array(value: Any) -> bool:
 def array_namespace(*values: Any) -> ModuleType:
     """The Array API compatible namespace of the arrays among ``values``, from ``array_api_compat``.
 
-    That is ``array_api_compat.numpy`` when none of ``values`` is an array of a library other than NumPy, and otherwise
-    the namespace of that library, such as ``array_api_compat.cupy``. Values that are not arrays (Python and NumPy
-    scalars, ``None``, dask arrays) are ignored, and so are NumPy arrays next to arrays of another library. Arrays of
-    two different libraries other than NumPy raise ``TypeError``.
+    That is ``array_api_compat.numpy`` for NumPy arrays, and ``array_api_compat.cupy`` for CuPy arrays, the two array
+    libraries Parcels computes in. Values that are not arrays (Python and NumPy scalars, ``None``, dask arrays) are
+    ignored, and so are 0-d NumPy arrays, which CuPy accepts next to its own arrays like NumPy scalars. Without arrays
+    the namespace is ``array_api_compat.numpy``.
+
+    Raises
+    ------
+    TypeError
+        If an array is of a library other than NumPy and CuPy, or if the arrays are of more than one library.
     """
-    other_arrays = [value for value in values if is_array(value) and not is_numpy_array(value)]
-    if not other_arrays:
-        return array_api_compat.numpy
-    return array_api_compat.array_namespace(*other_arrays)
+    argument_positions_by_library: dict[str, list[int]] = {}
+    first_array_by_library: dict[str, Any] = {}
+    for position, value in enumerate(values):
+        if not _decides_array_library(value):
+            continue
+        library = _array_library_name(value, position)
+        argument_positions_by_library.setdefault(library, []).append(position)
+        first_array_by_library.setdefault(library, value)
+
+    if len(argument_positions_by_library) > 1:
+        raise TypeError(_arrays_of_more_than_one_library_message(argument_positions_by_library))
+    if "CuPy" in first_array_by_library:
+        return array_api_compat.array_namespace(first_array_by_library["CuPy"])
+    return array_api_compat.numpy
+
+
+def _decides_array_library(value: Any) -> bool:
+    """Whether ``value`` is an array whose library ``array_namespace`` has to follow.
+
+    0-d NumPy arrays do not, since CuPy accepts them next to its own arrays, as it accepts NumPy scalars.
+    """
+    return is_array(value) and not (is_numpy_array(value) and value.ndim == 0)
+
+
+def _array_library_name(array: Any, argument_position: int) -> str:
+    """``"NumPy"`` or ``"CuPy"``, the library of ``array``. Arrays of other libraries raise ``TypeError``."""
+    if is_numpy_array(array):
+        return "NumPy"
+    if array_api_compat.is_cupy_array(array):
+        return "CuPy"
+    array_type = type(array)
+    raise TypeError(
+        f"Parcels computes on NumPy and CuPy arrays, but argument {argument_position} of array_namespace is an array of "
+        f"type {array_type.__module__}.{array_type.__qualname__}. Hold the field data of the dataset in NumPy or CuPy "
+        "arrays."
+    )
+
+
+def _arrays_of_more_than_one_library_message(argument_positions_by_library: dict[str, list[int]]) -> str:
+    library_descriptions = []
+    for library, positions in argument_positions_by_library.items():
+        argument_word = "arguments" if len(positions) > 1 else "argument"
+        library_descriptions.append(f"{library} ({argument_word} {', '.join(str(p) for p in positions)})")
+    return (
+        f"array_namespace got arrays of more than one library: {' and '.join(library_descriptions)}. Parcels computes "
+        "in one array library at a time, the library of the field data, so every array that meets particle data has "
+        "to be in that library. Create arrays next to particle data with the functions of array_namespace(...), and "
+        "hold Parcels' own arrays (grid coordinates, connectivity, ...) in ComputeArrays."
+    )
 
 
 def asarray_like(values: Any, like: Any) -> Any:
