@@ -142,17 +142,17 @@ class XGrid(BaseGrid):
         self._ds = ds
 
         if "Z" in axes:
-            depth = ds["depth"]
-            if depth.ndim not in (1, 4):
-                raise ValueError(f"depth must be a 1D or 4D array of vertical coordinates, got {depth.ndim}D")
-            if depth.ndim == 4:
-                self._init_time_varying_depth()
+            z = ds["z"] if "z" in ds else ds["zf"]  # TODO best way to check if 4D z exists?
+            if z.ndim not in (1, 4):
+                raise ValueError(f"z must be a 1D or 4D array of vertical coordinates, got {z.ndim}D")
+            if z.ndim == 4:
+                self._init_time_varying_z()
             else:
-                assert_valid_depth(depth)
+                assert_valid_z(z)
 
-    def _init_time_varying_depth(self) -> None:
-        """Checks the dims of a time-varying (4D) depth and assigns its default z_interp_method."""
-        depth = self.depth
+    def _init_time_varying_z(self) -> None:
+        """Checks the dims of a time-varying (4D) z and assigns its default z_interp_method."""
+        z = self.z
 
         assert self.sgrid_metadata.vertical_dimensions is not None
         vertical_dim = self.sgrid_metadata.vertical_dimensions[0].node
@@ -161,17 +161,17 @@ class XGrid(BaseGrid):
         face_registered_dims = ("time", vertical_dim, fnp_y.face, fnp_x.face)
         node_registered_dims = ("time", vertical_dim, fnp_y.node, fnp_x.node)
 
-        if set(depth.dims) not in (set(face_registered_dims), set(node_registered_dims)):
+        if set(z.dims) not in (set(face_registered_dims), set(node_registered_dims)):
             raise ValueError(
-                f"A 4D depth must have dims {face_registered_dims} (cell centres) or {node_registered_dims} "
-                f"(cell corners), in any order, got {depth.dims}"
+                f"A 4D Z must have dims {face_registered_dims} (cell centres) or {node_registered_dims} "
+                f"(cell corners), in any order, got {z.dims}"
             )
 
-        self._ds.coords["depth"] = _transpose_xfield_data_to_tzyx(depth, self.sgrid_metadata)
-        depth = self.depth
+        self._ds.coords["z"] = _transpose_xfield_data_to_tzyx(z, self.sgrid_metadata)
+        z = self.z
 
-        if is_dask_collection(depth.data):
-            depth.variable._data = ChunkCachedArray(depth.data, max_cache_bytes=600_000_000)
+        if is_dask_collection(z.data):
+            z.variable._data = ChunkCachedArray(z.data, max_cache_bytes=600_000_000)
 
         self.z_interp_method = XVerticalCoordinateLinear()
 
@@ -193,13 +193,13 @@ class XGrid(BaseGrid):
     def z_interp_method(self, value: VerticalCoordinateInterpolator):
         if not isinstance(value, VerticalCoordinateInterpolator):
             raise ValueError(f"z_interp_method must be a `VerticalCoordinateInterpolator` object. Got {type(value)=!r}")
-        if self.depth.ndim != 4:
-            raise ValueError("z_interp_method can only be set on a grid with a time-varying (4D) depth")
+        if self.z.ndim != 4:
+            raise ValueError("z_interp_method can only be set on a grid with a time-varying (4D) z")
         fnp_x, fnp_y = self.sgrid_metadata.face_dimensions
         cell_centre_dims = (fnp_y.face, fnp_x.face)
-        if isinstance(value, XVerticalCoordinateConstant) and self.depth.dims[-2:] != cell_centre_dims:
+        if isinstance(value, XVerticalCoordinateConstant) and self.z.dims[-2:] != cell_centre_dims:
             raise ValueError(
-                f"XVerticalCoordinateConstant needs depth on the cell centres {cell_centre_dims}, got dims {self.depth.dims}"
+                f"XVerticalCoordinateConstant needs z on the cell centres {cell_centre_dims}, got dims {self.z.dims}"
             )
         self._z_interp_method = value
 
@@ -224,20 +224,20 @@ class XGrid(BaseGrid):
         return self._ds[y_coordinate_name].values
 
     @property
-    def depth(self):
+    def z(self):
         if "Z" not in self.axes:
             return np.zeros(1)
         # Load time varying z lazily
-        if self._ds["depth"].ndim == 4:
-            return self._ds["depth"]
-        return self._ds["depth"].values
+        if "z" in self._ds and self._ds["z"].ndim == 4:
+            return self._ds["z"]
+        return self._ds["zf"].values
 
     @property
     def depth_positive_direction(self) -> str:
         """Direction of positive vertical coordinates."""
         if "Z" not in self.axes:
             return "up"
-        return self._ds["depth"].attrs["positive"]
+        return self._ds["zf"].attrs["positive"]
 
     @property
     def _datetimes(self):
@@ -315,9 +315,9 @@ class XGrid(BaseGrid):
         ...     "Y": {"index": np.array([10]), "bcoord": np.array([0.25])},
         ...     "Z": {"index": np.array([3]), "bcoord": np.array([0.75])},
         ... }
-        >>> dims = ["time", "depth", "YC", "XC"]
+        >>> dims = ["time", "zf", "YC", "XC"]
         >>> grid.localise(position, dims)
-        {'depth': {'index': array([3]), 'bcoord': array([0.75])}, 'YC': {'index': array([9]), 'bcoord': array([0.75])}, 'XC': {'index': array([5]), 'bcoord': array([0.01])}}
+        {'zf': {'index': array([3]), 'bcoord': array([0.75])}, 'YC': {'index': array([9]), 'bcoord': array([0.75])}, 'XC': {'index': array([5]), 'bcoord': array([0.01])}}
         """
         dim_to_axis = _get_dim_to_axis_mapping(self.sgrid_metadata)
         axis_to_var = {dim_to_axis[dim]: dim for dim in dims if dim in dim_to_axis}
@@ -363,10 +363,10 @@ class XGrid(BaseGrid):
         else:
             raise NotImplementedError("Searching in >2D lon/lat arrays is not implemented yet.")
 
-        if "Z" in self.axes and ds.depth.ndim == 4:
-            zi, zeta = self._search_time_varying_depth(z, ti, tau, yi, eta, xi, xsi)
+        if "Z" in self.axes and "z" in ds and ds.z.ndim == 4:  # TODO wrap this into a function
+            zi, zeta = self._search_time_varying_z(z, ti, tau, yi, eta, xi, xsi)
         elif "Z" in self.axes:
-            zi, zeta = _search_1d_array(ds.depth.values, z)
+            zi, zeta = _search_1d_array(ds.zf.values, z)
         else:
             zi, zeta = np.zeros(z.shape, dtype=int), np.zeros(z.shape, dtype=float)
 
@@ -376,7 +376,7 @@ class XGrid(BaseGrid):
             "X": {"index": xi, "bcoord": xsi},
         }
 
-    def _search_time_varying_depth(self, z, ti, tau, yi, eta, xi, xsi):
+    def _search_time_varying_z(self, z, ti, tau, yi, eta, xi, xsi):
         """Vertical search of each particle in the z column built by the grid's z_interp_method."""
         found = (yi >= 0) & (xi >= 0)
         grid_positions = {
@@ -386,7 +386,7 @@ class XGrid(BaseGrid):
         }
 
         # Particles outside the grid are given a NaN z column for vertical searching
-        columns = np.full((yi.size, self.depth.shape[1]), np.nan)
+        columns = np.full((yi.size, self.z.shape[1]), np.nan)
         columns[found] = self.z_interp_method.columns(grid_positions, self)
         zi, zeta = _search_1d_columns(columns, z)
 
@@ -526,11 +526,11 @@ def assert_valid_lat_lon(da_lat, da_lon, metadata: sgrid.SGrid2DMetadata):
             )
 
 
-def assert_valid_depth(da_depth):
-    if not np.all(np.diff(da_depth.values) > 0):
+def assert_valid_z(da_z):
+    if not np.all(np.diff(da_z.values) > 0):
         raise ValueError(
-            f"Depth DataArray {da_depth.name!r} with dims {da_depth.dims} must be strictly increasing. "
-            f'HINT: you may be able to use ds.reindex to flip depth - e.g., ds = ds.reindex({da_depth.name}=ds["{da_depth.name}"][::-1])'
+            f"Z DataArray {da_z.name!r} with dims {da_z.dims} must be strictly increasing. "
+            f'HINT: you may be able to use ds.reindex to flip z - e.g., ds = ds.reindex({da_z.name}=ds["{da_z.name}"][::-1])'
         )
 
 

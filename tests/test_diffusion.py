@@ -61,8 +61,8 @@ def test_fieldKh_SpatiallyVaryingDiffusion(mesh_str, kernel):
     for x in range(xdim):
         Kh[:, x] = np.tanh(ds["lon"][x] / ds["lon"][-1] * 10.0) * xdim / 2.0 + xdim / 2.0 + 100.0
 
-    ds["Kh_zonal"] = (["time", "depth", "YG", "XG"], np.full((2, 1, ydim, xdim), Kh))
-    ds["Kh_meridional"] = (["time", "depth", "YG", "XG"], np.full((2, 1, ydim, xdim), Kh))
+    ds["Kh_zonal"] = (["time", "z", "YG", "XG"], np.full((2, 1, ydim, xdim), Kh))
+    ds["Kh_meridional"] = (["time", "z", "YG", "XG"], np.full((2, 1, ydim, xdim), Kh))
     fieldset = FieldSet.from_sgrid_conventions(ds)
     fieldset.add_context("dres", float(ds["lon"][1] - ds["lon"][0]))
 

@@ -31,7 +31,7 @@ GridTestCase = namedtuple("GridTestCase", ["ds", "attr", "expected"])
 test_cases = [
     GridTestCase(datasets["ds_2d_left"], "lon", datasets["ds_2d_left"].XG.values),
     GridTestCase(datasets["ds_2d_left"], "lat", datasets["ds_2d_left"].YG.values),
-    GridTestCase(datasets["ds_2d_left"], "depth", datasets["ds_2d_left"].ZG.values),
+    GridTestCase(datasets["ds_2d_left"], "z", datasets["ds_2d_left"].ZG.values),
     GridTestCase(
         datasets["ds_2d_left"],
         "time",
@@ -83,12 +83,12 @@ def test_xgrid_depth_positive_direction(time_varying):
     grid = FieldSet.from_sgrid_conventions(ds).U.grid
 
     assert grid.depth_positive_direction == "down"
-    grid._ds["depth"].attrs["positive"] = "up"
+    grid._ds["zf"].attrs["positive"] = "up"
     assert grid.depth_positive_direction == "up"
 
 
 def test_xgrid_depth_positive_direction_without_vertical_axis():
-    ds = simple_UV_dataset(n_times=2, nz=3, ny=4, nx=4).isel(depth=0, drop=True)
+    ds = simple_UV_dataset(n_times=2, nz=3, ny=4, nx=4).isel(z=0, drop=True)
     grid = FieldSet.from_sgrid_conventions(ds).U.grid
 
     assert "Z" not in grid.axes
@@ -152,13 +152,13 @@ def test_xgrid_time_varying_depth_in_any_dim_order():
     ds = simple_UV_sigma_dataset(
         n_times=3, nz=4, ny=ny, nx=nx, bottom_depth=rng.uniform(10.0, 50.0, (ny, nx)), eta=rng.random((3, ny, nx))
     )
-    canonical_depth = ds["depth"]
-    ds = ds.assign_coords(depth=canonical_depth.transpose("XC", "ZF", "time", "YC"))
+    canonical_depth = ds["z"]
+    ds = ds.assign_coords(z=canonical_depth.transpose("XC", "ZF", "time", "YC"))
 
     grid = FieldSet.from_sgrid_conventions(ds).U.grid
 
-    assert grid.depth.dims == canonical_depth.dims
-    np.testing.assert_array_equal(grid.depth.values, canonical_depth.values)
+    assert grid.z.dims == canonical_depth.dims
+    np.testing.assert_array_equal(grid.z.values, canonical_depth.values)
 
 
 def test_xgrid_dask_time_varying_depth_is_chunk_cached():
@@ -166,7 +166,7 @@ def test_xgrid_dask_time_varying_depth_is_chunk_cached():
 
     grid = FieldSet.from_sgrid_conventions(ds).U.grid
 
-    assert isinstance(grid.depth.variable._data, ChunkCachedArray)
+    assert isinstance(grid.z.variable._data, ChunkCachedArray)
 
 
 def test_xgrid_get_axis_dim(fieldset):
@@ -215,7 +215,7 @@ def test_invalid_depth():
     ds = datasets["ds_2d_left"].copy()
     ds = ds.reindex({"ZG": ds.ZG[::-1]})
 
-    with pytest.raises(ValueError, match="Depth DataArray .* must be strictly increasing*"):
+    with pytest.raises(ValueError, match="Z DataArray .* must be strictly increasing*"):
         FieldSet.from_sgrid_conventions(ds)
 
 
@@ -237,8 +237,8 @@ def test_dim_with_duplicate_axis():
 @pytest.mark.parametrize("ds", [datasets["ds_2d_left"]])
 def test_vertical1D_field(ds):
     ds = ds.drop_vars(set(ds.data_vars) - {"grid"})
-    ds["depth"] = (["ZG"], np.linspace(0, 1, ds["depth"].size), {"axis": "Z", "positive": "down"})
-    ds["z1d"] = xr.DataArray(np.linspace(0, 10, ds["depth"].size), dims=("ZG",))
+    ds["zf"] = (["ZG"], np.linspace(0, 1, ds["zf"].size), {"axis": "Z", "positive": "down"})
+    ds["z1d"] = xr.DataArray(np.linspace(0, 10, ds["zf"].size), dims=("ZG",))
     ds = ds.reset_coords("z1d")
 
     fieldset = FieldSet.from_sgrid_conventions(ds)

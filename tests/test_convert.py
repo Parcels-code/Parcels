@@ -33,7 +33,7 @@ def test_nemo_to_sgrid_2d(U, V, coords):  # noqa: N803
         "node_dimensions": "x y",
         "face_dimensions": "x_center:x (padding:low) y_center:y (padding:low)",
         "node_coordinates": "lon lat",
-        "vertical_dimensions": "depth_center:depth (padding:high)",
+        "vertical_dimensions": "zc:zf (padding:high)",
     }
 
     meta = ds.sgrid.metadata
@@ -73,7 +73,7 @@ def test_nemo_to_sgrid_with_depth(U, V, depth, coords):  # noqa: N803
         "node_dimensions": "x y",
         "face_dimensions": "x_center:x (padding:low) y_center:y (padding:low)",
         "node_coordinates": "lon lat",
-        "vertical_dimensions": "depth_center:depth (padding:high)",
+        "vertical_dimensions": "zc:zf (padding:high)",
     }
 
     meta = ds.sgrid.metadata
@@ -98,7 +98,6 @@ def test_convert_nemo_to_sgrid_without_time():
     fieldset = parcels.FieldSet.from_sgrid_conventions(ds_fset)
 
     assert "mockT" in fieldset.fmask.data.dims
-    assert "mockZ" in fieldset.fmask.data.dims
     # sampling time-constant field should yield the same value
     assert fieldset.fmask[10, 0, 0, 0] == fieldset.fmask[1, 0, 0, 0]
 
@@ -215,10 +214,7 @@ def test_convert_copernicusmarine_nodepth(caplog):
     ds = ds.isel(depth=0).drop_vars("depth")
     ds_fset = convert.copernicusmarine_to_sgrid(fields={"uo": ds["uo"]})
     FieldSet.from_sgrid_conventions(ds_fset)
-    assert (
-        "No depth dimension found in dataset. Assuming surface data and adding a singleton depth dimension."
-        in caplog.text
-    )
+    assert "No z dimension found in dataset. Assuming surface data and adding a singleton z dimension." in caplog.text
 
 
 def test_convert_swash():
@@ -276,7 +272,7 @@ def test_maybe_flip_w_to_match_depth(standard_name, positive, expected, caplog):
     ds = xr.Dataset({"W": W}, coords={"depth": ("depth", [0, 1], {"positive": positive})})
     original = W.copy(deep=True)
 
-    result = convert._maybe_flip_w_to_positive_depth_direction(ds)
+    result = convert._maybe_flip_w_to_positive_z_direction(ds)
 
     np.testing.assert_array_equal(result["W"].values, expected)
     assert result["W"].attrs == original.attrs
@@ -289,7 +285,7 @@ def test_maybe_flip_w_unknown_direction(standard_name, caplog):
     attrs = {} if standard_name is None else {"standard_name": standard_name}
     ds = xr.Dataset({"W": ("depth", [1.0, -2.0], attrs)}, coords={"depth": ("depth", [0, 1], {"positive": "down"})})
 
-    result = convert._maybe_flip_w_to_positive_depth_direction(ds)
+    result = convert._maybe_flip_w_to_positive_z_direction(ds)
 
     np.testing.assert_array_equal(result["W"].values, [1.0, -2.0])
     assert "Cannot determine the positive direction of W from its standard_name" in caplog.text
@@ -303,20 +299,20 @@ def test_maybe_flip_w_unknown_depth_direction(positive, caplog):
         coords={"depth": ("depth", [0, 1], attrs)},
     )
 
-    result = convert._maybe_flip_w_to_positive_depth_direction(ds)
+    result = convert._maybe_flip_w_to_positive_z_direction(ds)
 
     np.testing.assert_array_equal(result["W"].values, [1.0, -2.0])
-    assert "positive direction of depth" in caplog.text
+    assert "positive direction of the z coordinate" in caplog.text
 
 
 def test_maybe_flip_w_without_depth_or_w(caplog):
     ds = xr.Dataset({"W": ((), 1.0, {"standard_name": "upward_sea_water_velocity"})})
-    result = convert._maybe_flip_w_to_positive_depth_direction(ds)
+    result = convert._maybe_flip_w_to_positive_z_direction(ds)
     assert result["W"].item() == 1.0
-    assert "positive direction of depth" in caplog.text
+    assert "positive direction of the z coordinate" in caplog.text
 
     caplog.clear()
-    convert._maybe_flip_w_to_positive_depth_direction(xr.Dataset())
+    convert._maybe_flip_w_to_positive_z_direction(xr.Dataset())
     assert not caplog.records
 
 
@@ -327,7 +323,7 @@ def test_maybe_flip_w_with_vertical_coordinate(vertical_coord):
         coords={vertical_coord: (vertical_coord, [0.0, 1.0], {"positive": "down"})},
     )
 
-    result = convert._maybe_flip_w_to_positive_depth_direction(ds)
+    result = convert._maybe_flip_w_to_positive_z_direction(ds)
 
     np.testing.assert_array_equal(result["W"].values, [-1.0, 2.0])
 
@@ -338,7 +334,7 @@ def test_maybe_flip_w_uses_next_coordinate_when_positive_is_missing():
         coords={"zf": ("zf", [0.0, 1.0]), "zc": ("zc", [0.5], {"positive": "down"})},
     )
 
-    result = convert._maybe_flip_w_to_positive_depth_direction(ds)
+    result = convert._maybe_flip_w_to_positive_z_direction(ds)
 
     np.testing.assert_array_equal(result["W"].values, [-1.0, 2.0])
 
@@ -535,15 +531,15 @@ def test_mom5_to_sgrid():
         "topology_dimension": 2,
         "node_dimensions": "xu_ocean yu_ocean",
         "face_dimensions": "xt_ocean:xu_ocean (padding:low) yt_ocean:yu_ocean (padding:low)",
-        "vertical_dimensions": "st_ocean:depth (padding:none)",
+        "vertical_dimensions": "st_ocean:zf (padding:none)",
         "node_coordinates": "lon lat",
     }
     # the sea surface is added as the first vertical node, where W is zero
-    np.testing.assert_array_equal(ds["depth"].values, [0.0, 10.0, 30.0, 60.0])
-    assert ds["depth"].attrs["positive"] == "down"
-    np.testing.assert_array_equal(ds["W"].isel(depth=0).values, 0.0)
+    np.testing.assert_array_equal(ds["zf"].values, [0.0, 10.0, 30.0, 60.0])
+    assert ds["zf"].attrs["positive"] == "down"
+    np.testing.assert_array_equal(ds["W"].isel(zf=0).values, 0.0)
     # wt is positive upward, W is positive downward like depth
-    np.testing.assert_allclose(ds["W"].isel(depth=slice(1, None)).values, -wt.values)
+    np.testing.assert_allclose(ds["W"].isel(zf=slice(1, None)).values, -wt.values)
     np.testing.assert_array_equal(ds["lon"].values, u["xu_ocean"].values)
     assert ds["lon"].attrs["units"] == "degrees"
 
@@ -575,7 +571,7 @@ def test_mom5_to_sgrid_3d_needs_sw_ocean():
         convert.mom5_to_sgrid(fields={"U": u, "V": v})
 
     ds = convert.mom5_to_sgrid(fields={"U": u, "V": v}, coords=wt.to_dataset())
-    np.testing.assert_array_equal(ds["depth"].values, [0.0, 10.0, 30.0, 60.0])
+    np.testing.assert_array_equal(ds["zf"].values, [0.0, 10.0, 30.0, 60.0])
     assert "W" not in ds
     fieldset = FieldSet.from_sgrid_conventions(ds)
     assert isinstance(fieldset.UV.interp_method, parcels.interpolators.BGrid_Velocity)

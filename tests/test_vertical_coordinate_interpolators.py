@@ -20,23 +20,23 @@ from parcels.interpolators import (
 )
 from parcels.interpolators._xinterpolators import _get_offsets_dictionary, _position_between_cell_centres
 
-# Time-varying depth used to test the vertical coordinate interpolators. It is linear in level, lateral index and time,
+# Time-varying z used to test the vertical coordinate interpolators. It is linear in level, lateral index and time,
 # so the expected z column of each interpolator can be written down exactly, and strictly increasing along the levels.
 SIGMA_SHAPE = {"n_times": 3, "nz": 5, "ny": 8, "nx": 8}
 DEPTH_PER_LEVEL, DEPTH_PER_Y, DEPTH_PER_X, DEPTH_PER_TIME = 10.0, 0.3, 0.2, 0.1
 
 
-def _linear_depth(level, y, x, t):
+def _linear_z(level, y, x, t):
     return DEPTH_PER_LEVEL * level + DEPTH_PER_Y * y + DEPTH_PER_X * x + DEPTH_PER_TIME * t
 
 
 def _sigma_grid(registration):
-    """XGrid with a time-varying depth on the cell centres ("face") or on the cell corners ("node")."""
+    """XGrid with a time-varying z on the cell centres ("face") or on the cell corners ("node")."""
     ds = simple_UV_sigma_dataset(**SIGMA_SHAPE)
     lateral_dims = ("YC", "XC") if registration == "face" else ("YG", "XG")
     t, level, y, x = np.meshgrid(*(np.arange(n) for n in SIGMA_SHAPE.values()), indexing="ij")
     ds = ds.assign_coords(
-        depth=(("time", "ZF", *lateral_dims), _linear_depth(level, y, x, t), {"axis": "Z", "positive": "down"})
+        z=(("time", "ZF", *lateral_dims), _linear_z(level, y, x, t), {"axis": "Z", "positive": "down"})
     )
     return FieldSet.from_sgrid_conventions(ds).U.grid
 
@@ -52,7 +52,7 @@ def _random_grid_positions(npart, seed=0):
 
 
 # Expected lateral position of a particle's z column, from its search index (i), barycentric coordinate (b) and the
-# padding offset between cell and face indices (o), measured in the indices of the registration's depth
+# padding offset between cell and face indices (o), measured in the indices of the registration's z
 def _cell_centre(i, b, o):
     return i + o
 
@@ -77,7 +77,7 @@ def _position_in_node_indices(i, b, o):
         pytest.param(XVerticalCoordinateNearest(), "face", _cell_centre, _cell_centre, id="nearest-face"),
         # Column at the nearest corner of the particle's cell
         pytest.param(XVerticalCoordinateNearest(), "node", _nearest_corner, _nearest_corner, id="nearest-node"),
-        # Bilinear interpolation reproduces the linear depth at the particle's position, measured in face or node indices
+        # Bilinear interpolation reproduces the linear z at the particle's position, measured in face or node indices
         pytest.param(
             XVerticalCoordinateLinear(), "face", _position_in_face_indices, _position_in_face_indices, id="linear-face"
         ),
@@ -97,7 +97,7 @@ def test_vertical_coordinate_columns(z_interp_method, registration, expected_y, 
 
     columns = grid.z_interp_method.columns(grid_positions, grid)
 
-    expected = _linear_depth(
+    expected = _linear_z(
         np.arange(SIGMA_SHAPE["nz"])[np.newaxis, :],
         expected_y(grid_positions["Y"]["index"], grid_positions["Y"]["bcoord"], offsets["Y"])[:, np.newaxis],
         expected_x(grid_positions["X"]["index"], grid_positions["X"]["bcoord"], offsets["X"])[:, np.newaxis],
@@ -114,8 +114,8 @@ def test_vertical_coordinate_linear_is_continuous(registration):
     ds = simple_UV_sigma_dataset(**SIGMA_SHAPE)
     lateral_dims = ("YC", "XC") if registration == "face" else ("YG", "XG")
     rng = np.random.default_rng(1)
-    depth = ds["depth"].values + rng.random(ds["depth"].shape) * 0.01  # non-linear depth, unlike _sigma_grid
-    ds = ds.assign_coords(depth=(("time", "ZF", *lateral_dims), depth, {"axis": "Z", "positive": "down"}))
+    depth = ds["z"].values + rng.random(ds["z"].shape) * 0.01  # non-linear z, unlike _sigma_grid
+    ds = ds.assign_coords(z=(("time", "ZF", *lateral_dims), depth, {"axis": "Z", "positive": "down"}))
     grid = FieldSet.from_sgrid_conventions(ds).U.grid
     grid_positions = _random_grid_positions(npart=100)
     yi, npart = grid_positions["Y"]["index"], len(grid_positions["Y"]["index"])
@@ -149,7 +149,7 @@ def test_z_interp_method_defaults_and_validation():
     assert isinstance(face_grid.z_interp_method, XVerticalCoordinateLinear)
     assert isinstance(node_grid.z_interp_method, XVerticalCoordinateLinear)
 
-    with pytest.raises(ValueError, match="needs depth on the cell centres"):
+    with pytest.raises(ValueError, match="needs z on the cell centres"):
         node_grid.z_interp_method = XVerticalCoordinateConstant()
     with pytest.raises(ValueError, match="must be a `VerticalCoordinateInterpolator`"):
         face_grid.z_interp_method = XLinear()
@@ -166,7 +166,7 @@ class _EchoInterpolator(ScalarInterpolator):
 @pytest.mark.parametrize("time_varying", [True, False])
 def test_columns_from_scalar(time_varying):
     npart, nlev = 4, 3
-    grid = SimpleNamespace(depth=np.zeros((2, nlev, 5)))  # only the number of levels of depth is used
+    grid = SimpleNamespace(z=np.zeros((2, nlev, 5)))  # only the number of levels of z is used
     fi, face_bcoords = np.array([4, 0, 2, 3]), np.arange(npart * 3).reshape(npart, 3) / 10
     ti, tau = (np.array([0, 1, 1, 0]), np.array([0.1, 0.2, 0.3, 0.4])) if time_varying else (1, 0.0)
     grid_positions = {"T": {"index": ti, "bcoord": tau}, "FACE": {"index": fi, "bcoord": face_bcoords}}

@@ -194,7 +194,7 @@ class StructuredModelData(ModelData):
             data = validate_field_data(data)
         grid = XGrid(data, mesh)
         if "Z" in grid.axes:
-            _assert_has_positive_attribute(data["depth"])
+            _assert_has_positive_attribute(data["zf"])
 
         self.data = data
         self.grid = grid
@@ -336,14 +336,12 @@ def assert_vertical_dimensionality(ds: xr.Dataset, allowed_dimensionality: list[
     return
 
 
-def _assert_has_positive_attribute(depth: xr.DataArray) -> None:
-    if "positive" not in depth.attrs:
+def _assert_has_positive_attribute(z: xr.DataArray) -> None:
+    if "positive" not in z.attrs:
+        raise ValueError(f"Vertical coordinate {z.name!r} must have a 'positive' attribute specifying 'up' or 'down'.")
+    if z.attrs["positive"] not in ("up", "down"):
         raise ValueError(
-            f"Vertical coordinate {depth.name!r} must have a 'positive' attribute specifying 'up' or 'down'."
-        )
-    if depth.attrs["positive"] not in ("up", "down"):
-        raise ValueError(
-            f"Vertical coordinate 'positive' attribute must be 'up' or 'down', got {depth.attrs['positive']!r}"
+            f"Vertical coordinate 'positive' attribute must be 'up' or 'down', got {z.attrs['positive']!r}"
         )
 
 
@@ -366,7 +364,7 @@ def create_empty_constant_field_model(mesh: SphericalMesh | FlatMesh) -> Structu
             coords={
                 "lat": (["lat"], [0], {"axis": "Y", "units": unit}),
                 "lon": (["lon"], [0], {"axis": "X", "units": unit}),
-                "depth": (["depth"], [0], {"axis": "Z", "positive": "up"}),
+                "zf": (["zf"], [0], {"axis": "Z", "positive": "up"}),
                 "time": (["time"], [0], {"axis": "T"}),
             },
         ).pipe(
@@ -399,7 +397,7 @@ class UnstructuredModelData(ModelData):
         if not isinstance(grid, UxGrid):
             raise ValueError(f"Expected `grid` to be a Parcels UxGrid object. Got {type(grid)}.")
 
-        _assert_has_positive_attribute(grid.z)
+        _assert_has_positive_attribute(grid._z)
 
         if grid.z.ndim == 3 and not grid.z["time"].equals(data["time"]):
             raise ValueError("A time-varying (3D) z must have the same time coordinate as `data`.")
