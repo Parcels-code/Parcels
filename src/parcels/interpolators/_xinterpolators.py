@@ -218,7 +218,6 @@ class CGrid_Velocity(VectorInterpolator):  # noqa:  N801
         V = vectorfield.V.data
         grid = vectorfield.grid
         offsets = _get_offsets_dictionary(grid)
-        tdim, zdim, ydim, xdim = U.shape[0], U.shape[1], U.shape[2], U.shape[3]
         lenT = 2 if np.any(tau > 0) else 1
 
         if grid.lon.ndim == 1:
@@ -246,7 +245,7 @@ class CGrid_Velocity(VectorInterpolator):  # noqa:  N801
         )
 
         npart = len(xsi)
-        t_levels = (ti,) if lenT == 1 else (ti, np.clip(ti + 1, 0, tdim - 1))
+        t_levels = (ti,) if lenT == 1 else (ti, np.clip(ti + 1, 0, U.shape[0] - 1))
 
         def _compute_corner_data(data, y_levels, x_levels, z_levels=None) -> np.ndarray:
             """Gather the two bracketing face values and reduce over time if needed.
@@ -271,8 +270,8 @@ class CGrid_Velocity(VectorInterpolator):  # noqa:  N801
             return corner_data
 
         # Compute U velocity: the two corners are the X faces
-        yi_o = np.clip(yi + offsets["Y"], 0, ydim - 1)
-        xi_1 = np.clip(xi + 1, 0, xdim - 1)
+        yi_o = np.clip(yi + offsets["Y"], 0, U.shape[2] - 1)
+        xi_1 = np.clip(xi + 1, 0, U.shape[3] - 1)
         corner_data = _compute_corner_data(U, y_levels=(yi_o,), x_levels=(xi, xi_1))
 
         U0 = corner_data[0, :] * c4
@@ -280,8 +279,8 @@ class CGrid_Velocity(VectorInterpolator):  # noqa:  N801
         Uvel = (1 - xsi) * U0 + xsi * U1
 
         # Compute V velocity: the two corners are the Y faces
-        yi_1 = np.clip(yi + 1, 0, ydim - 1)
-        xi_o = np.clip(xi + offsets["X"], 0, xdim - 1)
+        yi_1 = np.clip(yi + 1, 0, V.shape[2] - 1)
+        xi_o = np.clip(xi + offsets["X"], 0, V.shape[3] - 1)
         corner_data = _compute_corner_data(V, y_levels=(yi, yi_1), x_levels=(xi_o,))
 
         V0 = corner_data[0, :] * c1
@@ -318,13 +317,100 @@ class CGrid_Velocity(VectorInterpolator):  # noqa:  N801
             W = vectorfield.W.data
 
             # Compute W velocity: the two corners are the Z faces
-            yi_o = np.clip(yi + offsets["Y"], 0, ydim - 1)
-            xi_o = np.clip(xi + offsets["X"], 0, xdim - 1)
-            zi_0 = np.clip(zi + offsets["Z"], 0, zdim - 1)
-            zi_1 = np.clip(zi + offsets["Z"] + 1, 0, zdim - 1)
+            yi_o = np.clip(yi + offsets["Y"], 0, W.shape[2] - 1)
+            xi_o = np.clip(xi + offsets["X"], 0, W.shape[3] - 1)
+            zi_0 = np.clip(zi + offsets["Z"], 0, W.shape[1] - 1)
+            zi_1 = np.clip(zi + offsets["Z"] + 1, 0, W.shape[1] - 1)
             corner_data = _compute_corner_data(W, y_levels=(yi_o,), x_levels=(xi_o,), z_levels=(zi_0, zi_1))
 
             w = corner_data[0, :] * (1 - zeta) + corner_data[1, :] * zeta
+            if is_dask_collection(w):
+                w = w.compute()
+        else:
+            w = np.zeros_like(u)
+
+        return (u, v, w)
+
+
+class BGrid_Velocity(VectorInterpolator):  # noqa:  N801
+    """
+    Interpolation kernel for velocity fields on a B-Grid (e.g., MOM5).
+    Following Delandmeter and Van Sebille (2019), the horizontal velocities U and V, which are on the corners of
+    the cells, are interpolated bilinearly in the horizontal, using their values at the vertical level of the cell
+    (so they don't change with depth within a cell). The vertical velocity W, which is on the tops and bottoms of the
+    cells, is interpolated linearly in the vertical (so it doesn't change in the horizontal within a cell).
+    """
+
+    def interp(
+        self,
+        particle_positions: dict[str, float | np.ndarray],
+        grid_positions: dict[ptyping.XgridAxis, dict[str, int | float | np.ndarray]],
+        vectorfield: VectorField,
+    ):
+        """Interpolation kernel for velocity fields on a B-Grid."""
+        xi, xsi = grid_positions["X"]["index"], grid_positions["X"]["bcoord"]
+        yi, eta = grid_positions["Y"]["index"], grid_positions["Y"]["bcoord"]
+        zi, zeta = grid_positions["Z"]["index"], grid_positions["Z"]["bcoord"]
+        ti, tau = grid_positions["T"]["index"], grid_positions["T"]["bcoord"]
+
+        grid = vectorfield.grid
+        offsets = _get_offsets_dictionary(grid)
+        lenT = 2 if np.any(tau > 0) else 1
+        npart = len(xsi)
+
+        def _gather(data, levels):
+            """Gather the corners of the given levels, and interpolate linearly in time.
+
+            Returns an array with shape (Z, Y, X, npart), with the number of levels given along each axis.
+            """
+            levels = {
+                "T": (ti,) if lenT == 1 else (ti, np.clip(ti + 1, 0, data.shape[0] - 1)),
+                **levels,
+            }
+            corner_data = _gather_corners(data, grid.get_axis_dim_mapping(data.dims), levels, npart)
+            if lenT == 2:
+                return corner_data[0] * (1 - tau) + corner_data[1] * tau
+            return corner_data[0]
+
+        def _horizontal_velocity(data):
+            """Bilinear between the four corners of the cell, at the vertical level of the cell."""
+            corner_data = _gather(
+                data,
+                {
+                    "Z": (np.clip(zi + offsets["Z"], 0, data.shape[1] - 1),),
+                    "Y": (yi, np.clip(yi + 1, 0, data.shape[2] - 1)),
+                    "X": (xi, np.clip(xi + 1, 0, data.shape[3] - 1)),
+                },
+            )  # shape (1, 2, 2, npart)
+            return (
+                (1 - xsi) * (1 - eta) * corner_data[0, 0, 0, :]
+                + xsi * (1 - eta) * corner_data[0, 0, 1, :]
+                + (1 - xsi) * eta * corner_data[0, 1, 0, :]
+                + xsi * eta * corner_data[0, 1, 1, :]
+            )
+
+        u = _horizontal_velocity(vectorfield.U.data)
+        v = _horizontal_velocity(vectorfield.V.data)
+        if is_dask_collection(u):
+            u = u.compute()
+            v = v.compute()
+
+        if grid.mesh.is_spherical():
+            u = u / (grid.deg2m * np.cos(np.deg2rad(particle_positions["y"])))
+            v = v / grid.deg2m
+
+        if vectorfield.W:
+            # W: linear between the top and the bottom of the cell, at the centre of the cell in the horizontal
+            W = vectorfield.W.data
+            corner_data = _gather(
+                W,
+                {
+                    "Z": (zi, np.clip(zi + 1, 0, W.shape[1] - 1)),
+                    "Y": (np.clip(yi + offsets["Y"], 0, W.shape[2] - 1),),
+                    "X": (np.clip(xi + offsets["X"], 0, W.shape[3] - 1),),
+                },
+            )  # shape (2, 1, 1, npart)
+            w = (1 - zeta) * corner_data[0, 0, 0, :] + zeta * corner_data[1, 0, 0, :]
             if is_dask_collection(w):
                 w = w.compute()
         else:

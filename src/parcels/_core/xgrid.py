@@ -14,8 +14,7 @@ from parcels._core.basegrid import BaseGrid
 from parcels._core.index_search import _search_1d_array, _search_1d_columns, _search_indices_curvilinear_2d
 from parcels._core.mesh import BaseMesh
 from parcels._sgrid.accessor import _get_dim_to_axis_mapping, get_dim_position
-from parcels.interpolators._base import VerticalCoordinateInterpolator
-from parcels.interpolators._xinterpolators import XVerticalCoordinateConstant, XVerticalCoordinateLinear
+from parcels.interpolators import VerticalCoordinateInterpolator, XVerticalCoordinateConstant, XVerticalCoordinateLinear
 
 _FIELD_DATA_ORDERING: Sequence[ptyping.XgcmAxisDirection] = "TZYX"
 _XGRID_AXES_ORDERING: Sequence[ptyping.XgridAxis] = "ZYX"
@@ -232,6 +231,13 @@ class XGrid(BaseGrid):
         if self._ds["depth"].ndim == 4:
             return self._ds["depth"]
         return self._ds["depth"].values
+
+    @property
+    def depth_positive_direction(self) -> str:
+        """Direction of positive vertical coordinates."""
+        if "Z" not in self.axes:
+            return "up"
+        return self._ds["depth"].attrs["positive"]
 
     @property
     def _datetimes(self):

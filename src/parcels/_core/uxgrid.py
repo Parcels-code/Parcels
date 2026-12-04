@@ -9,8 +9,11 @@ from parcels._chunk_cached_array import ChunkCachedArray
 from parcels._core.basegrid import BaseGrid
 from parcels._core.index_search import GRID_SEARCH_ERROR, _search_1d_array, _search_1d_columns, uxgrid_point_in_cell
 from parcels._core.mesh import BaseMesh, TMesh
-from parcels.interpolators._base import VerticalCoordinateInterpolator
-from parcels.interpolators._uxinterpolators import UxVerticalCoordinateConstantFace, UxVerticalCoordinateLinearNode
+from parcels.interpolators import (
+    UxVerticalCoordinateConstantFace,
+    UxVerticalCoordinateLinearNode,
+    VerticalCoordinateInterpolator,
+)
 
 if TYPE_CHECKING:
     import uxarray as ux
@@ -101,6 +104,11 @@ class UxGrid(BaseGrid):
         if self.z.ndim == 3:
             return self.z
         return self.z.values
+
+    @property
+    def depth_positive_direction(self) -> str:
+        """Direction of positive vertical coordinates."""
+        return self.z.attrs["positive"]
 
     @property
     def axes(self) -> list[_UXGRID_AXES]:
