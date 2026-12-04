@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 import sys
-import warnings
 from collections.abc import Iterable
 from typing import IO, TYPE_CHECKING
 
 import cf_xarray  # noqa: F401
 import numpy as np
 import xarray as xr
+from typing_extensions import deprecated
 
 import parcels._typing as ptyping
 from parcels._core.field import Field, VectorField
@@ -163,6 +163,12 @@ class FieldSet:
 
         return overlap
 
+    @deprecated(
+        "FieldSet.to_windowed_arrays() is deprecated and will be removed in the next release; "
+        "the WindowedArray backend no longer exists. Falling back to FieldSet.to_chunk_cached_arrays(). "
+        "Call FieldSet.to_chunk_cached_arrays() directly to silence this warning.",
+        category=FutureWarning,
+    )
     def to_windowed_arrays(self, *, max_levels: int | None = None):
         """Deprecated: use :meth:`to_chunk_cached_arrays` instead.
 
@@ -180,13 +186,6 @@ class FieldSet:
         FieldSet
             ``self``, to allow chaining.
         """
-        warnings.warn(
-            "FieldSet.to_windowed_arrays() is deprecated and will be removed in the next release; "
-            "the WindowedArray backend no longer exists. Falling back to FieldSet.to_chunk_cached_arrays(). "
-            "Call FieldSet.to_chunk_cached_arrays() directly to silence this warning.",
-            FutureWarning,
-            stacklevel=2,
-        )
         return self.to_chunk_cached_arrays()
 
     def to_chunk_cached_arrays(self, *, max_cache_bytes: int = 600_000_000):
