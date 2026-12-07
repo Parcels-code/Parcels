@@ -1,6 +1,7 @@
 import sys
 import warnings
-from typing import IO
+from functools import cached_property
+from typing import IO, Any
 
 import numpy as np
 
@@ -220,6 +221,11 @@ class SpatialHash:
 
         # Generate the mapping from the hash indices to unstructured grid elements
         self._hash_table = self._initialize_hash_table()
+
+    @cached_property
+    def _xp_hash_table(self) -> dict[str, Any]:
+        """The hash table in the array library of the source grid's arrays that meet particle data."""
+        return {name: self._source_grid._xp.asarray(values) for name, values in self._hash_table.items()}
 
     def _total_hash_entries(self, bitwidth):
         """Total number of (face, hash cell) pairs the hash table would hold at a given

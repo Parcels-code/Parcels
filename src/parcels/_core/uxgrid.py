@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from functools import cached_property
 from typing import TYPE_CHECKING, Literal
 
 import numpy as np
@@ -150,6 +151,40 @@ class UxGrid(BaseGrid):
         if self.mesh.is_spherical():
             return self.mesh.deg2m
         return 1.0
+
+    # Copies, in the array library of the field data, of the arrays that searches and interpolators use with
+    # particle data
+    @cached_property
+    def _xp_z(self):
+        return self._xp.asarray(self.z.values)
+
+    @cached_property
+    def _xp_face_node_connectivity(self):
+        return self._xp.asarray(self.uxgrid.face_node_connectivity.values)
+
+    @cached_property
+    def _xp_face_edge_connectivity(self):
+        return self._xp.asarray(self.uxgrid.face_edge_connectivity.values)
+
+    @cached_property
+    def _xp_node_x(self):
+        return self._xp.asarray(self.uxgrid.node_x.values)
+
+    @cached_property
+    def _xp_node_y(self):
+        return self._xp.asarray(self.uxgrid.node_y.values)
+
+    @cached_property
+    def _xp_node_z(self):
+        return self._xp.asarray(self.uxgrid.node_z.values)
+
+    @cached_property
+    def _xp_node_lon(self):
+        return self._xp.asarray(self.uxgrid.node_lon.values)
+
+    @cached_property
+    def _xp_node_lat(self):
+        return self._xp.asarray(self.uxgrid.node_lat.values)
 
     def search(self, z, y, x, ei=None, ti=None, tau=None, tol=1e-6):
         """

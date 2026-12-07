@@ -335,6 +335,19 @@ class XGrid(BaseGrid):
             if axis in axis_to_var
         }
 
+    # Copies, in the array library of the field data, of the arrays that searches use with particle data
+    @cached_property
+    def _xp_lon(self):
+        return self._xp.asarray(self.lon)
+
+    @cached_property
+    def _xp_lat(self):
+        return self._xp.asarray(self.lat)
+
+    @cached_property
+    def _xp_depth(self):
+        return self._xp.asarray(self.depth)
+
     def search(self, z, y, x, ei=None, ti=None, tau=None):
         ds = self._ds
         if self.sgrid_metadata.node_coordinates is not None:

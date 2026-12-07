@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from enum import IntEnum
+from types import ModuleType
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -27,6 +28,9 @@ class BaseGrid(ABC):
 
     _spatialhash: SpatialHash | None
     mesh: FlatMesh | SphericalMesh
+    # The namespace of the array library that this grid's arrays meeting particle data are held in, set by the grid's
+    # model from its field data.
+    _xp: ModuleType
 
     @property
     def depth_positive_direction(self) -> str:
