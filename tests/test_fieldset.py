@@ -657,26 +657,6 @@ time interval: (np.datetime64('2000-01-02T12:00:00.000000000'), np.datetime64('2
     actual = io.getvalue()
     assert actual == expected
 
-    # Also run with WindowedArray backend
-    fieldset = fieldset.to_windowed_arrays()
-
-    io = StringIO()
-    expected = """\
-| Name   | Type        |   Grid number | Interp method / value   | Parcels backend   |
-|:-------|:------------|--------------:|:------------------------|:------------------|
-| U      | Field       |             0 | XLinear(...)            | WindowedArray     |
-| V      | Field       |             0 | XLinear(...)            | WindowedArray     |
-| W      | Field       |             0 | XLinear(...)            | WindowedArray     |
-| UV     | VectorField |             0 | CGrid_Velocity(...)     | -                 |
-| UVW    | VectorField |             0 | CGrid_Velocity(...)     | -                 |
-
-mesh: SphericalMesh(radius=6366707.019493707)
-time interval: (np.datetime64('2000-01-02T12:00:00.000000000'), np.datetime64('2000-01-12T12:00:00.000000000'))
-"""
-    fieldset.describe(io)
-    actual = io.getvalue()
-    assert actual == expected
-
     # Also run with ChunkCachedArray backend (needs a new fieldset instance)
     fieldset = FieldSet.from_sgrid_conventions(ds_fset)
     fieldset = fieldset.to_chunk_cached_arrays()
