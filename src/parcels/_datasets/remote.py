@@ -77,6 +77,10 @@ _ODIE_REGISTRY_FILES: list[str] = (
         "data/MOM6_example_data/mom6_ssu.nc",
         "data/MOM6_example_data/mom6_ssv.nc",
         "data/MOM6_example_data/mom6_static.nc",
+        "data/MOM5_example_data/mom5_u.nc",
+        "data/MOM5_example_data/mom5_v.nc",
+        "data/MOM5_example_data/mom5_wt.nc",
+        "data/MOM5_example_data/mom5_temp.nc",
     ]
     + [
         "data/NemoCurvilinear_data/U_purely_zonal-ORCA025_grid_U.nc4",
@@ -278,6 +282,10 @@ _DATASET_KEYS_AND_CONFIGS: dict[str, tuple[_ParcelsDataset, _Purpose, _Scope]] =
     ("MOM6_example_data/U", (_V3Dataset(_ODIE,"data/MOM6_example_data/mom6_ssu.nc"), _Purpose.TUTORIAL, _Scope.OPEN)),
     ("MOM6_example_data/V", (_V3Dataset(_ODIE,"data/MOM6_example_data/mom6_ssv.nc"), _Purpose.TUTORIAL, _Scope.OPEN)),
     ("MOM6_example_data/static", (_V3Dataset(_ODIE,"data/MOM6_example_data/mom6_static.nc"), _Purpose.TUTORIAL, _Scope.OPEN)),
+    ("MOM5_example_data/U", (_V3Dataset(_ODIE,"data/MOM5_example_data/mom5_u.nc"), _Purpose.TUTORIAL, _Scope.OPEN)),
+    ("MOM5_example_data/V", (_V3Dataset(_ODIE,"data/MOM5_example_data/mom5_v.nc"), _Purpose.TUTORIAL, _Scope.OPEN)),
+    ("MOM5_example_data/W", (_V3Dataset(_ODIE,"data/MOM5_example_data/mom5_wt.nc"), _Purpose.TUTORIAL, _Scope.OPEN)),
+    ("MOM5_example_data/T", (_V3Dataset(_ODIE,"data/MOM5_example_data/mom5_temp.nc"), _Purpose.TUTORIAL, _Scope.OPEN)),
     ("NemoCurvilinear_data_zonal/U", (_V3Dataset(_ODIE,"data/NemoCurvilinear_data/U_purely_zonal-ORCA025_grid_U.nc4"), _Purpose.TUTORIAL, _Scope.OPEN)),
     ("NemoCurvilinear_data_zonal/V", (_V3Dataset(_ODIE,"data/NemoCurvilinear_data/V_purely_zonal-ORCA025_grid_V.nc4"), _Purpose.TUTORIAL, _Scope.OPEN)),
     ("NemoCurvilinear_data_zonal/mesh_mask", (_V3Dataset(_ODIE,"data/NemoCurvilinear_data/mesh_mask.nc4", _preprocess_drop_time_from_mesh2), _Purpose.TUTORIAL, _Scope.OPEN)),

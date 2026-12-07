@@ -19,6 +19,7 @@ from parcels import (
 from parcels._core.field import _get_positions
 from parcels._core.utils.time import timedelta_to_float
 from parcels._core.warnings import FieldEvalWarning
+from parcels._datasets.structured.circulation_models import datasets as datasets_circulation_models
 from parcels._datasets.structured.generated import (
     decaying_moving_eddy_dataset,
     moving_eddy_dataset,
@@ -43,7 +44,7 @@ from parcels.kernels import (
     AdvectionRK45,
 )
 from tests.mark import ignore_kernel_warnings
-from tests.utils import DEFAULT_PARTICLES, assert_cftime_like_particlefile
+from tests.utils import assert_cftime_like_particlefile
 
 
 @pytest.mark.parametrize("mesh_str", ["spherical", "flat"])
@@ -355,9 +356,7 @@ def test_moving_eddy(kernel, rtol):
         fieldset.add_context("RK45_min_dt", 1)
         fieldset.add_context("RK45_max_dt", 24 * 60 * 60)
 
-    pset = ParticleSet(
-        fieldset, pclass=DEFAULT_PARTICLES[kernel], x=start_lon, y=start_lat, z=start_z, t=np.timedelta64(0, "s")
-    )
+    pset = ParticleSet(fieldset, x=start_lon, y=start_lat, z=start_z, t=np.timedelta64(0, "s"))
     pset.execute(kernel, dt=dt, endtime=endtime)
 
     def truth_moving(x_0, y_0, t):
@@ -395,7 +394,7 @@ def test_decaying_moving_eddy(kernel, rtol):
         fieldset.add_context("RK45_min_dt", 10 * 60)
         fieldset.add_context("RK45_max_dt", 24 * 60 * 60)
 
-    pset = ParticleSet(fieldset, pclass=DEFAULT_PARTICLES[kernel], x=start_lon, y=start_lat, t=np.timedelta64(0, "s"))
+    pset = ParticleSet(fieldset, x=start_lon, y=start_lat, t=np.timedelta64(0, "s"))
     pset.execute(kernel, dt=dt, endtime=endtime)
 
     def truth_moving(x_0, y_0, t):
@@ -435,7 +434,7 @@ def test_stommelgyre_fieldset(kernel, rtol, grid_type):
     start_lon = np.linspace(10e3, 100e3, npart)
     start_lat = np.ones_like(start_lon) * 5000e3
 
-    SampleParticle = DEFAULT_PARTICLES[kernel].add_variable(
+    SampleParticle = Particle.add_variable(
         [Variable("p", initial=0.0, dtype=np.float32), Variable("p_start", initial=0.0, dtype=np.float32)]
     )
 
@@ -476,7 +475,7 @@ def test_peninsula_fieldset(kernel, rtol, grid_type, mesh_str):
         start_lat = start_lat / 1852.0 / 60.0
         start_lon = start_lon / 1852.0 / 60.0
 
-    SampleParticle = DEFAULT_PARTICLES[kernel].add_variable(
+    SampleParticle = Particle.add_variable(
         [Variable("p", initial=0.0, dtype=np.float32), Variable("p_start", initial=0.0, dtype=np.float32)]
     )
 
@@ -596,3 +595,18 @@ def test_advection_on_moving_sigma_grid_keeps_depth():
     np.testing.assert_array_equal(pset.z, z0)
     np.testing.assert_allclose(pset.x, x0 + u0 * 7200.0)
     assert np.all(pset.state < StatusCode.Error)
+
+
+def test_mom5_advection_3d():
+    ds_mom5 = datasets_circulation_models["ds_MOM5"]
+    u, v, wt, temp = ds_mom5["u"], ds_mom5["v"], ds_mom5["wt"], ds_mom5["temp"]
+    ds = convert.mom5_to_sgrid(fields={"U": u, "V": v, "W": wt, "T": temp})
+    fieldset = FieldSet.from_sgrid_conventions(ds)
+    fieldset.T.interp_method = parcels.interpolators.CGrid_Tracer()
+
+    pset = ParticleSet(fieldset, x=[-98.0, -97.0], y=[-62.0, -61.0], z=[15.0, 40.0])
+    pset.execute(AdvectionRK2_3D, runtime=np.timedelta64(12, "h"), dt=np.timedelta64(1, "h"))
+
+    assert np.isfinite(pset.x).all() and np.isfinite(pset.y).all() and np.isfinite(pset.z).all()
+    assert (pset.x > [-98.0, -97.0]).all()  # U is positive
+    assert (pset.z < [15.0, 40.0]).all()  # wt is positive (upward), so the particles rise
