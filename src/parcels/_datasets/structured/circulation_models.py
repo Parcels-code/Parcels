@@ -294,14 +294,29 @@ def _mom6():
                     "interp_method": "none",
                 },
             ),
+            "thetao": (
+                ["time", "z_l", "yh", "xh"],
+                np.random.rand(T, Z, Y, X),
+                {
+                    "missing_value": 1.0e20,
+                    "_FillValue": 1.0e20,
+                    "units": "degC",
+                    "long_name": "Sea Water Potential Temperature",
+                    "cell_methods": "z_l:mean yq:mean xh:point time: mean",
+                    "cell_measures": "area: areacello",
+                    "time_avg_info": "average_T1,average_T2,average_DT",
+                    "standard_name": "sea_water_potential_temperature",
+                    "interp_method": "none",
+                },
+            ),
         },
         coords={
             "z_l": (
                 ["z_l"],
                 np.linspace(0.49, 5727.92, Z),
                 {
-                    "units": "meters",
-                    "long_name": "Depth at cell center",
+                    "units": "meter",
+                    "long_name": "Layer pseudo-depth, -z*",
                     "axis": "Z",
                     "positive": "down",
                     "edges": "z_i",

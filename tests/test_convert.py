@@ -299,7 +299,7 @@ def test_convert_dataset_field_without_matching_variable():
 
 def test_convert_mom6():
     ds = datasets_circulation_models["ds_mom6"]
-    ds = convert.mom6_to_sgrid(fields={"U": ds["uo"], "V": ds["vo"]}, coords=ds)
+    ds = convert.mom6_to_sgrid(fields={"U": ds["uo"], "V": ds["vo"], "thetao": ds["thetao"]}, coords=ds)
     FieldSet.from_sgrid_conventions(ds)
 
 
