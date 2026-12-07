@@ -99,7 +99,7 @@ class Field:
 
     @property
     def data(self):
-        return self.model.field_data(self.name)
+        return self.model.data[self.name]
 
     @property
     def grid(self):
