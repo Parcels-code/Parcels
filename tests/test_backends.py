@@ -9,12 +9,14 @@ import xarray as xr
 
 import parcels
 import parcels.tutorial
+from parcels._core.mesh import FlatMesh, SphericalMesh
 from parcels._datasets.structured.generated import simple_UV_dataset
 from parcels._datasets.unstructured.generated import simple_small_delaunay
+from parcels._datasets.unstructured.generic import _ux_constant_flow_face_centered_2D
 from parcels.kernels import AdvectionRK2, AdvectionRK4
 
-BackendT = Literal["WindowedArray", "Dask", "NumPy", "ChunkCachedArray"]
-BACKENDS: set[BackendT] = {"WindowedArray", "Dask", "NumPy", "ChunkCachedArray"}
+BackendT = Literal["Dask", "NumPy", "ChunkCachedArray"]
+BACKENDS: set[BackendT] = {"Dask", "NumPy", "ChunkCachedArray"}
 
 
 @pytest.fixture(scope="module")
@@ -53,8 +55,6 @@ def run_simulation(ds: xr.Dataset, output_path: Path, backend: BackendT) -> Path
 
     fset = parcels.FieldSet.from_sgrid_conventions(ds)
 
-    if backend == "WindowedArray":
-        fset.to_windowed_arrays()
     if backend == "ChunkCachedArray":
         fset.to_chunk_cached_arrays()
 
@@ -133,8 +133,6 @@ def test_field_without_depth_identical_across_backends(backend: BackendT):
     def run(backend: BackendT) -> tuple[np.ndarray, np.ndarray]:
         fset = parcels.FieldSet.from_sgrid_conventions(ds if backend == "NumPy" else ds.chunk())
         assert "mockZ" in fset.U.data.dims
-        if backend == "WindowedArray":
-            fset.to_windowed_arrays()
         if backend == "ChunkCachedArray":
             fset.to_chunk_cached_arrays()
         assert fieldset_uses_backend(fset, backend)
@@ -162,8 +160,6 @@ def test_fieldset_describe_backend(nemo_dataset, backend: BackendT):
 
     fieldset = parcels.FieldSet.from_sgrid_conventions(nemo_dataset)
 
-    if backend == "WindowedArray":
-        fieldset.to_windowed_arrays()
     if backend == "ChunkCachedArray":
         fieldset.to_chunk_cached_arrays()
 
@@ -177,4 +173,62 @@ def test_chunk_cached_arrays_on_unstructured_fieldset():
     ds = simple_small_delaunay().chunk({"time": 1})
     fset = parcels.FieldSet.from_ugrid_conventions(ds)
     fset.to_chunk_cached_arrays()
+    assert fieldset_uses_backend(fset, "ChunkCachedArray")
+
+
+@pytest.mark.parametrize("backend", BACKENDS - {"NumPy"})
+@pytest.mark.parametrize("mesh_str", ["flat", "spherical"])
+@pytest.mark.parametrize("dt_minutes", [15, -15], ids=["forward", "backward"])
+def test_lazy_advection_matches_numpy_on_structured_grids(backend: BackendT, mesh_str, dt_minutes):
+    """An identical advection must give identical trajectories whether the field
+    is numpy-backed or lazily loaded -- for both forward (dt > 0) and backward
+    (dt < 0) integration on structured grids.
+    """
+    ds = simple_UV_dataset(mesh_str=mesh_str)
+    ds["U"].data[:] = 1.0  # steady zonal flow -> in-bounds, deterministic
+
+    def run(backend: BackendT):
+        fs = parcels.FieldSet.from_sgrid_conventions(ds if backend == "NumPy" else ds.chunk({"time": 1}))
+        if backend == "ChunkCachedArray":
+            fs.to_chunk_cached_arrays()
+        assert fieldset_uses_backend(fs, backend)
+        pset = parcels.ParticleSet(fs, x=np.zeros(10), y=np.linspace(-10, 10, 10))
+        pset.execute(AdvectionRK2, runtime=7200, dt=np.timedelta64(dt_minutes, "m"))
+        return np.array(pset.x), np.array(pset.y)
+
+    x_np, y_np = run("NumPy")
+    x, y = run(backend)
+    np.testing.assert_allclose(x, x_np, atol=1e-9)
+    np.testing.assert_allclose(y, y_np, atol=1e-9)
+
+
+@pytest.mark.parametrize("backend", BACKENDS - {"NumPy"})
+@pytest.mark.parametrize("mesh", [FlatMesh(), SphericalMesh()])
+@pytest.mark.parametrize("dt_minutes", [15, -15], ids=["forward", "backward"])
+def test_lazy_advection_matches_numpy_on_unstructured_grids(backend: BackendT, mesh, dt_minutes):
+    """An identical advection must give identical trajectories whether the field
+    is numpy-backed or lazily loaded -- for both forward (dt > 0) and backward
+    (dt < 0) integration on unstructured grids.
+    """
+    ds = _ux_constant_flow_face_centered_2D()
+
+    def run(backend: BackendT):
+        fs = parcels.FieldSet.from_ugrid_conventions(ds if backend == "NumPy" else ds.chunk({"time": 1}), mesh=mesh)
+        if backend == "ChunkCachedArray":
+            fs.to_chunk_cached_arrays()
+        pset = parcels.ParticleSet(fs, x=10 * np.ones(10), y=np.linspace(5, 15, 10))
+        pset.execute(AdvectionRK2, runtime=3600, dt=np.timedelta64(dt_minutes, "m"))
+        return np.array(pset.x), np.array(pset.y)
+
+    x_np, y_np = run("NumPy")
+    x, y = run(backend)
+    np.testing.assert_allclose(x, x_np, atol=1e-9)
+    np.testing.assert_allclose(y, y_np, atol=1e-9)
+
+
+def test_to_windowed_arrays_is_deprecated_alias_for_chunk_cached_arrays():
+    ds = simple_UV_dataset(n_times=4, nz=1, ny=10, nx=10, mesh_str="flat").chunk({"time": 1})
+    fset = parcels.FieldSet.from_sgrid_conventions(ds)
+    with pytest.warns(FutureWarning, match="to_chunk_cached_arrays"):
+        assert fset.to_windowed_arrays(max_levels=3) is fset
     assert fieldset_uses_backend(fset, "ChunkCachedArray")
