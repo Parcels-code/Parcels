@@ -28,7 +28,7 @@ repos:
       - id: ruff-format
         types_or: [python, jupyter]
   - repo: https://github.com/rbubley/mirrors-prettier # Update mirror as official mirror is deprecated
-    rev: v3.10.1
+    rev: v3.10.2
     hooks:
       - id: prettier
   - repo: https://github.com/keewis/blackdoc
