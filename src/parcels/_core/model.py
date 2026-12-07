@@ -26,6 +26,7 @@ from parcels._core.xgrid import (
 from parcels._logger import logger
 from parcels._python import NOTSET, NotSetType
 from parcels.interpolators import (
+    BGrid_Velocity,
     CGrid_Velocity,
     ScalarInterpolator,
     Ux_Velocity,
@@ -227,9 +228,12 @@ class StructuredModelData(ModelData):
         for vfield_name, components in self.vector_field_components.items():
             interp_method = self.field_to_interpolator.get(vfield_name)
             if interp_method is None:
-                interp_method = (
-                    XLinear_Velocity() if _is_agrid(self.data, u=components[0], v=components[1]) else CGrid_Velocity()
-                )
+                if _is_bgrid(self.data, self.grid.sgrid_metadata, components):
+                    interp_method = BGrid_Velocity()
+                elif _is_agrid(self.data, u=components[0], v=components[1]):
+                    interp_method = XLinear_Velocity()
+                else:
+                    interp_method = CGrid_Velocity()
 
             component_fields = [single_fields[name] for name in components]
             vector_fields[vfield_name] = VectorField(vfield_name, *component_fields, interp_method=interp_method)  # type:ignore[misc,arg-type]
@@ -581,6 +585,40 @@ def _select_uxinterpolator(da: ux.UxDataArray):
             return supported_uxinterp_mapping[key]
 
     return None
+
+
+def _is_bgrid(ds: xr.Dataset, metadata: sgrid.SGrid2DMetadata, components: Sequence[str]) -> bool:
+    """Check if the velocities are on a B-grid (e.g., MOM5).
+
+    We assume that, on a B-grid:
+
+    1. U and V are on the same dimensions (like on an A-grid);
+    2. U and V are on the horizontal nodes (the corners of the cells);
+    3. W is on the horizontal faces (the centres of the cells), so not at the same horizontal location as U and V;
+    4. U and V are on the vertical faces (the centres of the layers), while W is on the vertical nodes.
+
+    Checks 1 and 2 hold on both A-grids and B-grids, so we need check 3 (if W is given) or check 4 (if W isn't
+    given) to tell them apart. Without W and without a vertical axis (i.e., 2D velocities), a B-grid can't be told
+    apart from an A-grid; that's fine, since both then use the same bilinear interpolation.
+    """
+    u, v = components[0], components[1]
+    u_dims, v_dims = set(ds[u].dims), set(ds[v].dims)
+    x, y = metadata.face_dimensions
+
+    uv_on_same_dims = u_dims == v_dims
+    uv_on_horizontal_nodes = {x.node, y.node} <= u_dims
+    if not (uv_on_same_dims and uv_on_horizontal_nodes):
+        return False
+
+    if len(components) == 3:
+        w_on_horizontal_faces = {x.face, y.face} <= set(ds[components[2]].dims)
+        return w_on_horizontal_faces
+
+    if metadata.vertical_dimensions is None:
+        return False  # 2D velocities; use the A-grid interpolation
+    z = metadata.vertical_dimensions[0]
+    uv_on_vertical_faces = z.face != z.node and z.face in u_dims
+    return uv_on_vertical_faces
 
 
 def _is_agrid(ds: xr.Dataset, u: str, v: str) -> bool:

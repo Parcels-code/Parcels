@@ -6,10 +6,17 @@ from parcels._repr_utils import particlesetview_repr
 class ParticleSetView:
     """Class to be used in a kernel that links a View of the ParticleSet (on the kernel level) to a ParticleSet."""
 
-    def __init__(self, data, index, pclass):
+    def __init__(self, data, index, pclass, pset):
         self._data = data
         self._index = index
         self._pclass = pclass
+        self._pset = pset
+
+    def add_variable(self, variables):
+        """Add variables to the ParticleSet that owns this view."""
+        self._pset.add_variable(variables)
+        self._pclass = self._pset._pclass
+        return self
 
     def __getattr__(self, name):
         # Return a proxy that behaves like the underlying numpy array but
@@ -28,7 +35,7 @@ class ParticleSetView:
         return self._data[name][self._index]
 
     def __setattr__(self, name, value):
-        if name in ["_data", "_index", "_pclass"]:
+        if name in ["_data", "_index", "_pclass", "_pset"]:
             object.__setattr__(self, name, value)
         else:
             self._data[name][self._index] = value
@@ -56,7 +63,7 @@ class ParticleSetView:
                 raise ValueError(
                     f"Boolean index has incompatible length {arr.size} for selection of size {int(np.sum(base))}"
                 )
-            return ParticleSetView(self._data, new_index, self._pclass)
+            return ParticleSetView(self._data, new_index, self._pclass, self._pset)
 
         # Integer array/list, slice or single integer relative to the local view
         # (boolean masks were handled above). Normalize and map to global
@@ -71,12 +78,12 @@ class ParticleSetView:
                 base_arr = np.asarray(base)
                 sel = base_arr[idx]
             new_index[sel] = True
-            return ParticleSetView(self._data, new_index, self._pclass)
+            return ParticleSetView(self._data, new_index, self._pclass, self._pset)
 
         # Fallback: try to assign directly (preserves previous behaviour for other index types)
         try:
             new_index[base] = index
-            return ParticleSetView(self._data, new_index, self._pclass)
+            return ParticleSetView(self._data, new_index, self._pclass, self._pset)
         except Exception as e:
             raise TypeError(f"Unsupported index type for ParticleSetView.__getitem__: {type(index)!r}") from e
 

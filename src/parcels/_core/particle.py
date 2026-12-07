@@ -118,6 +118,7 @@ def _assert_no_duplicate_variable_names(*, existing_vars: list[Variable], new_va
     for var in new_vars:
         if var.name in existing_names:
             raise ValueError(f"Variable name already exists: {var.name}")
+        existing_names.add(var.name)
 
 
 def get_default_particle(spatial_dtype: type[np.float32] | type[np.float64]) -> ParticleClass:
@@ -210,13 +211,17 @@ def create_particle_data(
     vars_to_create = {k: v for k, v in variables.items() if k not in data}
 
     for var in vars_to_create.values():
-        if isinstance(var.initial, operator.attrgetter):
-            name_to_copy = var.initial(_attrgetter_helper)
-            data[var.name] = data[name_to_copy].copy()
-        else:
-            data[var.name] = np.full(
-                shape=(nparticles,),
-                fill_value=var.initial,
-                dtype=var.dtype,
-            )
+        _create_variable_data(var=var, nparticles=nparticles, data=data)
     return data
+
+
+def _create_variable_data(*, var: Variable, nparticles: int, data: dict[str, np.ndarray]):
+    if isinstance(var.initial, operator.attrgetter):
+        name_to_copy = var.initial(_attrgetter_helper)
+        data[var.name] = data[name_to_copy].copy()
+    else:
+        data[var.name] = np.full(
+            shape=(nparticles,),
+            fill_value=var.initial,
+            dtype=var.dtype,
+        )
