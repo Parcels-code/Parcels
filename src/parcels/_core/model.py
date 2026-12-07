@@ -11,6 +11,7 @@ import cf_xarray  # noqa: F401
 import numpy as np
 import xarray as xr
 from dask import is_dask_collection
+from xarray.core.indexing import ExplicitlyIndexed
 
 import parcels._sgrid as sgrid
 import parcels._typing as ptyping
@@ -18,7 +19,7 @@ from parcels._chunk_cached_array import wrap_dataset
 from parcels._core.basegrid import BaseGrid
 from parcels._core.field import Field, VectorField
 from parcels._core.mesh import FlatMesh, SphericalMesh, _infer_mesh_from_coordinates
-from parcels._core.utils.array_backend import array_namespace, is_array
+from parcels._core.utils.array_backend import array_namespace
 from parcels._core.utils.time import TimeInterval, timedelta_to_float
 from parcels._core.uxgrid import UxGrid, _transpose_uxfield_data
 from parcels._core.xgrid import (
@@ -53,9 +54,7 @@ class ModelData(ABC):
     grid: BaseGrid
     field_to_interpolator: dict[str, ScalarInterpolator | VectorInterpolator]
     vector_field_components: ptyping.VectorFields
-    # The namespace of the array library that this model's arrays meeting particle data are held in, set from the
-    # field data by _set_xp_from_field_data.
-    _xp: ModuleType
+    _xp: ModuleType | None
 
     @property
     def mesh(self) -> FlatMesh | SphericalMesh:
@@ -82,11 +81,9 @@ class ModelData(ABC):
         return
 
     def _set_xp_from_field_data(self) -> None:
-        """Set ``_xp`` of this model and of its grid to the namespace of the array library the field data is held in.
+        """Set ``_xp`` of this model and of its grid to the array namespace that holds the field data.
 
-        Field data held in arrays of a library other than NumPy (a CuPy-backed dataset, for example), or lazily in dask
-        arrays whose chunks are of such a library, is computed on in that library. Field data read lazily from files is
-        computed on in NumPy. All fields of a model have to be held in one library.
+        All fields of a model have to be held in one library. A model without fields gets ``None``.
         """
         namespace: ModuleType | None = None
         first_field_name = ""
@@ -94,7 +91,12 @@ class ModelData(ABC):
             data = self.data[name].variable._data
             if is_dask_collection(data):
                 data = data._meta
-            field_namespace = array_namespace(data) if is_array(data) else array_api_compat.numpy
+            if isinstance(data, ExplicitlyIndexed):
+                # Field data read lazily from files is held in xarray's lazily indexed arrays (or Parcels'
+                # ChunkCachedArray), which read it into NumPy
+                field_namespace = array_api_compat.numpy
+            else:
+                field_namespace = array_namespace(data)
             if namespace is None:
                 namespace, first_field_name = field_namespace, name
             elif field_namespace is not namespace:
@@ -102,12 +104,15 @@ class ModelData(ABC):
                     f"The fields of a model have to be held in one array library, but field {first_field_name!r} is "
                     f"held in {namespace.__name__} and field {name!r} in {field_namespace.__name__}."
                 )
-        self._xp = self.grid._xp = array_api_compat.numpy if namespace is None else namespace
+        self._xp = self.grid._xp = namespace
 
     @cached_property
     def _xp_time_since_start_s(self):
         """The time axis, in seconds since the start of the time interval, in the array library of the field data."""
-        return self._xp.asarray(timedelta_to_float(self.data.time.data - self.time_interval.left))
+        time_interval = self.time_interval
+        if self._xp is None or time_interval is None:
+            raise ValueError("Only a model with fields and a time axis holds its time axis for particle data.")
+        return self._xp.asarray(timedelta_to_float(self.data.time.data - time_interval.left))
 
     def to_chunk_cached_arrays(self, *, max_cache_bytes: int = 600_000_000) -> Self:
         """Wrap dask-backed field data in chunk-level LRU caches.

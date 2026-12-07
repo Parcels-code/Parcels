@@ -5,6 +5,7 @@ from collections.abc import Iterable
 from types import ModuleType
 from typing import IO, TYPE_CHECKING
 
+import array_api_compat.numpy
 import cf_xarray  # noqa: F401
 import xarray as xr
 from typing_extensions import deprecated
@@ -74,11 +75,16 @@ class FieldSet:
                 raise ValueError(f"Expected `model` to be a ModelData object. Got {model}")
 
         self.models = models
-        for model in models[1:]:
-            if model._xp is not models[0]._xp:
+        namespace: ModuleType | None = None
+        for model in models:
+            if model._xp is None:
+                continue
+            if namespace is None:
+                namespace = model._xp
+            elif model._xp is not namespace:
                 raise TypeError(
                     "The models of a FieldSet have to hold their field data in one array library, but they hold it in "
-                    f"{models[0]._xp.__name__} and {model._xp.__name__}."
+                    f"{namespace.__name__} and {model._xp.__name__}."
                 )
         self.constant_model: StructuredModelData | None = None
         self._fields: dict[str, Field | VectorField] | None = None
@@ -259,8 +265,14 @@ class FieldSet:
 
     @property
     def _xp(self) -> ModuleType:
-        """The namespace of the array library the field data of every model, and so the particle data, is held in."""
-        return self.models[0]._xp
+        """The namespace of the array library that holds field data of every model in the fieldset.
+
+        NumPy when no model has fields.
+        """
+        for model in self.models:
+            if model._xp is not None:
+                return model._xp
+        return array_api_compat.numpy
 
     @property
     def gridset(self) -> list[BaseGrid]:

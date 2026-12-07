@@ -28,9 +28,8 @@ class BaseGrid(ABC):
 
     _spatialhash: SpatialHash | None
     mesh: FlatMesh | SphericalMesh
-    # The namespace of the array library that this grid's arrays meeting particle data are held in, set by the grid's
-    # model from its field data.
-    _xp: ModuleType
+    # The array namespace that holds this grid's arrays, this is set by the grid's model (None when it has no fields).
+    _xp: ModuleType | None
 
     @property
     def depth_positive_direction(self) -> str:
