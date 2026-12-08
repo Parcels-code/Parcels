@@ -14,8 +14,7 @@ from parcels._core.basegrid import BaseGrid
 from parcels._core.index_search import _search_1d_array, _search_1d_columns, _search_indices_curvilinear_2d
 from parcels._core.mesh import BaseMesh
 from parcels._sgrid.accessor import _get_dim_to_axis_mapping, get_dim_position
-from parcels.interpolators._base import VerticalCoordinateInterpolator
-from parcels.interpolators._xinterpolators import XVerticalCoordinateConstant, XVerticalCoordinateLinear
+from parcels.interpolators import VerticalCoordinateInterpolator, XVerticalCoordinateConstant, XVerticalCoordinateLinear
 
 _FIELD_DATA_ORDERING: Sequence[ptyping.XgcmAxisDirection] = "TZYX"
 _XGRID_AXES_ORDERING: Sequence[ptyping.XgridAxis] = "ZYX"
@@ -39,15 +38,6 @@ def _get_xgrid_axes(metadata: sgrid.SGrid2DMetadata, ds_dims: set[str]) -> list[
     dim_to_axis = _get_dim_to_axis_mapping(metadata)
     present = {axis for dim, axis in dim_to_axis.items() if dim in ds_dims}
     return sorted(present, key=_XGRID_AXES_ORDERING.index)
-
-
-def _drop_field_data(ds: xr.Dataset) -> xr.Dataset:
-    """
-    Removes DataArrays from the dataset that are associated with field data so that
-    when passed to the XGCM grid, the object only functions as an in memory representation
-    of the grid.
-    """
-    return ds.drop_vars(set(ds.data_vars) - {"grid"})  # don't drop sgrid metadata
 
 
 def assert_all_field_dims_have_axis(da: xr.DataArray, metadata: sgrid.SGrid2DMetadata) -> None:
@@ -243,6 +233,13 @@ class XGrid(BaseGrid):
         return self._ds["depth"].values
 
     @property
+    def depth_positive_direction(self) -> str:
+        """Direction of positive vertical coordinates."""
+        if "Z" not in self.axes:
+            return "up"
+        return self._ds["depth"].attrs["positive"]
+
+    @property
     def _datetimes(self):
         if "time" not in self._ds.dims:
             return np.zeros(1)
@@ -337,9 +334,6 @@ class XGrid(BaseGrid):
             for axis, pos in position.items()
             if axis in axis_to_var
         }
-
-    @property
-    def zonal_periodic(self): ...  # ? hmmm, from v3, do we still need this?
 
     def search(self, z, y, x, ei=None, ti=None, tau=None):
         ds = self._ds
@@ -454,14 +448,6 @@ def get_axis_from_dim_name(metadata: sgrid.SGrid2DMetadata, dim: Hashable) -> pt
     return dim_to_axis.get(str(dim))
 
 
-def get_xgcm_position_from_dim_name(metadata: sgrid.SGrid2DMetadata, dim: str) -> ptyping.GridPosition | None:
-    """For a given dimension, returns the GridPosition of the variable in the grid."""
-    try:
-        return get_dim_position(metadata, dim)
-    except ValueError:
-        return None
-
-
 def assert_all_dimensions_correspond_with_axis(da: xr.DataArray, metadata: sgrid.SGrid2DMetadata) -> None:
     dim_to_axis = _get_dim_to_axis_mapping(metadata)
     for dim in da.dims:
@@ -469,37 +455,6 @@ def assert_all_dimensions_correspond_with_axis(da: xr.DataArray, metadata: sgrid
             raise ValueError(
                 f"Dimension {dim!r} for DataArray {da.name!r} with dims {da.dims} is not associated with a direction on the provided grid."
             )
-
-
-def assert_valid_field_array(da: xr.DataArray, metadata: sgrid.SGrid2DMetadata):
-    """
-    Asserts that for a data array:
-    - All dimensions are associated with a direction on the grid
-    - These directions are T, Z, Y, X and the array is ordered as T, Z, Y, X
-    """
-    dim_to_axis = _get_dim_to_axis_mapping(metadata) | {"time": "T"}
-
-    for dim in da.dims:
-        if dim not in dim_to_axis:
-            raise ValueError(
-                f"Dimension {dim!r} for DataArray {da.name!r} with dims {da.dims} is not associated with a direction on the provided grid."
-            )
-
-    dim_to_axis_for_da = {dim: dim_to_axis[dim] for dim in da.dims}
-    dim_to_axis_for_da = cast(dict[Hashable, ptyping.XgcmAxisDirection], dim_to_axis_for_da)
-
-    # Assert all dimensions are present
-    if set(dim_to_axis_for_da.values()) != {"T", "Z", "Y", "X"}:
-        raise ValueError(
-            f"DataArray {da.name!r} with dims {da.dims} has directions {tuple(dim_to_axis_for_da.values())}."
-            "Expected directions of 'T', 'Z', 'Y', and 'X'."
-        )
-
-    # Assert order is t, z, y, x
-    if list(dim_to_axis_for_da.values()) != ["T", "Z", "Y", "X"]:
-        raise ValueError(
-            f"Dimension order for array {da.name!r} is not valid. Got {tuple(dim_to_axis_for_da.keys())} with associated directions of {tuple(dim_to_axis_for_da.values())}.  Expected directions of ('T', 'Z', 'Y', 'X'). Transpose your array accordingly."
-        )
 
 
 def assert_valid_lat_lon(da_lat, da_lon, metadata: sgrid.SGrid2DMetadata):

@@ -7,6 +7,7 @@ from typing import IO, TYPE_CHECKING
 import cf_xarray  # noqa: F401
 import numpy as np
 import xarray as xr
+from typing_extensions import deprecated
 
 import parcels._typing as ptyping
 from parcels._core.field import Field, VectorField
@@ -162,38 +163,30 @@ class FieldSet:
 
         return overlap
 
+    @deprecated(
+        "FieldSet.to_windowed_arrays() is deprecated and will be removed in the next release; "
+        "the WindowedArray backend no longer exists. Falling back to FieldSet.to_chunk_cached_arrays(). "
+        "Call FieldSet.to_chunk_cached_arrays() directly to silence this warning.",
+        category=FutureWarning,
+    )
     def to_windowed_arrays(self, *, max_levels: int | None = None):
-        """Wrap dask-backed field data in rolling time-window caches.
+        """Deprecated: use :meth:`to_chunk_cached_arrays` instead.
 
-        Opt-in optimization for forward-marching simulations where all particles
-        share a single clock. Delegates to each underlying model; dask-backed,
-        time-leading fields are served through a resident NumPy window (each time
-        level loaded once and evicted as the clock advances) instead of re-reading
-        chunks on every kernel step. NumPy-backed (eager) and non-time-leading
-        fields are left unchanged, and re-invoking is idempotent, so this is safe
-        to call more than once.
+        The WindowedArray backend has been removed. This method now emits a
+        ``FutureWarning`` and forwards to :meth:`to_chunk_cached_arrays` with its
+        default settings. It will be removed in the next release.
 
         Parameters
         ----------
         max_levels : int, optional
-            Hard cap on the number of time levels kept resident per field.
-            With the default ``None``, each interpolation call decides what
-            stays resident: the cache keeps exactly the span of time indices
-            that call requests and evicts every level outside it. During time
-            integration particles bracket the current time between two
-            adjacent levels, so the default keeps at most two levels resident.
-            Only when a single call requests a wider time span (e.g. particles
-            spread across many time levels) does the window grow beyond that,
-            and ``max_levels`` then bounds its size.
+            Ignored. Accepted only so that existing calls keep working.
 
         Returns
         -------
         FieldSet
             ``self``, to allow chaining.
         """
-        for model in self.models:
-            model.to_windowed_arrays(max_levels=max_levels)
-        return self
+        return self.to_chunk_cached_arrays()
 
     def to_chunk_cached_arrays(self, *, max_cache_bytes: int = 600_000_000):
         """Wrap dask-backed field data in chunk-level LRU caches.
@@ -281,6 +274,8 @@ class FieldSet:
           zf - Name for coordinate and dimension for vertical positions at layer interfaces
           zc - Name for coordinate and dimension for vertical positions at layer centers
 
+        The ``zf`` coordinate must have a ``positive`` attribute specifying ``"up"`` or ``"down"``.
+
         Parameters
         ----------
         ds : uxarray.UxDataset
@@ -319,6 +314,8 @@ class FieldSet:
         This is the primary ingestion method in Parcels for structured grid datasets.
 
         Assumes that U, V, (and optionally W) variables are named 'U', 'V', and 'W' in the dataset.
+        If a vertical axis is present, its ``depth`` coordinate must have a ``positive`` attribute
+        specifying ``"up"`` or ``"down"``.
 
         Parameters
         ----------

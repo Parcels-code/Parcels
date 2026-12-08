@@ -14,15 +14,20 @@ from __future__ import annotations
 
 import dataclasses
 import enum
+import re
 import typing
 import warnings
 from typing import cast
 
 import numpy as np
+import scipy
+import scipy.io
 import xarray as xr
 
 import parcels._sgrid as sgrid
 from parcels._logger import logger
+
+_TS = r"_(\d{6})_(\d{3})$"  ## For SWASH converter
 
 if typing.TYPE_CHECKING:
     import uxarray as ux
@@ -115,6 +120,29 @@ _MOM6_DIMENSION_COORD_NAMES: list[str] = [
     "yh",
     "geolon_c",
     "geolat_c",
+]
+
+_MOM5 = _ModelConventions(
+    axis_varnames={
+        "xu_ocean": "X",
+        "xt_ocean": "X",
+        "yu_ocean": "Y",
+        "yt_ocean": "Y",
+        "depth": "Z",
+        "st_ocean": "Z",
+        "time": "T",
+    },
+)
+
+# Dimensions and coordinates kept in the MOM5 output (others are dropped)
+_MOM5_DIMENSION_COORD_NAMES: list[str] = [
+    "time",
+    "xu_ocean",
+    "yu_ocean",
+    "xt_ocean",
+    "yt_ocean",
+    "st_ocean",
+    "depth",
 ]
 
 _MITGCM = _ModelConventions(
@@ -290,6 +318,7 @@ def _maybe_expand_depth_dimension(ds: xr.Dataset) -> xr.Dataset:
             "No depth dimension found in dataset. Assuming surface data and adding a singleton depth dimension."
         )
         ds = ds.expand_dims(depth=[0]).transpose("time", "depth", ..., missing_dims="ignore")
+        ds["depth"].attrs["positive"] = "up"
     return ds
 
 
@@ -318,9 +347,106 @@ def _normalize_fields(fields: dict[str, xr.Dataset | xr.DataArray]) -> dict[str,
     return normalized
 
 
-def _flip_w_to_positive_down(ds: xr.Dataset) -> xr.Dataset:
-    """Negate W to convert from up positive to down positive (as that's the direction of positive z)."""
-    if "W" in ds.data_vars:
+def _add_mom5_surface_node(
+    field_das: dict[str, xr.DataArray], coords: xr.Dataset | None
+) -> tuple[dict[str, xr.DataArray], xr.DataArray | None]:
+    """Make the vertical nodes of MOM5 output: the sea surface followed by the bottoms of the cells (``sw_ocean``).
+
+    MOM5 saves the vertical velocity ``wt`` at the bottom of each tracer cell (``sw_ocean``), so the top of the
+    first cell (the sea surface) is not in the output. Parcels needs it as the first vertical node to find particles
+    in the top half of the first cell. The vertical velocity there is zero. Fields on ``sw_ocean`` get a zero
+    added at the surface, and ``sw_ocean`` is renamed to ``depth``.
+    """
+    sources = list(field_das.values()) + ([coords] if coords is not None else [])
+    sw_ocean = next((source["sw_ocean"] for source in sources if "sw_ocean" in source.coords), None)
+    if sw_ocean is None:
+        return field_das, None
+    if (sw_ocean <= 0).any():
+        raise ValueError(
+            "Expected 'sw_ocean' to be the depths of the bottoms of the cells, which are all positive, but it has "
+            f"values <= 0: {sw_ocean.values[sw_ocean.values <= 0]}. The sea surface (depth 0) is added by Parcels."
+        )
+
+    depth = xr.DataArray(
+        np.concatenate([[0.0], sw_ocean.values]),
+        dims="depth",
+        attrs={"units": sw_ocean.attrs.get("units", "m"), "positive": "down"},
+    )
+    for name, field_da in field_das.items():
+        if "sw_ocean" in field_da.dims:
+            field_da = field_da.pad(sw_ocean=(1, 0), constant_values=0.0).drop_vars("sw_ocean")
+            field_das[name] = field_da.rename(sw_ocean="depth").assign_coords(depth=depth)
+    return field_das, depth
+
+
+def _assert_mom5_grid_is_regular(field_das: dict[str, xr.DataArray], coords: xr.Dataset | None) -> None:
+    """Raise a NotImplementedError if the corners of the cells are not on a regular latitude-longitude grid.
+
+    Parcels uses the one-dimensional ``xu_ocean`` and ``yu_ocean`` as the longitudes and latitudes of the corners. On a
+    regular grid, these are the same as the two-dimensional ``geolon_c`` and ``geolat_c``, but not, e.g., in the
+    tripolar region of a global grid. ``geolon_c`` and ``geolat_c`` are taken from the fields or from ``coords``, and
+    only the rows (``yu_ocean``) of the fields are checked. Without ``geolon_c`` and ``geolat_c``, nothing is checked.
+    """
+    sources = [*field_das.values(), *([coords] if coords is not None else [])]
+    source = next(
+        (src for src in sources if {"geolon_c", "geolat_c"} <= set(src.coords) | set(getattr(src, "data_vars", ()))),
+        None,
+    )
+    yu_ocean = [da["yu_ocean"] for da in field_das.values() if "yu_ocean" in da.dims]
+    if source is None or not yu_ocean:
+        return
+
+    lon_c, lat_c = source["geolon_c"], source["geolat_c"]
+    if not {"xu_ocean", "yu_ocean"} <= set(lat_c.dims) or not {"xu_ocean", "yu_ocean"} <= set(lon_c.dims):
+        raise ValueError(
+            f"Expected geolon_c and geolat_c on (yu_ocean, xu_ocean), but they are on {lon_c.dims} and {lat_c.dims}."
+        )
+    rows = slice(min(float(y.min()) for y in yu_ocean), max(float(y.max()) for y in yu_ocean))
+    lon_c, lat_c = lon_c.sel(yu_ocean=rows), lat_c.sel(yu_ocean=rows)
+    dlon = abs((lon_c - lon_c["xu_ocean"] + 180) % 360 - 180).max()  # NaNs (e.g., land-masked tiles) are skipped
+    dlat = abs(lat_c - lat_c["yu_ocean"]).max()
+    max_difference = max(float(dlon), float(dlat))
+    if max_difference > 1e-3:
+        raise NotImplementedError(
+            f"The corners of the cells (geolon_c, geolat_c) differ from xu_ocean and yu_ocean by up to "
+            f"{max_difference:.3g} degrees in the rows of the fields, so the grid is not a regular latitude-longitude "
+            "grid there (e.g., in the tripolar region of a global grid). This isn't supported yet. Select a region "
+            "where the grid is regular."
+        )
+
+
+def _maybe_flip_w_to_positive_depth_direction(ds: xr.Dataset) -> xr.Dataset:
+    """Negate W when its standard name and the depth coordinate have opposite positive directions."""
+    if "W" not in ds.data_vars:
+        return ds
+
+    positive = None
+    for name in ("depth", "zf", "zc"):
+        if name in ds and "positive" in ds[name].attrs:
+            positive = ds[name].attrs["positive"]
+            break
+    positive = positive.lower() if isinstance(positive, str) else None
+
+    standard_name = ds["W"].attrs.get("standard_name", "")
+    standard_name = standard_name.lower() if isinstance(standard_name, str) else ""
+    upward = "upward" in standard_name
+    downward = "downward" in standard_name
+    if (upward == downward) and (positive not in ["up"]):
+        logger.warning(
+            "Cannot determine the positive direction of W from its standard_name. "
+            "Since the positive direction of depth is not 'up', it could be that W is in the opposite direction as expected. "
+            "Be careful to confirm that positive W is in the same direction as positive depth."
+        )
+        return ds
+
+    if positive not in ("up", "down"):
+        logger.warning(
+            "Cannot determine the positive direction of depth from its positive attribute. "
+            "Be careful to confirm that positive W is in the same direction as positive depth."
+        )
+        return ds
+
+    if (upward and positive == "down") or (downward and positive == "up"):
         ds["W"] = ds["W"].copy(data=-ds["W"].data)  # new array, so that the caller's data is left untouched
     return ds
 
@@ -349,6 +475,7 @@ def nemo_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.Da
     The NEMO model (https://nemo-ocean.eu/) is used by a variety of oceanographic institutions around the world.
     Output from these models may differ subtly in terms of variable names and metadata conventions.
     This function attempts to standardize these differences to create a Parcels FieldSet.
+    W is negated when its ``standard_name`` indicates a direction opposite to the ``positive`` attribute of depth.
     If you encounter issues with your specific NEMO dataset, please open an issue on the Parcels GitHub repository with details about your dataset.
 
     """
@@ -390,7 +517,10 @@ def nemo_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.Da
             "HINT: Add xarray metadata attribute 'axis' to dimension - e.g., ds['lat'].attrs['axis'] = 'Y'"
         )
 
-    ds = _flip_w_to_positive_down(ds)
+    if "W" in ds.data_vars and "standard_name" not in ds["W"].attrs:
+        # NEMO's vertical velocity is positive upward but its output often lacks a standard_name
+        ds["W"].attrs = {**ds["W"].attrs, "standard_name": "upward_sea_water_velocity"}
+    ds = _maybe_flip_w_to_positive_depth_direction(ds)
 
     ds = sgrid._attach_sgrid_metadata(
         ds,
@@ -466,6 +596,7 @@ def mom6_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.Da
     ds = _assign_dims_as_coords(ds, _MOM6_DIMENSION_COORD_NAMES)
     ds = _set_coords(ds, _MOM6_DIMENSION_COORD_NAMES)
     ds = _set_axis_attrs(ds, _MOM6.axis_varnames)
+    ds = _maybe_flip_w_to_positive_depth_direction(ds)
 
     for node, face in [("xq", "xh"), ("yq", "yh")]:
         if ds.sizes[node] - ds.sizes[face] not in (0, 1):
@@ -498,6 +629,118 @@ def mom6_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.Da
 
     # Use lon and lat for internal naming
     ds = ds.sgrid.rename({"geolat_c": "lat", "geolon_c": "lon"})
+    return ds
+
+
+def mom5_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.Dataset | None = None) -> xr.Dataset:
+    """Create an sgrid-compliant xarray.Dataset from a dataset of MOM5 netcdf files.
+
+    Parameters
+    ----------
+    fields : dict[str, xr.Dataset | xr.DataArray]
+        Dictionary mapping Parcels field names (e.g., "U", "V") to xarray.DataArray objects as obtained from a
+        set of MOM5 netcdf files, e.g. ``{"U": ds["u"], "V": ds["v"], "W": ds["wt"], "T": ds["temp"]}``. An
+        xarray.Dataset can be given instead of a DataArray if it contains a variable with the field name, which
+        is then used (e.g., ``{"U": ds_u}`` uses ``ds_u["U"]``). U and V must be on ``(yu_ocean, xu_ocean)``,
+        W on ``(sw_ocean, yt_ocean, xt_ocean)``, and tracers on ``(yt_ocean, xt_ocean)``.
+    coords : xarray.Dataset, optional
+        xarray.Dataset with the ``sw_ocean`` coordinate (the depths of the bottoms of the cells), which is only needed
+        for 3D fields without W, since W already has ``sw_ocean``. It can also contain the corners of the cells
+        (``geolon_c`` and ``geolat_c`` on ``(yu_ocean, xu_ocean)``, e.g., from MOM5's ``ocean_grid.nc``), which are
+        used to check that the grid is a regular latitude-longitude grid.
+
+    Returns
+    -------
+    xarray.Dataset
+        Dataset object following SGRID conventions to be (optionally) modified and passed to a FieldSet constructor.
+
+    Notes
+    -----
+    MOM5 (https://github.com/mom-ocean/MOM5) uses an Arakawa B-grid. U and V are on the corners of the tracer
+    cells, at (``xu_ocean``, ``yu_ocean``), and tracer cell ``i`` lies between corners ``i-1`` and ``i``.
+    Vertically, U, V and the tracers are at the centres of the cells (``st_ocean``), and W is at the
+    bottoms of the cells (``sw_ocean``). The sea surface, where W is zero, is added as the first vertical node,
+    so the ``depth`` of the vertical nodes is ``[0, *sw_ocean]``.
+
+    The velocities on a B-grid need the :class:`parcels.interpolators.BGrid_Velocity` interpolator, which
+    :meth:`parcels.FieldSet.from_sgrid_conventions` uses by default for this dataset. Use
+    :class:`parcels.interpolators.CGrid_Tracer` for tracers, which are at the centres of the cells as on a C-grid.
+
+    The node coordinates are the one-dimensional ``xu_ocean`` and ``yu_ocean``, so the grid must be a regular
+    latitude-longitude grid. This is not the case, e.g., in the tripolar region of a global grid, where ``xu_ocean``
+    and ``yu_ocean`` are not the actual longitudes and latitudes, and U and V are not eastward and northward. If the
+    corners of the cells (``geolon_c`` and ``geolat_c``) are given, on the fields or in ``coords``, this is checked,
+    and a NotImplementedError is raised if the grid is not regular in the rows of the fields.
+
+    MOM5 output does not have a periodic halo. For a global domain, you can add one (e.g., with
+    ``xarray.Dataset.pad(..., mode="wrap")`` along ``xu_ocean`` and ``xt_ocean``, shifting the longitudes of the
+    halo by 360 degrees) and a kernel that moves particles across the periodic boundary.
+
+    The vertical velocity of MOM5 (``wt``) is positive upward, so W is automatically negated, since depth is positive downward.
+    """
+    field_das = _normalize_fields(fields)
+    _assert_mom5_grid_is_regular(field_das, coords)
+    field_das = {name: da.reset_coords(drop=True) for name, da in field_das.items()}
+    field_das, depth = _add_mom5_surface_node(field_das, coords)
+
+    if any("st_ocean" in da.dims for da in field_das.values()) and depth is None:
+        raise ValueError(
+            "The fields have a vertical dimension (st_ocean), but 'sw_ocean' is missing. The depths of the bottoms of "
+            "the cells are needed for the vertical grid. Either pass the W field (e.g., fields={..., 'W': ds['wt']}) "
+            "or pass a dataset with 'sw_ocean' as coords (e.g., coords=ds_wt)."
+        )
+
+    ds = xr.merge(list(field_das.values()), join="exact", compat="override")
+    if depth is not None and "depth" not in ds.dims:
+        ds = ds.assign_coords(depth=depth)
+    ds.attrs.clear()  # Clear global attributes from the merging
+
+    for face, node in [("xt_ocean", "xu_ocean"), ("yt_ocean", "yu_ocean"), ("st_ocean", "depth")]:
+        expected_face_size = ds.sizes.get(node, 0) - 1 if face == "st_ocean" else ds.sizes.get(node, 0)
+        if face in ds.dims and node in ds.dims and ds.sizes[face] != expected_face_size:
+            raise ValueError(
+                f"Unexpected MOM5 grid sizes: {face}={ds.sizes[face]}, {node}={ds.sizes[node]}. "
+                "When subsetting MOM5 output, select the same indices along the t-cell and u-cell dimensions "
+                "(e.g., xt_ocean and xu_ocean) and all the depths."
+            )
+
+    if "xu_ocean" not in ds.dims or "yu_ocean" not in ds.dims:
+        raise ValueError(
+            "The MOM5 output needs the dimensions 'xu_ocean' and 'yu_ocean' (the corners of the cells). "
+            "Pass U and V (e.g., fields={'U': ds['u'], 'V': ds['v']})."
+        )
+
+    ds = _drop_unused_dimensions_and_coords(ds, _MOM5_DIMENSION_COORD_NAMES)
+    ds = _set_axis_attrs(ds, _MOM5.axis_varnames)
+
+    if "W" in ds.data_vars and "standard_name" not in ds["W"].attrs:
+        # MOM5's vertical velocity (wt) is positive upward, but its output lacks a standard_name
+        ds["W"].attrs = {**ds["W"].attrs, "standard_name": "upward_sea_water_velocity"}
+    ds = _maybe_flip_w_to_positive_depth_direction(ds)
+
+    ds = ds.assign_coords(
+        lon=("xu_ocean", ds["xu_ocean"].values, {"units": "degrees"}),
+        lat=("yu_ocean", ds["yu_ocean"].values, {"units": "degrees"}),
+    )
+
+    vertical_dimensions = None
+    if "depth" in ds.dims:
+        vertical_dimensions = (sgrid.FaceNodePadding("st_ocean", "depth", sgrid.Padding.NONE),)
+
+    ds = sgrid._attach_sgrid_metadata(
+        ds,
+        sgrid.SGrid2DMetadata(
+            cf_role="grid_topology",
+            topology_dimension=2,
+            node_dimensions=("xu_ocean", "yu_ocean"),
+            node_coordinates=("lon", "lat"),
+            face_dimensions=(
+                sgrid.FaceNodePadding("xt_ocean", "xu_ocean", sgrid.Padding.LOW),
+                sgrid.FaceNodePadding("yt_ocean", "yu_ocean", sgrid.Padding.LOW),
+            ),
+            vertical_dimensions=vertical_dimensions,
+        ),
+    )
     return ds
 
 
@@ -534,6 +777,7 @@ def mitgcm_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.
     ds = _maybe_rename_variables(ds, _MITGCM.varnames_mapping)
     ds = _set_axis_attrs(ds, _MITGCM.axis_varnames)
     ds = _maybe_swap_depth_direction(ds)
+    ds = _maybe_flip_w_to_positive_depth_direction(ds)
 
     ds = sgrid._attach_sgrid_metadata(
         ds,
@@ -585,6 +829,7 @@ def croco_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.D
 
     ds = _maybe_rename_variables(ds, _CROCO.varnames_mapping)
     ds = _maybe_convert_time_from_float_to_timedelta(ds)
+    ds = _maybe_flip_w_to_positive_depth_direction(ds)
 
     ds = sgrid._attach_sgrid_metadata(
         ds,
@@ -629,6 +874,8 @@ def copernicusmarine_to_sgrid(
     See https://help.marine.copernicus.eu/en/collections/9080063-copernicus-marine-toolbox for more information on the copernicusmarine toolbox.
     The toolbox to ingest data from most of the products on the Copernicus Marine Service (https://data.marine.copernicus.eu/products) into an xarray.Dataset.
     You can use indexing and slicing to select a subset of the data before passing it to this function.
+    W is negated when its ``standard_name`` indicates a direction opposite to the ``positive`` attribute of depth.
+    A warning is logged if either direction cannot be determined.
 
     """
     field_das = _normalize_fields(fields)
@@ -638,8 +885,7 @@ def copernicusmarine_to_sgrid(
 
     ds = _maybe_rename_coords(ds, _COPERNICUS_MARINE_AXIS_VARNAMES)
     ds = _maybe_expand_depth_dimension(ds)
-
-    ds = _flip_w_to_positive_down(ds)
+    ds = _maybe_flip_w_to_positive_depth_direction(ds)
 
     # use dummy *_center dimensions - this is A grid data (all defined on nodes)
     ds = sgrid._attach_sgrid_metadata(
@@ -696,6 +942,7 @@ def delft3d_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr
     ds = _maybe_rename_variables(ds, _DELFT3D_X.varnames_mapping)
     ds = _set_coords(ds, _DELFT3D_X.axis_varnames.keys())
     ds = _set_axis_attrs(ds, _DELFT3D_X.axis_varnames)
+    ds = _maybe_flip_w_to_positive_depth_direction(ds)
 
     ds = sgrid._attach_sgrid_metadata(
         ds,
@@ -711,7 +958,160 @@ def delft3d_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr
             vertical_dimensions=(sgrid.FaceNodePadding("Z", "LAYER", sgrid.Padding.HIGH),),
         ),
     )
+    ds.variables["depth"].attrs["positive"] = "up"
 
+    return ds
+
+
+def _decode_time_ms(t0, t1):  ## for SWASH converter
+    hh = t0 // 10000
+    mm = (t0 // 100) % 100
+    ss = t0 % 100
+    return (hh * 3600 + mm * 60 + ss) * 1000 + t1
+
+
+def _load(path):  ## to load the SWASH output files
+    mat = scipy.io.loadmat(path)
+    keys = [k for k in mat if not k.startswith("__")]
+    return mat, keys
+
+
+def _index_keys(keys, prefix):  ## to identify the keys or parameters inside SWASH file.
+    """Map (ts_int, ts_dec) -> {layer: key} for keys matching `prefix` + timestamp.
+
+    `prefix` may contain a named group `k` for the layer number; layer is None otherwise.
+    """
+    pat = re.compile("^" + prefix + _TS)
+    out: dict[tuple[int, int], dict[int | None, str]] = {}
+    for key in keys:
+        m = pat.match(key)
+        if m:
+            layer = m.groupdict().get("k")
+            lastindex = m.lastindex
+            assert lastindex is not None
+            out.setdefault((int(m.group(lastindex - 1)), int(m.group(lastindex))), {})[
+                None if layer is None else int(layer)
+            ] = key
+    return out
+
+
+def swash_to_sgrid(field_files: dict, dt: int | None = None) -> xr.Dataset:
+    """Create an sgrid-compliant xarray.Dataset from SWASH MATLAB output.
+
+    Parameters
+    ----------
+    field_files : dict
+        Dictionary containing paths to the SWASH output files. Must include the key 'coord' for the coordinate file (Xp, Yp, Botlev).
+    field_files must also include the keys 'u_file', 'v_file', 'w_file', 'watlev_file', and 'zk_file' for the corresponding SWASH output files.
+    dt : int
+        timestep for storage [millisecond]
+
+    Returns
+    -------
+    xarray.Dataset
+        Dataset following SGRID conventions, to be passed to a FieldSet constructor.
+    """
+    warnings.warn(
+        "The swash_to_sgrid function is experimental and may not work for all SWASH datasets. "
+        "Furthermore, we are not entirely confident that the SGrid layout for SWASH is implemented correctly. "
+        "Please report any issues to the Parcels GitHub repository.",
+        UserWarning,
+        stacklevel=2,
+    )
+    if "coord" not in field_files:
+        raise ValueError("Coordinate file must be provided as field_files['coord'].")
+    coord = scipy.io.loadmat(field_files["coord"])
+    lon = coord["Xp"]
+    lat = coord["Yp"]
+    bot = coord["Botlev"]
+
+    patterns = {
+        "U": r"Vksi_k(?P<k>\d+)",
+        "V": r"Veta_k(?P<k>\d+)",
+        "W": r"w(?P<k>\d+)",
+        "WATLEV": r"Watlev",
+        "ZK": r"zk(?P<k>\d+)",
+    }
+    for name in patterns:
+        if name not in field_files:
+            raise ValueError(f"Provide all of {', '.join(patterns)} in field_files.")
+    matrices, indices = {}, {}
+    for name, pattern in patterns.items():
+        matrices[name], keys = _load(field_files[name])
+        indices[name] = _index_keys(keys, pattern)
+
+    # --- time axis: Watlev is the reference, all other files must match ---
+    time_keys = sorted(indices["WATLEV"])
+    checks = [("U", indices["U"]), ("V", indices["V"]), ("W", indices["W"]), ("Zk", indices["ZK"])]
+    for name, idx in checks:
+        if set(idx) != set(time_keys):
+            missing = sorted(set(time_keys) ^ set(idx))[:5]
+            raise ValueError(f"Time stamps in {name} file differ from Watlev file, e.g. {missing}")
+
+    raw_ms = np.array([_decode_time_ms(*t) for t in time_keys])  ## time stamps from SWASH result files
+    if dt:
+        dt_ms = round(np.median(np.diff(raw_ms)) / dt) * dt  ## homogenization of time steps
+    else:
+        dt_ms = np.median(np.diff(raw_ms))
+    times = (np.round(raw_ms / dt_ms) * dt_ms).astype("timedelta64[ms]")
+
+    nzf = len(indices["ZK"][time_keys[0]])
+    nzc = nzf - 1
+    nt, ny, nx = len(times), lat.shape[0], lon.shape[1]
+
+    watlev = np.full((nt, ny, nx), np.nan, dtype=np.float32)
+    U = np.full((nt, nzc, ny, nx), np.nan, dtype=np.float32)
+    V = np.full((nt, nzc, ny, nx), np.nan, dtype=np.float32)
+    W = np.full((nt, nzf, ny, nx), np.nan, dtype=np.float32)
+    zf = np.full((nt, nzf, ny, nx), np.nan, dtype=np.float32)
+
+    kU, kW, kZ = (min(indices[name][time_keys[0]]) for name in ("U", "W", "ZK"))
+    field_arrays = {"U": (U, kU), "V": (V, kU), "W": (W, kW), "ZK": (zf, kZ)}
+    for ti, tk in enumerate(time_keys):
+        watlev[ti] = matrices["WATLEV"][indices["WATLEV"][tk][None]]
+        for name, (array, k0) in field_arrays.items():
+            for k, key in indices[name][tk].items():
+                array[ti, k - k0] = matrices[name][key]
+
+    if np.nanmean(zf[0, 0]) > np.nanmean(zf[0, -1]):  # index 0 is the bed -> flip all
+        zf, U, V, W = (a[:, ::-1] for a in (zf, U, V, W))
+
+    data_vars = {
+        "watlev": (["time", "YC", "XC"], watlev),
+        "U": (["time", "ZC", "YC", "XG"], U),
+        "V": (["time", "ZC", "YG", "XC"], V),
+        "W": (["time", "ZF", "YC", "XC"], W),
+        "botlev": (["YC", "XC"], bot),
+    }
+
+    ds = xr.Dataset(
+        data_vars,
+        coords={
+            "XG": (["XG"], np.arange(nx), {"axis": "X"}),
+            "XC": (["XC"], np.arange(nx) + 0.5, {"axis": "X"}),
+            "YG": (["YG"], np.arange(ny), {"axis": "Y"}),
+            "YC": (["YC"], np.arange(ny) + 0.5, {"axis": "Y"}),
+            "lat": (["YG", "XG"], lat, {"axis": "Y", "units": "m"}),
+            "lon": (["YG", "XG"], lon, {"axis": "X", "units": "m"}),
+            "time": (["time"], times, {"axis": "T", "units": "ms"}),
+            "ZF": (["ZF"], np.arange(nzf), {"axis": "Z", "units": "m"}),
+            "ZC": (["ZC"], np.arange(nzc) + 0.5, {"axis": "Z", "units": "m"}),
+            "depth": (["time", "ZF", "YC", "XC"], zf, {"axis": "Z", "positive": "up"}),
+        },
+    ).pipe(
+        sgrid._attach_sgrid_metadata,
+        sgrid.SGrid2DMetadata(
+            cf_role="grid_topology",
+            topology_dimension=2,
+            node_dimensions=("XG", "YG"),
+            face_dimensions=(
+                sgrid.FaceNodePadding("XC", "XG", sgrid.Padding.HIGH),
+                sgrid.FaceNodePadding("YC", "YG", sgrid.Padding.HIGH),
+            ),
+            node_coordinates=("lon", "lat"),
+            vertical_dimensions=(sgrid.FaceNodePadding("ZC", "ZF", sgrid.Padding.NONE),),
+        ),
+    )
     return ds
 
 
@@ -872,7 +1272,9 @@ def fesom_to_ugrid(ds: ux.UxDataset) -> ux.UxDataset:
             ds = ds.rename_dims({try_dim: target})
 
     interface_dim, center_dim = _detect_vertical_coordinates(ds, _FESOM2_VERTICAL_DIMS)
-    return _rename_vertical_dims(ds, interface_dim, center_dim)
+    ds = _rename_vertical_dims(ds, interface_dim, center_dim)
+    ds = _maybe_flip_w_to_positive_depth_direction(ds)
+    return ds
 
 
 def icon_to_ugrid(ds: ux.UxDataset) -> ux.UxDataset:
@@ -903,4 +1305,6 @@ def icon_to_ugrid(ds: ux.UxDataset) -> ux.UxDataset:
     """
     ds = ds.copy()
     interface_dim, center_dim = _detect_vertical_coordinates(ds, _ICON_VERTICAL_DIMS)
-    return _rename_vertical_dims(ds, interface_dim, center_dim)
+    ds = _rename_vertical_dims(ds, interface_dim, center_dim)
+    ds = _maybe_flip_w_to_positive_depth_direction(ds)
+    return ds

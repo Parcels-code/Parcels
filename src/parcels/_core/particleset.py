@@ -11,9 +11,8 @@ import xarray as xr
 from tqdm import tqdm
 
 from parcels._core.kernel import Kernel
-from parcels._core.particle import Particle, create_particle_data
-from parcels._core.particlesetview import ParticleSetView
-from parcels._core.statuscodes import StatusCode
+from parcels._core.particle import Particle, Variable, _create_variable_data, create_particle_data
+from parcels._core.particlesetview import ParticleSetView, ParticleSetViewArray
 from parcels._core.utils.time import (
     TimeInterval,
     float_to_datelike,
@@ -170,7 +169,7 @@ class ParticleSet:
 
     def __getitem__(self, index):
         """Get a single particle by index."""
-        return ParticleSetView(self._data, index=index, pclass=self._pclass)
+        return ParticleSetView(self._data, index=index, pclass=self._pclass, pset=self)
 
     def __setattr__(self, name, value):
         if name in ["_data"]:
@@ -228,6 +227,44 @@ class ParticleSet:
         for d in self._data:
             self._data[d] = np.concatenate((self._data[d], particles._data[d]))
 
+        return self
+
+    def add_variable(self, variables: Variable | list[Variable]):
+        """Add a new variable to this ParticleSet.
+
+        Parameters
+        ----------
+        variable : Variable or list[Variable]
+            Variable or list of Variables to be added to the Particle class.
+            If a list is provided, all variables will be added to the class.
+
+        Returns
+        -------
+        ParticleSet
+            This ParticleSet, with the added variables.
+
+        Notes
+        -----
+        - New variables must have `to_write=False` if added after the ParticleSet is created.
+        """
+        pclass = self._pclass.add_variable(variables)
+        new_variables = pclass.variables[len(self._pclass.variables) :]
+        new_data = self._data.copy()
+        for variable in new_variables:
+            if variable.to_write:
+                raise RuntimeError(
+                    "Cannot write new variables to ParticleFile, as the schema has already been defined. "
+                    "Please use to_write=False, or define new Variables in the Particle class before creating the ParticleSet."
+                )
+            if isinstance(variable.initial, ParticleSetViewArray):
+                if variable.initial._data is not self._data:
+                    raise ValueError("Initial values from a ParticleSetView must belong to this ParticleSet.")
+                values = variable.initial._data[variable.initial._name]
+                new_data[variable.name] = values.astype(variable.dtype, copy=True)
+            else:
+                _create_variable_data(var=variable, nparticles=len(self), data=new_data)
+        self._data.update({var.name: new_data[var.name] for var in new_variables})
+        self._pclass = pclass
         return self
 
     def __iadd__(self, particles):
@@ -290,55 +327,6 @@ class ParticleSet:
         raise NotImplementedError(
             "ParticleSet.from_particlefile is not yet implemented in v4."
         )  # TODO implement this when ParticleFile is implemented in v4
-
-    def data_indices(self, variable_name, compare_values, invert=False):
-        """Get the indices of all particles where the value of `variable_name` equals (one of) `compare_values`.
-
-        Parameters
-        ----------
-        variable_name : str
-            Name of the variable to check.
-        compare_values :
-            Value or list of values to compare to.
-        invert :
-            Whether to invert the selection. I.e., when True,
-            return all indices that do not equal (one of)
-            `compare_values`. (Default value = False)
-
-        Returns
-        -------
-        np.ndarray
-            Numpy array of indices that satisfy the test.
-
-        """
-        compare_values = (
-            np.array([compare_values]) if type(compare_values) not in [list, dict, np.ndarray] else compare_values
-        )
-        return np.where(np.isin(self._data[variable_name], compare_values, invert=invert))[
-            0
-        ]  # TODO check if this can be faster with xarray indexing?
-
-    @property
-    def _error_particles(self):
-        """Get indices of all particles that are in an error state.
-
-        Returns
-        -------
-        indices
-            Indices of error particles.
-        """
-        return np.where(self._data["state"] != StatusCode.Success)[0]
-
-    @property
-    def _num_error_particles(self):
-        """Get the number of particles that are in an error state.
-
-        Returns
-        -------
-        int
-            Number of error particles.
-        """
-        return int(np.sum(self._data["state"] != StatusCode.Success))
 
     def execute(
         self,

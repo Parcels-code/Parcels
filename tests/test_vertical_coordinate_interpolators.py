@@ -9,6 +9,7 @@ from parcels._core.mesh import FlatMesh
 from parcels._datasets.structured.generated import simple_UV_sigma_dataset
 from parcels._datasets.unstructured.generated import sigma_coordinate_lattice_dataset
 from parcels.interpolators import (
+    ScalarInterpolator,
     UxConstantFaceConstantZC,
     UxVerticalCoordinateConstantFace,
     UxVerticalCoordinateLinearNode,
@@ -17,7 +18,6 @@ from parcels.interpolators import (
     XVerticalCoordinateLinear,
     XVerticalCoordinateNearest,
 )
-from parcels.interpolators._base import ScalarInterpolator
 from parcels.interpolators._xinterpolators import _get_offsets_dictionary, _position_between_cell_centres
 
 # Time-varying depth used to test the vertical coordinate interpolators. It is linear in level, lateral index and time,
@@ -35,7 +35,9 @@ def _sigma_grid(registration):
     ds = simple_UV_sigma_dataset(**SIGMA_SHAPE)
     lateral_dims = ("YC", "XC") if registration == "face" else ("YG", "XG")
     t, level, y, x = np.meshgrid(*(np.arange(n) for n in SIGMA_SHAPE.values()), indexing="ij")
-    ds = ds.assign_coords(depth=(("time", "ZF", *lateral_dims), _linear_depth(level, y, x, t), {"axis": "Z"}))
+    ds = ds.assign_coords(
+        depth=(("time", "ZF", *lateral_dims), _linear_depth(level, y, x, t), {"axis": "Z", "positive": "down"})
+    )
     return FieldSet.from_sgrid_conventions(ds).U.grid
 
 
@@ -113,7 +115,7 @@ def test_vertical_coordinate_linear_is_continuous(registration):
     lateral_dims = ("YC", "XC") if registration == "face" else ("YG", "XG")
     rng = np.random.default_rng(1)
     depth = ds["depth"].values + rng.random(ds["depth"].shape) * 0.01  # non-linear depth, unlike _sigma_grid
-    ds = ds.assign_coords(depth=(("time", "ZF", *lateral_dims), depth, {"axis": "Z"}))
+    ds = ds.assign_coords(depth=(("time", "ZF", *lateral_dims), depth, {"axis": "Z", "positive": "down"}))
     grid = FieldSet.from_sgrid_conventions(ds).U.grid
     grid_positions = _random_grid_positions(npart=100)
     yi, npart = grid_positions["Y"]["index"], len(grid_positions["Y"]["index"])

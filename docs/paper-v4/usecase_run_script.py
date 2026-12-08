@@ -163,11 +163,7 @@ slurm_job_id = os.getenv("SLURM_JOB_ID", "local")
 output_name = f"parcels-output-{slurm_job_id}.parquet"
 
 outputdt = np.timedelta64(30, "m")  # output every 30 minutes
-output_file = parcels.ParticleFile(
-    output_name,
-    outputdt=outputdt,
-    mode="w",
-)
+output_file = parcels.ParticleFile(output_name, outputdt=outputdt)
 
 
 def DeleteAnyError(particles, fieldset):
