@@ -104,6 +104,12 @@ class ModelData(ABC):
                     f"The fields of a model have to be held in one array library, but field {first_field_name!r} is "
                     f"held in {namespace.__name__} and field {name!r} in {field_namespace.__name__}."
                 )
+        if namespace is not None and namespace is not array_api_compat.numpy and self.grid._z_interp_method is not None:
+            raise NotImplementedError(
+                "Time-varying vertical coordinates (a 4D depth on structured grids, a 3D z on unstructured grids) are "
+                f"not supported yet with field data held in {namespace.__name__}. Hold the field data in NumPy to run "
+                "this simulation on the CPU."
+            )
         self._xp = self.grid._xp = namespace
 
     @cached_property

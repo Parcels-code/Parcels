@@ -16,6 +16,8 @@ from parcels._core.utils.array_backend import array_namespace
 if TYPE_CHECKING:
     import numpy as np
 
+    from parcels.interpolators import VerticalCoordinateInterpolator
+
 
 class GridType(IntEnum):
     RectilinearZGrid = 0
@@ -31,6 +33,8 @@ class BaseGrid(ABC):
     mesh: FlatMesh | SphericalMesh
     # The array namespace that holds this grid's arrays, this is set by the grid's model (None when it has no fields).
     _xp: ModuleType | None
+    # Builds each particle's z column on grids with a time-varying vertical coordinate, None on every other grid.
+    _z_interp_method: VerticalCoordinateInterpolator | None
 
     @property
     def depth_positive_direction(self) -> str:
