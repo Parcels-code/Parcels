@@ -30,8 +30,6 @@ Parcels uses CuPy only through NumPy's dispatch protocols, so it has no CUDA or 
 
 Parcels needs CuPy 14.1 or newer. Other GPUs and versions of CUDA and ROCm that CuPy supports are expected to work, but have not been tested.
 
-In our benchmarks, Parcels has run faster with CUDA on an NVIDIA GPU than with ROCm on AMD GPUs, which is likely due to more optimised host to device copies.
-
 ## Moving the field data to the GPU
 
 Holding your xarray or uxarray data variables on a GPU is as easy as copying directly into CuPy:
