@@ -429,7 +429,7 @@ def test_interpolators_vectorfields_add():
 
 
 @pytest.mark.parametrize(
-    "U, V, expected",
+    "u, v, expected",
     [
         ("U_C_grid", "V_C_grid", parcels.interpolators.CGrid_Tracer),
         ("U_A_grid", "V_A_grid", parcels.interpolators.XLinear),
