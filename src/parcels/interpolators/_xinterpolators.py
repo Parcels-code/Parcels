@@ -11,6 +11,7 @@ from dask import is_dask_collection
 import parcels._core.utils.interpolation as i_u
 import parcels._sgrid as sgrid
 import parcels._typing as ptyping
+from parcels._core.utils.array_backend import array_namespace, asarray_like
 from parcels._sgrid.accessor import get_dim_position
 from parcels.interpolators._base import ScalarInterpolator, VectorInterpolator, VerticalCoordinateInterpolator
 
@@ -70,9 +71,9 @@ def _gather_corners(
             # other slots, and flatten. This is the inverse of the reshape below.
             other_slots = tuple(j for j in range(len(_CORNER_AXES)) if j != i)
             in_slot_i = np.expand_dims(stacked, other_slots)
-            selection_dict[dims[axis]] = xr.DataArray(np.broadcast_to(in_slot_i, shape).reshape(-1), dims="points")
+            selection_dict[dims[axis]] = xr.Variable("points", np.broadcast_to(in_slot_i, shape).reshape(-1))
 
-    return data.isel(selection_dict).data.reshape(shape)
+    return data.variable.isel(selection_dict).data.reshape(shape)
 
 
 def _get_corner_data_Agrid(
@@ -163,7 +164,10 @@ class XConstantField(ScalarInterpolator):
         field: Field,
     ):
         """Returning the single value of a Constant Field (with a size=(1,1,1,1) array)"""
-        return field.data[0, 0, 0, 0].values * np.ones_like(particle_positions["x"])
+        x = particle_positions["x"]
+        value = field.data[0, 0, 0, 0].data
+        value = value.compute() if is_dask_collection(value) else value
+        return asarray_like(value, x) * np.ones_like(x)
 
 
 class XLinear_Velocity(VectorInterpolator):  # noqa:  N801
@@ -219,12 +223,14 @@ class CGrid_Velocity(VectorInterpolator):  # noqa:  N801
         offsets = _get_offsets_dictionary(grid)
         lenT = 2 if np.any(tau > 0) else 1
 
-        if grid.lon.ndim == 1:
-            px = np.array([grid.lon[xi], grid.lon[xi + 1], grid.lon[xi + 1], grid.lon[xi]])
-            py = np.array([grid.lat[yi], grid.lat[yi], grid.lat[yi + 1], grid.lat[yi + 1]])
+        xp = array_namespace(xi)
+        lon, lat = grid._xp_lon, grid._xp_lat
+        if lon.ndim == 1:
+            px = xp.stack([lon[xi], lon[xi + 1], lon[xi + 1], lon[xi]])
+            py = xp.stack([lat[yi], lat[yi], lat[yi + 1], lat[yi + 1]])
         else:
-            px = np.array([grid.lon[yi, xi], grid.lon[yi, xi + 1], grid.lon[yi + 1, xi + 1], grid.lon[yi + 1, xi]])
-            py = np.array([grid.lat[yi, xi], grid.lat[yi, xi + 1], grid.lat[yi + 1, xi + 1], grid.lat[yi + 1, xi]])
+            px = xp.stack([lon[yi, xi], lon[yi, xi + 1], lon[yi + 1, xi + 1], lon[yi + 1, xi]])
+            py = xp.stack([lat[yi, xi], lat[yi, xi + 1], lat[yi + 1, xi + 1], lat[yi + 1, xi]])
 
         if grid.mesh.is_spherical():
             px = ((px + 180.0) % 360.0) - 180.0
@@ -695,8 +701,9 @@ class XLinearInvdistLandTracer(ScalarInterpolator):
 
             some_land = np.logical_and(nb_land > 0, nb_land < 4 * lenZ * lenT)
             if np.any(some_land):
-                i_grid = np.arange(2)[None, None, None, :, None]
-                j_grid = np.arange(2)[None, None, :, None, None]
+                xp = array_namespace(xsi)
+                i_grid = xp.arange(2)[None, None, None, :, None]
+                j_grid = xp.arange(2)[None, None, :, None, None]
                 eta_b = eta[None, None, None, None, :]
                 xsi_b = xsi[None, None, None, None, :]
 

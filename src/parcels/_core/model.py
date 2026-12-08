@@ -2,11 +2,16 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Hashable, Sequence
+from functools import cached_property
+from types import ModuleType
 from typing import TYPE_CHECKING, Any, Self
 
+import array_api_compat.numpy
 import cf_xarray  # noqa: F401
 import numpy as np
 import xarray as xr
+from dask import is_dask_collection
+from xarray.core.indexing import ExplicitlyIndexed
 
 import parcels._sgrid as sgrid
 import parcels._typing as ptyping
@@ -14,7 +19,8 @@ from parcels._chunk_cached_array import wrap_dataset
 from parcels._core.basegrid import BaseGrid
 from parcels._core.field import Field, VectorField
 from parcels._core.mesh import FlatMesh, SphericalMesh, _infer_mesh_from_coordinates
-from parcels._core.utils.time import TimeInterval
+from parcels._core.utils.array_backend import array_namespace
+from parcels._core.utils.time import TimeInterval, timedelta_to_float
 from parcels._core.uxgrid import UxGrid, _transpose_uxfield_data
 from parcels._core.xgrid import (
     XGrid,
@@ -48,6 +54,7 @@ class ModelData(ABC):
     grid: BaseGrid
     field_to_interpolator: dict[str, ScalarInterpolator | VectorInterpolator]
     vector_field_components: ptyping.VectorFields
+    _xp: ModuleType | None
 
     @property
     def mesh(self) -> FlatMesh | SphericalMesh:
@@ -72,6 +79,40 @@ class ModelData(ABC):
                 e.add_note(f"Error validating field {field_name!r}.")
                 raise e
         return
+
+    def _set_xp_from_field_data(self) -> None:
+        """Set ``_xp`` of this model and of its grid to the array namespace that holds the field data.
+
+        All fields of a model have to be held in one library. A model without fields gets ``None``.
+        """
+        namespace: ModuleType | None = None
+        first_field_name = ""
+        for name in self.scalar_field_names:
+            data = self.data[name].variable._data
+            if is_dask_collection(data):
+                data = data._meta
+            if isinstance(data, ExplicitlyIndexed):
+                # Field data read lazily from files is held in xarray's lazily indexed arrays (or Parcels'
+                # ChunkCachedArray), which read it into NumPy
+                field_namespace = array_api_compat.numpy
+            else:
+                field_namespace = array_namespace(data)
+            if namespace is None:
+                namespace, first_field_name = field_namespace, name
+            elif field_namespace is not namespace:
+                raise TypeError(
+                    f"The fields of a model have to be held in one array library, but field {first_field_name!r} is "
+                    f"held in {namespace.__name__} and field {name!r} in {field_namespace.__name__}."
+                )
+        self._xp = self.grid._xp = namespace
+
+    @cached_property
+    def _xp_time_since_start_s(self):
+        """The time axis, in seconds since the start of the time interval, in the array library of the field data."""
+        time_interval = self.time_interval
+        if self._xp is None or time_interval is None:
+            raise ValueError("This model does not have one of fields, or a time axis.")
+        return self._xp.asarray(timedelta_to_float(self.data.time.data - time_interval.left))
 
     def to_chunk_cached_arrays(self, *, max_cache_bytes: int = 600_000_000) -> Self:
         """Wrap dask-backed field data in chunk-level LRU caches.
@@ -152,6 +193,12 @@ class StructuredModelData(ModelData):
         self.field_to_interpolator = {}
         self._fields: list[Field | VectorField] | None = None
         self.assert_valid_model_data()
+        self._set_xp_from_field_data()
+        if self._xp is not None and self._xp is not array_api_compat.numpy and grid.z_interp_method is not None:
+            raise NotImplementedError(
+                "Time-varying vertical coordinates (a 4D depth) are not supported yet with field data held in "
+                f"{self._xp.__name__}. Hold the field data in NumPy to run this simulation on the CPU."
+            )
 
     def assert_valid_field_data(self, field_data: xr.DataArray) -> None:
         assert_all_field_dims_have_axis(field_data, self.grid.sgrid_metadata)
@@ -359,6 +406,12 @@ class UnstructuredModelData(ModelData):
         self.vector_field_components = vector_field_components
         self.field_to_interpolator = {}
         self._fields: list[Field | VectorField] | None = None
+        self._set_xp_from_field_data()
+        if self._xp is not None and self._xp is not array_api_compat.numpy and grid.z_interp_method is not None:
+            raise NotImplementedError(
+                "Time-varying vertical coordinates (a 3D z) are not supported yet with field data held in "
+                f"{self._xp.__name__}. Hold the field data in NumPy to run this simulation on the CPU."
+            )
 
     def construct_fields(self) -> list[Field | VectorField]:
         single_fields: dict[str, Field] = {}

@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Iterable
+from types import ModuleType
 from typing import IO, TYPE_CHECKING
 
+import array_api_compat.numpy
 import cf_xarray  # noqa: F401
-import numpy as np
 import xarray as xr
 from typing_extensions import deprecated
 
@@ -74,6 +75,17 @@ class FieldSet:
                 raise ValueError(f"Expected `model` to be a ModelData object. Got {model}")
 
         self.models = models
+        namespace: ModuleType | None = None
+        for model in models:
+            if model._xp is None:
+                continue
+            if namespace is None:
+                namespace = model._xp
+            elif model._xp is not namespace:
+                raise TypeError(
+                    "The models of a FieldSet have to hold their field data in one array library, but they hold it in "
+                    f"{namespace.__name__} and {model._xp.__name__}."
+                )
         self.constant_model: StructuredModelData | None = None
         self._fields: dict[str, Field | VectorField] | None = None
         self.reconstruct_fields()
@@ -226,7 +238,8 @@ class FieldSet:
         if self.constant_model is None:
             self.constant_model = create_empty_constant_field_model(self.mesh)
 
-        self.constant_model.data[name] = (["time", "depth", "lat", "lon"], np.full((1, 1, 1, 1), value))
+        self.constant_model.data[name] = (["time", "depth", "lat", "lon"], self._xp.full((1, 1, 1, 1), value))
+        self.constant_model._set_xp_from_field_data()
 
         self.reconstruct_fields()
         field = getattr(self, name)
@@ -249,6 +262,17 @@ class FieldSet:
         if name in self.context:
             raise ValueError(f"FieldSet already has a context with name '{name}'")
         self.context[name] = value
+
+    @property
+    def _xp(self) -> ModuleType:
+        """The namespace of the array library that holds field data of every model in the fieldset.
+
+        NumPy when no model has fields.
+        """
+        for model in self.models:
+            if model._xp is not None:
+                return model._xp
+        return array_api_compat.numpy
 
     @property
     def gridset(self) -> list[BaseGrid]:

@@ -6,6 +6,7 @@ import struct
 from datetime import datetime
 from pathlib import Path
 
+import array_api_compat.numpy
 import cftime
 import numpy as np
 import xarray as xr
@@ -187,7 +188,10 @@ def create_uxgrid_from_triangulation(node_lon, node_lat, faces, mesh="spherical"
         face_node_connectivity=np.asarray(faces, dtype=np.int64),
     )
     zc = ux.UxDataArray(np.asarray(z, dtype=np.float64), dims="zf", uxgrid=uxgrid)
-    return UxGrid(uxgrid, zc, mesh=mesh_from_name(mesh))
+    grid = UxGrid(uxgrid, zc, mesh=mesh_from_name(mesh))
+    # A grid outside a model has no field data to take its array namespace from, so we must assign it directly
+    grid._xp = array_api_compat.numpy
+    return grid
 
 
 def create_lonlat_grid(grid_type, face_deg, centre=(0.0, 0.0), n=8, mesh="spherical"):

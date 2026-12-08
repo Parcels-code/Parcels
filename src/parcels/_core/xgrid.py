@@ -13,6 +13,7 @@ from parcels._chunk_cached_array import ChunkCachedArray
 from parcels._core.basegrid import BaseGrid
 from parcels._core.index_search import _search_1d_array, _search_1d_columns, _search_indices_curvilinear_2d
 from parcels._core.mesh import BaseMesh
+from parcels._core.utils.array_backend import array_namespace
 from parcels._sgrid.accessor import _get_dim_to_axis_mapping, get_dim_position
 from parcels.interpolators import VerticalCoordinateInterpolator, XVerticalCoordinateConstant, XVerticalCoordinateLinear
 
@@ -335,23 +336,36 @@ class XGrid(BaseGrid):
             if axis in axis_to_var
         }
 
+    # Copies, in the array library of the field data, of the arrays that searches use with particle data
+    @cached_property
+    def _xp_lon(self):
+        return self._xp.asarray(self.lon)
+
+    @cached_property
+    def _xp_lat(self):
+        return self._xp.asarray(self.lat)
+
+    @cached_property
+    def _xp_depth(self):
+        return self._xp.asarray(self.depth)
+
     def search(self, z, y, x, ei=None, ti=None, tau=None):
         ds = self._ds
         if self.sgrid_metadata.node_coordinates is not None:
-            x_coordinate_name, y_coordinate_name = self.sgrid_metadata.node_coordinates
+            x_coordinate_name, _ = self.sgrid_metadata.node_coordinates
             x_coordinates = ds[x_coordinate_name]
-            y_coordinates = ds[y_coordinate_name]
 
+        xp = array_namespace(x)
         if "X" not in self.axes or x_coordinates is None or x_coordinates.ndim == 1:
             if "Y" in self.axes:
-                yi, eta = _search_1d_array(y_coordinates.values, y)
+                yi, eta = _search_1d_array(self._xp_lat, y)
             else:
-                yi, eta = np.zeros(y.shape, dtype=int), np.zeros(y.shape, dtype=float)
+                yi, eta = xp.zeros(y.shape, dtype=int), xp.zeros(y.shape, dtype=float)
 
             if "X" in self.axes:
-                xi, xsi = _search_1d_array(x_coordinates.values, x)
+                xi, xsi = _search_1d_array(self._xp_lon, x)
             else:
-                xi, xsi = np.zeros(x.shape, dtype=int), np.zeros(x.shape, dtype=float)
+                xi, xsi = xp.zeros(x.shape, dtype=int), xp.zeros(x.shape, dtype=float)
         elif x_coordinates is not None and x_coordinates.ndim == 2:
             yi, xi = None, None
             if ei is not None:
@@ -366,9 +380,9 @@ class XGrid(BaseGrid):
         if "Z" in self.axes and ds.depth.ndim == 4:
             zi, zeta = self._search_time_varying_depth(z, ti, tau, yi, eta, xi, xsi)
         elif "Z" in self.axes:
-            zi, zeta = _search_1d_array(ds.depth.values, z)
+            zi, zeta = _search_1d_array(self._xp_depth, z)
         else:
-            zi, zeta = np.zeros(z.shape, dtype=int), np.zeros(z.shape, dtype=float)
+            zi, zeta = xp.zeros(z.shape, dtype=int), xp.zeros(z.shape, dtype=float)
 
         return {
             "Z": {"index": zi, "bcoord": zeta},
