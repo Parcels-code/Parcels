@@ -451,8 +451,8 @@ def _mom6_synthetic(nx=4, ny=3, symmetric=True):
     time = np.array(["2022-01-01", "2022-01-02"], dtype="datetime64[ns]")
     coords = xr.Dataset(
         {
-            "geolon_c": (("yq", "xq"), lon_c),
-            "geolat_c": (("yq", "xq"), lat_c),
+            "geolon_c": (("yq", "xq"), lon_c, {"units": "degree"}),
+            "geolat_c": (("yq", "xq"), lat_c, {"units": "degree"}),
             "areacello": (("yh", "xh"), np.ones((ny, nx))),  # unused static variable, should be dropped
         }
     )
@@ -472,6 +472,7 @@ def test_mom6_to_sgrid(symmetric, padding):
         "node_dimensions": "xq yq",
         "face_dimensions": f"xh:xq (padding:{padding}) yh:yq (padding:{padding})",
         "node_coordinates": "lon lat",
+        "vertical_dimensions": "z_i:z_l (padding:none)",
     }
     assert "areacello" not in ds
 
@@ -492,14 +493,6 @@ def test_mom6_to_sgrid_inconsistent_sizes():
     U, V, coords = _mom6_synthetic(symmetric=True)
     V = V.isel(xh=slice(0, -2))  # two fewer centres than corners along X
     with pytest.raises(ValueError, match="Unexpected MOM6 grid sizes"):
-        convert.mom6_to_sgrid(fields={"U": U, "V": V}, coords=coords)
-
-
-def test_mom6_to_sgrid_withdepth():
-    U, V, coords = _mom6_synthetic(symmetric=True)
-    U = U.expand_dims(depth=[0], axis=1)
-    V = V.expand_dims(depth=[0], axis=1)
-    with pytest.raises(ValueError, match="has more than 2 spatial dimensions"):
         convert.mom6_to_sgrid(fields={"U": U, "V": V}, coords=coords)
 
 

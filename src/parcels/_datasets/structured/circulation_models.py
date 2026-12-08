@@ -358,6 +358,24 @@ def _mom6():
                     "axis": "X",
                 },
             ),
+            "geolonb": (
+                ["yq", "xq"],
+                np.tile(np.linspace(-179, 179, X + 1, endpoint=False), (Y + 1, 1)),
+                {
+                    "units": "degree",
+                    "long_name": "longitude at corner (Bu) points",
+                    "axis": "X",
+                },
+            ),
+            "geolatb": (
+                ["yq", "xq"],
+                np.tile(np.linspace(-89, 89, Y + 1, endpoint=False), (X + 1, 1)).T,
+                {
+                    "units": "degree",
+                    "long_name": "latitude at corner (Bu) points",
+                    "axis": "Y",
+                },
+            ),
             "time": (
                 ["time"],
                 TIME,
