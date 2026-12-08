@@ -9,8 +9,9 @@ import parcels
 from parcels._core.mesh import FlatMesh
 from parcels._core.utils.array_backend import to_numpy
 from parcels._datasets.structured.circulation_models import datasets as datasets_circulation_models
-from parcels._datasets.structured.generated import simple_UV_dataset
+from parcels._datasets.structured.generated import simple_UV_dataset, simple_UV_sigma_dataset
 from parcels._datasets.structured.generic import datasets as datasets_structured
+from parcels._datasets.unstructured.generated import sigma_coordinate_lattice_dataset
 from parcels._datasets.unstructured.generic import datasets as datasets_unstructured
 from tests.mock_cupy_arrays import MockCuPyArray, accept_mock_cupy_arrays, with_field_data_as_mock_cupy_arrays
 
@@ -114,3 +115,67 @@ def test_fieldset_of_models_in_different_libraries_raises():
     numpy_fieldset = parcels.FieldSet.from_sgrid_conventions(simple_UV_dataset(mesh_str="flat"), mesh=FlatMesh())
     with pytest.raises(TypeError, match="models of a FieldSet have to hold their field data in one array library"):
         parcels.FieldSet([model_with_mock_cupy_field_data, numpy_fieldset.models[0]])
+
+
+# ------------------------------------------------------------------------------------------------
+# Particle simulations run with their field data in MockCuPyArrays
+# ------------------------------------------------------------------------------------------------
+FIELDSET_AND_RELEASE_POSITIONS = {
+    "rectilinear": (_rectilinear_fieldset, {"x": np.linspace(0.5, 2.0, 5), "y": np.linspace(0.5, 9.0, 5)}),
+    "curvilinear": (_curvilinear_fieldset, {"x": np.linspace(12.0, 20.0, 5), "y": np.full(5, 28.0)}),
+    "bgrid_with_depth": (
+        _bgrid_with_depth_fieldset,
+        {"x": np.array([-98.0, -97.0]), "y": np.array([-62.0, -61.0]), "z": np.array([15.0, 40.0])},
+    ),
+    "unstructured": (
+        _unstructured_fieldset,
+        {"x": np.linspace(10.0, 50.0, 5), "y": np.linspace(10.0, 50.0, 5), "z": np.full(5, 50.0)},
+    ),
+}
+
+
+@pytest.mark.parametrize("case_name", FIELDSET_AND_RELEASE_POSITIONS)
+def test_pset_execute(case_name, tmp_parquet):
+    make_fieldset, release_positions = FIELDSET_AND_RELEASE_POSITIONS[case_name]
+    pset = parcels.ParticleSet(make_fieldset(), **release_positions)
+    output_file = parcels.ParticleFile(tmp_parquet, outputdt=np.timedelta64(1, "s"))
+    pset.execute(
+        parcels.kernels.AdvectionRK2,
+        runtime=np.timedelta64(5, "s"),
+        dt=np.timedelta64(1, "s"),
+        output_file=output_file,
+        verbose_progress=False,
+    )
+    for name, values in pset._data.items():
+        assert isinstance(values, MockCuPyArray), name
+
+
+# ------------------------------------------------------------------------------------------------
+# Time-varying vertical coordinates are only supported with field data held in NumPy
+# ------------------------------------------------------------------------------------------------
+def _structured_dataset_with_time_varying_depth():
+    return simple_UV_sigma_dataset(n_times=3, nz=4, ny=4, nx=3, eta=np.zeros((3, 4, 3)))
+
+
+def _unstructured_dataset_with_time_varying_z():
+    lattice_width = 5
+    return sigma_coordinate_lattice_dataset(
+        lattice_width,
+        (0.0, 4e3),
+        (0.0, 4e3),
+        4,
+        np.full((lattice_width, lattice_width), 100.0),
+        eta=np.zeros((3, lattice_width, lattice_width)),
+    )
+
+
+@pytest.mark.parametrize(
+    "make_dataset, build_fieldset",
+    [
+        (_structured_dataset_with_time_varying_depth, parcels.FieldSet.from_sgrid_conventions),
+        (_unstructured_dataset_with_time_varying_z, parcels.FieldSet.from_ugrid_conventions),
+    ],
+)
+def test_time_varying_vertical_coordinate_with_field_data_outside_numpy_raises(make_dataset, build_fieldset):
+    with pytest.raises(NotImplementedError, match="Time-varying vertical coordinates"):
+        build_fieldset(with_field_data_as_mock_cupy_arrays(make_dataset(), ("U", "V", "W")))
