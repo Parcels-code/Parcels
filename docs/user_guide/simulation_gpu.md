@@ -33,6 +33,7 @@ Parcels needs CuPy 14.1 or newer. Other GPUs and versions of CUDA and ROCm that 
 ## Moving the field data to the GPU
 
 Holding your xarray or uxarray data variables on a GPU is as easy as copying directly into CuPy:
+
 ```{code-block} python
 import cupy
 import parcels
@@ -65,12 +66,12 @@ Figure 1: Compute time of a one-day simulation with {py:obj}`parcels.kernels.Adv
 ```
 
 | Particles | NumPy, 1 CPU core | CuPy, NVIDIA V100 | CuPy, AMD MI300A |
-| --- | --- | --- | --- |
-| 10³ | 2.84 s | 6.31 s (0.45×) | 4.56 s (0.62×) |
-| 10⁴ | 6.19 s | 6.51 s (0.95×) | 4.60 s (1.3×) |
-| 10⁵ | 36.7 s | 6.54 s (5.6×) | 5.02 s (7.3×) |
-| 10⁶ | 430 s | 11.8 s (37×) | 10.9 s (39×) |
-| 10⁷ | 6,184 s | – | 78.4 s (79×) |
+| --------- | ----------------- | ----------------- | ---------------- |
+| 10³       | 2.84 s            | 6.31 s (0.45×)    | 4.56 s (0.62×)   |
+| 10⁴       | 6.19 s            | 6.51 s (0.95×)    | 4.60 s (1.3×)    |
+| 10⁵       | 36.7 s            | 6.54 s (5.6×)     | 5.02 s (7.3×)    |
+| 10⁶       | 430 s             | 11.8 s (37×)      | 10.9 s (39×)     |
+| 10⁷       | 6,184 s           | –                 | 78.4 s (79×)     |
 
 The NVIDIA V100 only has 16 GB of GPU memory so it cannot fit the 10⁷ simulation.
 

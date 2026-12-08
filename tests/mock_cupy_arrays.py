@@ -28,6 +28,7 @@ def _unwrap(value: Any) -> Any:
         return {key: _unwrap(item) for key, item in value.items()}
     return value
 
+
 def _numpy_array_with_elements_in(value: Any) -> np.ndarray | None:
     """Recursively searches any data structure for a NumPy array of at least one dimension, and returns the first one found (or None)"""
     if isinstance(value, np.ndarray) and value.ndim > 0:

@@ -48,12 +48,12 @@ def array_namespace(*values: Any) -> ModuleType:
             raise TypeError(
                 f"array_namespace got arrays of more than one library: {namespace.__name__} and "
                 f"{value_namespace.__name__}."
-                )
+            )
     if namespace is None:
         raise ValueError(
-                f"Could not determine array namespace from {values}. Please ensure {values} includes at least"
-                f"one Parcels compatible array."
-                )
+            f"Could not determine array namespace from {values}. Please ensure {values} includes at least"
+            f"one Parcels compatible array."
+        )
     return namespace
 
 
