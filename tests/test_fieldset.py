@@ -435,8 +435,8 @@ def test_interpolators_vectorfields_add():
         ("U_A_grid", "V_A_grid", parcels.interpolators.XLinear),
     ],
 )
-def test_cell_centre_tracer_default_interpolator(U, V, expected):
-    fieldset = FieldSet.from_sgrid_conventions(ds, vector_fields={"UV": (U, V)})
+def test_cell_centre_tracer_default_interpolator(u, v, expected):
+    fieldset = FieldSet.from_sgrid_conventions(ds, vector_fields={"UV": (u, v)})
     assert isinstance(fieldset.data_c.interp_method, expected)
     assert isinstance(fieldset.data_g.interp_method, parcels.interpolators.XLinear)
 
