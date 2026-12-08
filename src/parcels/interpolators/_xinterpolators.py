@@ -21,7 +21,6 @@ if TYPE_CHECKING:
 
 
 _CORNER_AXES: tuple[ptyping.XgcmAxisDirection, ...] = ("T", "Z", "Y", "X")
-_CORNER_DIMS: dict[ptyping.XgcmAxisDirection, str] = {axis: f"corner_{axis}" for axis in _CORNER_AXES}
 
 
 def _gather_corners(
@@ -34,7 +33,8 @@ def _gather_corners(
 
     The gather is the outer product over ``_CORNER_AXES``, with each axis
     contributing one or two levels and the particle index innermost. The local
-    variable ``shape`` states that layout.
+    variable ``shape`` states that layout, and is used both to build the index
+    arrays and to reshape the result.
 
     Parameters
     ----------
@@ -63,33 +63,18 @@ def _gather_corners(
     counts = tuple(len(levels[axis]) for axis in _CORNER_AXES)
     shape = (*counts, npart)
 
-    # Each indexed axis keeps its levels on an indexer dimension of its own. The backend
-    # then broadcasts the corner grid itself, so no index array of the full
-    # ``(*counts, npart)`` size is ever built.
     selection_dict = {}
-    indexed_corner_dims = []
     for i, axis in enumerate(_CORNER_AXES):
         if dims[axis] is not None and dims[axis] in data.dims:
-            stacked = np.stack(np.broadcast_arrays(*levels[axis]))  # (n_levels, npart) or (n_levels, 1)
-            selection_dict[dims[axis]] = xr.Variable(
-                (_CORNER_DIMS[axis], "points"), np.broadcast_to(stacked, (counts[i], npart))
-            )
-            indexed_corner_dims.append(_CORNER_DIMS[axis])
+            stacked = np.stack(np.broadcast_arrays(*levels[axis]))  # (n_levels, npart)
+            # Put the level axis in slot i of the corner grid, spread it over the
+            # other slots, and flatten. This is the inverse of the reshape below.
+            other_slots = tuple(j for j in range(len(_CORNER_AXES)) if j != i)
+            in_slot_i = np.expand_dims(stacked, other_slots)
+            selection_dict[dims[axis]] = xr.Variable("points", np.broadcast_to(in_slot_i, shape).reshape(-1))
 
-    # Indexing the variable keeps xarray from also indexing every dimension coordinate with the
-    # point arrays.
     indexable = data.variable
-    gathered = indexable.isel(selection_dict).transpose(*indexed_corner_dims, "points", ...).data
-
-    # Dimensions the field has but no axis indexes (size-1 mock dimensions) trail the points dimension.
-    gathered = gathered.reshape(gathered.shape[: len(indexed_corner_dims) + 1])
-    for i, axis in enumerate(_CORNER_AXES):
-        if _CORNER_DIMS[axis] not in indexed_corner_dims:
-            gathered = np.expand_dims(gathered, i)
-
-    # The copy lays the corners out contiguously with the particle index innermost, and makes the
-    # result writable where an unindexed axis repeats its corners.
-    return np.broadcast_to(gathered, shape).copy()
+    return indexable.isel(selection_dict).data.reshape(shape)
 
 
 def _get_corner_data_Agrid(
