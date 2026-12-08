@@ -430,7 +430,10 @@ def test_interpolators_vectorfields_add():
 
 @pytest.mark.parametrize(
     "U, V, expected",
-    [("U_C_grid", "V_C_grid", parcels.interpolators.CGrid_Tracer), ("U_A_grid", "V_A_grid", parcels.interpolators.XLinear)],
+    [
+        ("U_C_grid", "V_C_grid", parcels.interpolators.CGrid_Tracer),
+        ("U_A_grid", "V_A_grid", parcels.interpolators.XLinear),
+    ],
 )
 def test_cell_centre_tracer_default_interpolator(U, V, expected):
     fieldset = FieldSet.from_sgrid_conventions(ds, vector_fields={"UV": (U, V)})
