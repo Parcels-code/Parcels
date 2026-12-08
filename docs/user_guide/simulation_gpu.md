@@ -62,8 +62,6 @@ run on your own setup is the most reliable way to understand whether GPU acceler
 Figure 1: Compute time of a one-day simulation with {py:obj}`parcels.kernels.AdvectionRK2_3D` (96 time steps of 15 minutes) on a curvilinear C-grid ocean model with 768 × 424 cells and 50 depth levels, against the number of particles. Compute time leaves out the time spent reading field data from disk. NumPy ran on one core of an AMD EPYC (Zen 4) CPU.
 ```
 
-The same compute times, with the speed-up over NumPy on one CPU core in brackets:
-
 | Particles | NumPy, 1 CPU core | CuPy, NVIDIA V100 | CuPy, AMD MI300A |
 | --- | --- | --- | --- |
 | 10³ | 2.84 s | 6.31 s (0.45×) | 4.56 s (0.62×) |
@@ -72,7 +70,7 @@ The same compute times, with the speed-up over NumPy on one CPU core in brackets
 | 10⁶ | 430 s | 11.8 s (37×) | 10.9 s (39×) |
 | 10⁷ | 6,184 s | – | 78.4 s (79×) |
 
-The NVIDIA V100 was not run with 10⁷ particles: that run needs about 31 GB of GPU memory (measured on the AMD MI300A), more than the 16 GB of the V100.
+The NVIDIA V100 only has 16 GB of GPU memory so it cannot fit the 10⁷ simulation.
 
 ## Limitations
 
