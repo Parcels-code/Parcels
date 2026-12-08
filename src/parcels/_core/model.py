@@ -25,6 +25,7 @@ from parcels._logger import logger
 from parcels._python import NOTSET, NotSetType
 from parcels.interpolators import (
     BGrid_Velocity,
+    CGrid_Tracer,
     CGrid_Velocity,
     ScalarInterpolator,
     Ux_Velocity,
@@ -241,7 +242,7 @@ class StructuredModelData(ModelData):
         model._fields = model.construct_fields()
         for f in model._fields:
             if isinstance(f, Field):
-                f.interp_method = XLinear()
+                f.interp_method = _select_xinterpolator(model, model.data[f.name])()
         return model
 
 
@@ -494,6 +495,16 @@ def _discover_ux_U_and_V(ds: ux.UxDataset) -> ux.UxDataset:
             continue
 
     return ds
+
+
+def _select_xinterpolator(model: StructuredModelData, da: xr.DataArray) -> type[ScalarInterpolator]:
+    """Selects CGrid_Tracer for fields at the cell centres of a C-grid, and XLinear for all other fields"""
+    # _is_agrid is also True on a B-grid, so not _is_agrid means a C-grid (see #2692)
+    is_cgrid = any(not _is_agrid(model.data, u=c[0], v=c[1]) for c in model.vector_field_components.values())
+    x, y = model.grid.sgrid_metadata.face_dimensions
+    if is_cgrid and {x.face, y.face} <= set(da.dims):
+        return CGrid_Tracer
+    return XLinear
 
 
 def _select_uxinterpolator(da: ux.UxDataArray):

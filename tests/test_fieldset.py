@@ -428,6 +428,16 @@ def test_interpolators_vectorfields_add():
     assert isinstance(fieldset.UV.interp_method, parcels.interpolators.XFreeslip)
 
 
+@pytest.mark.parametrize(
+    "U, V, expected",
+    [("U_C_grid", "V_C_grid", parcels.interpolators.CGrid_Tracer), ("U_A_grid", "V_A_grid", parcels.interpolators.XLinear)],
+)
+def test_cell_centre_tracer_default_interpolator(U, V, expected):
+    fieldset = FieldSet.from_sgrid_conventions(ds, vector_fields={"UV": (U, V)})
+    assert isinstance(fieldset.data_c.interp_method, expected)
+    assert isinstance(fieldset.data_g.interp_method, parcels.interpolators.XLinear)
+
+
 def test_fieldset_add_error_on_duplicate_context_values():
     """Test that adding FieldSets with overlapping context value names raises a ValueError."""
     ds1 = datasets_structured["ds_2d_left"][["U_A_grid", "grid"]].rename({"U_A_grid": "U1"})
