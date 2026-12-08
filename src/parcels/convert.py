@@ -100,9 +100,15 @@ _NEMO_DEPTH_DIM_RENAMES: dict[str, str] = {
 
 _MOM6 = _ModelConventions(
     expected_coords=[
-        ("geolon_c", _Status.REQUIRED),
-        ("geolat_c", _Status.REQUIRED),
+        ("lon", _Status.REQUIRED),
+        ("lat", _Status.REQUIRED),
     ],
+    varnames_mapping={
+        "geolonb": "lon",
+        "geolatb": "lat",
+        "geolon_c": "lon",
+        "geolat_c": "lat",
+    },
     axis_varnames={
         "xq": "X",
         "xh": "X",
@@ -119,8 +125,8 @@ _MOM6_DIMENSION_COORD_NAMES: list[str] = [
     "time",
     "xh",
     "yh",
-    "geolon_c",
-    "geolat_c",
+    "lon",
+    "lat",
 ]
 
 _MOM5 = _ModelConventions(
@@ -582,18 +588,12 @@ def mom6_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.Da
 
     Currently only 2D (surface) velocity fields are supported.
     """
+    coords = _maybe_rename_variables(coords, _MOM6.varnames_mapping)
     coords = _pick_expected_coords(coords, _MOM6.expected_coords)
     field_das = {name: da.reset_coords(drop=True) for name, da in _normalize_fields(fields).items()}
 
     ds = xr.merge(list(field_das.values()) + [coords])
     ds.attrs.clear()  # Clear global attributes from the merging
-
-    # Ensure only 2D (surface) + time velocity fields are present
-    for var_name, da in ds.data_vars.items():
-        if da.ndim > 3:
-            raise ValueError(
-                f"Variable {var_name} has more than 2 spatial dimensions, which is not supported by the mom6_to_sgrid converter."
-            )
 
     ds = _drop_unused_dimensions_and_coords(ds, _MOM6_DIMENSION_COORD_NAMES)
     ds = _assign_dims_as_coords(ds, _MOM6_DIMENSION_COORD_NAMES)
@@ -618,20 +618,14 @@ def mom6_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.Da
             cf_role="grid_topology",
             topology_dimension=2,
             node_dimensions=("xq", "yq"),
-            node_coordinates=("geolon_c", "geolat_c"),
+            node_coordinates=("lon", "lat"),
             face_dimensions=(
                 sgrid.FaceNodePadding("xh", "xq", pad_x),
                 sgrid.FaceNodePadding("yh", "yq", pad_y),
             ),
+            vertical_dimensions=(sgrid.FaceNodePadding("z_i", "z_l", sgrid.Padding.NONE),),
         ),
     )
-
-    # MOM6 geographic coordinates are always in degrees
-    ds["geolon_c"].attrs["units"] = "degrees"
-    ds["geolat_c"].attrs["units"] = "degrees"
-
-    # Use lon and lat for internal naming
-    ds = ds.sgrid.rename({"geolat_c": "lat", "geolon_c": "lon"})
     return ds
 
 

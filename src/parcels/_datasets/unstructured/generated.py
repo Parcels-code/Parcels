@@ -183,6 +183,7 @@ def _build_triangulated_lattice_grid(nx, x_range, y_range):
     uxgrid = ux.Grid.from_topology(node_lon=node_x, node_lat=node_y, face_node_connectivity=face_node_connectivity)
     uxgrid.node_lon.values[:] = node_x
     uxgrid.node_lat.values[:] = node_y
+    uxgrid.face_node_connectivity.values[:] = face_node_connectivity
     uxgrid.attrs["Conventions"] = "UGRID-1.0"
     return uxgrid
 

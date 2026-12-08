@@ -264,6 +264,134 @@ def _NEMO_MOI_U():
     )
 
 
+def _mom6():
+    """MOM6 output interpolated online to target layer depths `z_l` (as opposed to layer pseudo-depths, denoted `zl`)"""
+    return xr.Dataset(
+        {
+            "uo": (
+                ["time", "z_l", "yh", "xq"],
+                np.random.rand(T, Z, Y, X + 1),
+                {
+                    "missing_value": 1.0e20,
+                    "units": "m s-1",
+                    "long_name": "Sea Water X Velocity",
+                    "cell_methods": "z_l:mean yh:mean xq:point time: mean",
+                    "time_avg_info": "average_T1,average_T2,average_DT",
+                    "standard_name": "sea_water_x_velocity",
+                    "interp_method": "none",
+                },
+            ),
+            "vo": (
+                ["time", "z_l", "yq", "xh"],
+                np.random.rand(T, Z, Y + 1, X),
+                {
+                    "missing_value": 1.0e20,
+                    "units": "m s-1",
+                    "long_name": "Sea Water Y Velocity",
+                    "cell_methods": "z_l:mean yq:mean xh:point time: mean",
+                    "time_avg_info": "average_T1,average_T2,average_DT",
+                    "standard_name": "sea_water_y_velocity",
+                    "interp_method": "none",
+                },
+            ),
+            "thetao": (
+                ["time", "z_l", "yh", "xh"],
+                np.random.rand(T, Z, Y, X),
+                {
+                    "missing_value": 1.0e20,
+                    "_FillValue": 1.0e20,
+                    "units": "degC",
+                    "long_name": "Sea Water Potential Temperature",
+                    "cell_methods": "z_l:mean yq:mean xh:point time: mean",
+                    "cell_measures": "area: areacello",
+                    "time_avg_info": "average_T1,average_T2,average_DT",
+                    "standard_name": "sea_water_potential_temperature",
+                    "interp_method": "none",
+                },
+            ),
+        },
+        coords={
+            "z_l": (
+                ["z_l"],
+                np.linspace(0.49, 5727.92, Z),
+                {
+                    "units": "meter",
+                    "long_name": "Layer pseudo-depth, -z*",
+                    "axis": "Z",
+                    "positive": "down",
+                    "edges": "z_i",
+                },
+            ),
+            "yh": (
+                ["yh"],
+                np.linspace(-90, 90, Y),
+                {
+                    "units": "degrees_north",
+                    "long_name": "h point nominal latitude",
+                    "axis": "Y",
+                },
+            ),
+            "xh": (
+                ["xh"],
+                np.linspace(-90, 90, X),
+                {
+                    "units": "degrees_east",
+                    "long_name": "h point nominal longitude",
+                    "axis": "X",
+                },
+            ),
+            "yq": (
+                ["yq"],
+                np.linspace(-90, 90, Y + 1),
+                {
+                    "units": "degrees_north",
+                    "long_name": "q point nominal latitude",
+                    "axis": "Y",
+                },
+            ),
+            "xq": (
+                ["xq"],
+                np.linspace(-90, 90, X + 1),
+                {
+                    "units": "degrees_east",
+                    "long_name": "q point nominal longitude",
+                    "axis": "X",
+                },
+            ),
+            "geolonb": (
+                ["yq", "xq"],
+                np.tile(np.linspace(-179, 179, X + 1, endpoint=False), (Y + 1, 1)),
+                {
+                    "units": "degree",
+                    "long_name": "longitude at corner (Bu) points",
+                    "axis": "X",
+                },
+            ),
+            "geolatb": (
+                ["yq", "xq"],
+                np.tile(np.linspace(-89, 89, Y + 1, endpoint=False), (X + 1, 1)).T,
+                {
+                    "units": "degree",
+                    "long_name": "latitude at corner (Bu) points",
+                    "axis": "Y",
+                },
+            ),
+            "time": (
+                ["time"],
+                TIME,
+                {
+                    "units": "days since 1900-01-01 00:00:00",
+                    "long_name": "time",
+                    "axis": "T",
+                    "calendar_type": "GREGORIAN",
+                    "calendar": "gregorian",
+                    "bounds": "time_bnds",
+                },
+            ),
+        },
+    )
+
+
 def _NEMO_MOI_V():
     """NEMO model dataset (V component) as serviced by Mercator Ocean International"""
     return xr.Dataset(
@@ -1300,6 +1428,7 @@ datasets = {
     "ds_NEMO_MOI_U": _NEMO_MOI_U(),
     "ds_NEMO_MOI_V": _NEMO_MOI_V(),
     "ds_CESM": _CESM(),
+    "ds_mom6": _mom6(),
     "ds_MITgcm_netcdf": _MITgcm_netcdf(),
     "ds_MITgcm_mds": _MITgcm_mds(),
     "ds_ERA5_wind": _ERA5_wind(),
