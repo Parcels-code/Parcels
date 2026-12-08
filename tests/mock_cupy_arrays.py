@@ -1,23 +1,11 @@
-"""CuPy, or a mock of it without a GPU, for testing that Parcels computes in the array library of the field data.
+"""A mock array library that behaves similarly to CuPy. ``MockCuPyArray`` wraps a NumPy array and implements NumPy's dispatch protocols (``__array_function__`` and ``__array_ufunc__``), computing with NumPy underneath. Like a CuPy array it refuses to be converted to NumPy implicitly and refuses to be combined with NumPy arrays, so Parcels fails on it wherever it would convert particle or field data to NumPy, or mix in a NumPy array that it should have created in the library of the particle data. Indexing it with NumPy index arrays and combining it with NumPy scalars and 0-d arrays are allowed, as CuPy allows them.
 
-``MockCuPyArray`` wraps a NumPy array and implements NumPy's dispatch protocols (``__array_function__`` and
-``__array_ufunc__``), computing with NumPy underneath. Like a CuPy array it refuses to be converted to NumPy implicitly
-and refuses to be combined with NumPy arrays, so Parcels fails on it wherever it would convert particle or field data
-to NumPy, or mix in a NumPy array that it should have created in the library of the particle data. Indexing it with
-NumPy index arrays and combining it with NumPy scalars and 0-d arrays are allowed, as CuPy allows them.
-
-``accept_mock_cupy_arrays`` patches ``array_namespace`` to give ``mock_cupy_namespace`` for MockCuPyArrays. That is
-``array_api_compat.numpy`` with MockCuPyArrays in and out, which, like CuPy's namespace, refuses NumPy array arguments
-everywhere but in ``asarray``, the function that copies host values into the library.
-
-On a machine with a GPU, the tests use the real CuPy instead: ``as_cupy_array`` creates CuPy arrays, and
-``accept_mock_cupy_arrays`` leaves ``array_namespace`` as it is.
+``accept_mock_cupy_arrays`` patches ``array_namespace`` to allow ``mock_cupy_namespace`` for MockCuPyArrays.
 """
 
 from __future__ import annotations
 
 import types
-from functools import cache
 from typing import Any
 
 import array_api_compat.numpy
@@ -29,6 +17,7 @@ import parcels._core.utils.array_backend as array_backend
 
 
 def _unwrap(value: Any) -> Any:
+    """Recursively unwraps MockCuPyArray in any data structure into their underlying NumPy arrays"""
     if isinstance(value, MockCuPyArray):
         return value.array
     if isinstance(value, list):
@@ -39,8 +28,8 @@ def _unwrap(value: Any) -> Any:
         return {key: _unwrap(item) for key, item in value.items()}
     return value
 
-
 def _numpy_array_with_elements_in(value: Any) -> np.ndarray | None:
+    """Recursively searches any data structure for a NumPy array of at least one dimension, and returns the first one found (or None)"""
     if isinstance(value, np.ndarray) and value.ndim > 0:
         return value
     if isinstance(value, (list, tuple)):
@@ -185,39 +174,8 @@ for _name in dir(array_api_compat.numpy):
     setattr(mock_cupy_namespace, _name, _mock_cupy_function(_name, _attribute) if _is_function else _attribute)
 
 
-@cache
-def cupy_on_a_gpu() -> types.ModuleType | None:
-    """The ``cupy`` module when CuPy is installed and can create arrays on a GPU of this machine, otherwise ``None``."""
-    try:
-        import cupy
-    except ImportError:
-        return None
-    try:
-        has_gpu = cupy.cuda.runtime.getDeviceCount() > 0
-    except cupy.cuda.runtime.CUDARuntimeError:
-        has_gpu = False
-    return cupy if has_gpu else None
-
-
-def cupy_array_type() -> type:
-    """``cupy.ndarray`` on a machine with a GPU, ``MockCuPyArray`` otherwise."""
-    cupy = cupy_on_a_gpu()
-    return MockCuPyArray if cupy is None else cupy.ndarray
-
-
-def as_cupy_array(values: Any) -> Any:
-    """``values`` as a CuPy array on a machine with a GPU, as a MockCuPyArray otherwise."""
-    cupy = cupy_on_a_gpu()
-    return MockCuPyArray(values) if cupy is None else cupy.asarray(values)
-
-
 def accept_mock_cupy_arrays(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Make ``array_namespace`` give ``mock_cupy_namespace`` for MockCuPyArrays, for the test ``monkeypatch`` is of.
-
-    On a machine with a GPU the tests use the real CuPy, and ``array_namespace`` is left as it is.
-    """
-    if cupy_on_a_gpu() is not None:
-        return
+    """Make ``array_namespace`` give ``mock_cupy_namespace`` for MockCuPyArrays, for the test ``monkeypatch`` is of."""
     supported_array_namespace = array_backend._supported_array_namespace
 
     def supported_array_namespace_or_mock_cupy_namespace(array: Any) -> types.ModuleType:
@@ -228,8 +186,8 @@ def accept_mock_cupy_arrays(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(array_backend, "_supported_array_namespace", supported_array_namespace_or_mock_cupy_namespace)
 
 
-def with_field_data_as_cupy_arrays(ds, field_names):
-    """``ds`` with the data of the variables ``field_names`` held in CuPy arrays, or MockCuPyArrays without a GPU."""
+def with_field_data_as_mock_cupy_arrays(ds, field_names):
+    """``ds`` with the data of the variables ``field_names`` held in MockCuPyArrays."""
     for name in field_names:
-        ds[name] = ds[name].copy(data=as_cupy_array(ds[name].values))
+        ds[name] = ds[name].copy(data=MockCuPyArray(ds[name].values))
     return ds
