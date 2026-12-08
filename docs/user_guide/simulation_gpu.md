@@ -55,7 +55,7 @@ with fields held in both NumPy and CuPy is not supported. Particle output is wri
 
 The advantage of using a GPU is that it computes the updates of all particles in a time step at the same time, at the cost of small host to device copies. As a result, GPU acceleration is most effective for simulations with large particle counts.
 For small particle counts, running purely on the CPU with NumPy is likely faster. During performance testing on our systems, we found that the GPU typically becomes faster somewhere between 1e4 and 1e5 particles (Figure 1). Timing a short
-run on your own setup is the most reliable way to understand whether GPU acceleration makes a difference for your simulation setup.
+run on your own setup is the most reliable way to understand whether GPU acceleration makes a difference for your simulation.
 
 ```{figure} ../_static/simulation_gpu_compute_time.png
 :alt: Compute time against the number of particles, for NumPy on one CPU core and for CuPy on an NVIDIA V100 and an AMD MI300A

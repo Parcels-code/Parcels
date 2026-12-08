@@ -1,14 +1,14 @@
 """Helpers to support code written to run on both NumPy and CuPy arrays.
 
-In order to get support from multiple libraries, we use NumPy dispatch. However, for code that creates arrays
-we must use a different approach (since ``np.zeros``, ``np.full``, ``np.asarray``, etc. all return Numpy arrays).
-We solve this problem by providing an ``array_namespace`` function, which allows array creation sites to query which
-array namespace nearby data is in. This will then return either ``array_api_compat.numpy`` or ``array_api_compat.cupy``
-modules, whose functions can then be used to create arrays.
+In order to get support from multiple libraries, we use NumPy dispatch, this way ``np.`` can be used throughout the
+Parcels' core. However, for code that creates arrays this doesn't work since ``np.zeros``, ``np.full``, ``np.asarray``,
+etc. all return Numpy arrays. We solve this problem by providing an ``array_namespace`` function, which allows array
+creation sites to query which array namespace nearby data is in. This will then return either ``array_api_compat.numpy``
+or ``array_api_compat.cupy`` modules, whose functions can then be used to create arrays.
 
-This framework means that the Parcels does not manage whether data is on the host vs device. However, when creating
+This framework means that Parcels does not manage whether data is on the host vs device. However, when creating
 internal arrays, we must ensure that they are within the same library as particle data (since grid coordinates,
-mesh connectivity, the spatial hash table, etc. should all match the libarry of the particles).
+mesh connectivity, the spatial hash table, etc. should all match the libarry of the particles and fields).
 """
 
 from __future__ import annotations
