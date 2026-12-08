@@ -73,8 +73,7 @@ def _gather_corners(
             in_slot_i = np.expand_dims(stacked, other_slots)
             selection_dict[dims[axis]] = xr.Variable("points", np.broadcast_to(in_slot_i, shape).reshape(-1))
 
-    indexable = data.variable
-    return indexable.isel(selection_dict).data.reshape(shape)
+    return data.variable.isel(selection_dict).data.reshape(shape)
 
 
 def _get_corner_data_Agrid(

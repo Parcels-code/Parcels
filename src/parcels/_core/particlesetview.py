@@ -54,7 +54,7 @@ class ParticleSetView:
         new_index = np.zeros_like(base, dtype=bool)
 
         # Boolean mask (could be local-length or global-length)
-        if _is_array_or_list(index) and xp.asarray(index).dtype == bool:
+        if (is_array(index) or isinstance(index, list)) and xp.asarray(index).dtype == bool:
             arr = xp.asarray(index)
             if arr.size == base.size:
                 # global mask
@@ -70,9 +70,9 @@ class ParticleSetView:
         # Integer array/list, slice or single integer relative to the local view
         # (boolean masks were handled above). Normalize and map to global
         # particle indices for both boolean-base and integer-base `self._index`.
-        if _is_array_or_list(index) or isinstance(index, (slice, int)):
+        if is_array(index) or isinstance(index, (list, slice, int)):
             # convert list/ndarray to ndarray, keep slice/int as-is
-            idx = xp.asarray(index) if _is_array_or_list(index) else index
+            idx = xp.asarray(index) if is_array(index) or isinstance(index, list) else index
             if base.dtype == bool:
                 particle_idxs = np.flatnonzero(base)
                 sel = particle_idxs[idx]
@@ -91,10 +91,6 @@ class ParticleSetView:
 
     def __len__(self):
         return len(self._index)
-
-
-def _is_array_or_list(index) -> bool:
-    return is_array(index) or isinstance(index, list)
 
 
 def _unwrap(other):
@@ -126,7 +122,12 @@ class ParticleSetViewArray:
         arr = self._data[self._name][self._index]
         return arr.astype(dtype) if dtype is not None else arr
 
+    # Kernels call NumPy functions on the variables of a view, e.g. np.sin(particles.lat). Without __array_ufunc__ and
+    # __array_function__ NumPy converts the view with __array__, which fails when that returns a CuPy array. With them,
+    # the call runs on the selected array itself, so it goes to the array's own library.
     def __array_ufunc__(self, ufunc, method, *inputs, **kwargs):
+        # A ufunc cannot write through a view into the parent arrays, and passing the view on as ``out`` would call
+        # this method again without end. NotImplemented makes NumPy raise a TypeError instead.
         if any(isinstance(out, ParticleSetViewArray) for out in kwargs.get("out", ())):
             return NotImplemented
         return getattr(ufunc, method)(*(_unwrap(value) for value in inputs), **kwargs)
@@ -152,7 +153,7 @@ class ParticleSetViewArray:
 
         # If subindex is a boolean array, support both local-length masks
         # (length == base.sum()) and global-length masks (length == base.size).
-        if _is_array_or_list(subindex) and xp.asarray(subindex).dtype == bool:
+        if (is_array(subindex) or isinstance(subindex, list)) and xp.asarray(subindex).dtype == bool:
             arr = xp.asarray(subindex)
             if arr.size == base.size:
                 # already a global mask
@@ -172,7 +173,7 @@ class ParticleSetViewArray:
             # map the first index (local selection) to global particle indices
             if base.dtype == bool:
                 particle_idxs = np.flatnonzero(base)
-                first_arr = xp.asarray(first) if _is_array_or_list(first) else first
+                first_arr = xp.asarray(first) if is_array(first) or isinstance(first, list) else first
                 sel = particle_idxs[first_arr]
             else:
                 base_arr = xp.asarray(base)

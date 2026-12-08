@@ -204,8 +204,6 @@ class Kernel:
             # adapt dt to end exactly on endtime
             pset.dt, dt_to_restore = _clip_dt_to_endtime(pset.dt, time_to_endtime, sign_dt)
 
-            # When every particle is evaluated, a kernel gets the ParticleSet itself. A view would give the
-            # same result, but reads and writes every particle variable through a boolean mask.
             particles_to_evaluate = pset if np.all(evaluate_particles) else pset[evaluate_particles]
 
             # run kernels for all particles that need to be evaluated

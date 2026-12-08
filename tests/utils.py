@@ -189,7 +189,7 @@ def create_uxgrid_from_triangulation(node_lon, node_lat, faces, mesh="spherical"
     )
     zc = ux.UxDataArray(np.asarray(z, dtype=np.float64), dims="zf", uxgrid=uxgrid)
     grid = UxGrid(uxgrid, zc, mesh=mesh_from_name(mesh))
-    # A grid outside a model has no field data to take its array namespace from
+    # A grid outside a model has no field data to take its array namespace from, so we must assign it directly
     grid._xp = array_api_compat.numpy
     return grid
 
