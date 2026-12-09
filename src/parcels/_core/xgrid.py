@@ -142,13 +142,13 @@ class XGrid(BaseGrid):
         self._ds = ds
 
         if "Z" in axes:
-            self._z = ds["z"] if "z" in ds else ds["zf"]  # TODO best way to check if 4D z exists?
-            if self._z.ndim not in (1, 4):
-                raise ValueError(f"z must be a 1D or 4D array of vertical coordinates, got {self._z.ndim}D")
-            if self._z.ndim == 4:
+            self._z_coord = ds["z"] if "z" in ds else ds["zf"]  # TODO best way to check if 4D z exists?
+            if self._z_coord.ndim not in (1, 4):
+                raise ValueError(f"z must be a 1D or 4D array of vertical coordinates, got {self._z_coord.ndim}D")
+            if self._z_coord.ndim == 4:
                 self._init_time_varying_z()
             else:
-                assert_valid_z(self._z)
+                assert_valid_z(self._z_coord)
 
     def _init_time_varying_z(self) -> None:
         """Checks the dims of a time-varying (4D) z and assigns its default z_interp_method."""
@@ -230,14 +230,14 @@ class XGrid(BaseGrid):
         # Load time varying z lazily
         if "z" in self._ds and self._ds["z"].ndim == 4:
             return self._ds["z"]
-        return self._z.values
+        return self._z_coord.values
 
     @property
     def depth_positive_direction(self) -> str:
         """Direction of positive vertical coordinates."""
         if "Z" not in self.axes:
             return "up"
-        return self._z.attrs["positive"]
+        return self._z_coord.attrs["positive"]
 
     @property
     def _datetimes(self):

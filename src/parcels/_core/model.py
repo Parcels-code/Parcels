@@ -144,7 +144,7 @@ class StructuredModelData(ModelData):
             data = validate_field_data(data)
         grid = XGrid(data, mesh)
         if "Z" in grid.axes:
-            _assert_has_positive_attribute(grid._z)
+            _assert_has_positive_attribute(grid._z_coord)
 
         self.data = data
         self.grid = grid
@@ -347,7 +347,7 @@ class UnstructuredModelData(ModelData):
         if not isinstance(grid, UxGrid):
             raise ValueError(f"Expected `grid` to be a Parcels UxGrid object. Got {type(grid)}.")
 
-        _assert_has_positive_attribute(grid._z)
+        _assert_has_positive_attribute(grid._z_coord)
 
         if grid.z.ndim == 3 and not grid.z["time"].equals(data["time"]):
             raise ValueError("A time-varying (3D) z must have the same time coordinate as `data`.")

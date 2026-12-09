@@ -68,7 +68,7 @@ class UxGrid(BaseGrid):
         if z.ndim not in (1, 3):
             raise ValueError(f"z must be a 1D or 3D array of vertical coordinates, got {z.ndim}D")
 
-        self._z = z
+        self._z_coord = z
         self.mesh = mesh
         self._spatialhash = None
         self._z_interp_method = None
@@ -87,13 +87,12 @@ class UxGrid(BaseGrid):
                 f"got {z.dims}"
             )
 
-        self._z = _transpose_uxfield_data(z)
-        z = self._z
+        self._z_coord = _transpose_uxfield_data(self._z_coord)
 
-        if is_dask_collection(z.data):
-            z.variable._data = ChunkCachedArray(z.data, max_cache_bytes=600_000_000)
+        if is_dask_collection(self._z_coord.data):
+            self._z_coord.variable._data = ChunkCachedArray(self._z_coord.data, max_cache_bytes=600_000_000)
 
-        if z.dims[-1] == "n_node":
+        if self._z_coord.dims[-1] == "n_node":
             self.z_interp_method = UxVerticalCoordinateLinearNode()
         else:
             self.z_interp_method = UxVerticalCoordinateConstantFace()
@@ -101,14 +100,14 @@ class UxGrid(BaseGrid):
     @property
     def z(self):
         # Load time varying z lazily
-        if self._z.ndim == 3:
-            return self._z
-        return self._z.values
+        if self._z_coord.ndim == 3:
+            return self._z_coord
+        return self._z_coord.values
 
     @property
     def depth_positive_direction(self) -> str:
         """Direction of positive vertical coordinates."""
-        return self._z.attrs["positive"]
+        return self._z_coord.attrs["positive"]
 
     @property
     def axes(self) -> list[_UXGRID_AXES]:
@@ -125,12 +124,14 @@ class UxGrid(BaseGrid):
     def z_interp_method(self, value: VerticalCoordinateInterpolator):
         if not isinstance(value, VerticalCoordinateInterpolator):
             raise ValueError(f"z_interp_method must be a `VerticalCoordinateInterpolator` object. Got {type(value)=!r}")
-        if self._z.ndim != 3:
+        if self._z_coord.ndim != 3:
             raise ValueError("z_interp_method can only be set on a grid with a time-varying (3D) z")
-        if isinstance(value, UxVerticalCoordinateLinearNode) and self._z.dims[-1] != "n_node":
-            raise ValueError(f"UxVerticalCoordinateLinearNode needs z on the mesh nodes, got dims {self._z.dims}")
-        if isinstance(value, UxVerticalCoordinateConstantFace) and self._z.dims[-1] != "n_face":
-            raise ValueError(f"UxVerticalCoordinateConstantFace needs z on the mesh faces, got dims {self._z.dims}")
+        if isinstance(value, UxVerticalCoordinateLinearNode) and self._z_coord.dims[-1] != "n_node":
+            raise ValueError(f"UxVerticalCoordinateLinearNode needs z on the mesh nodes, got dims {self._z_coord.dims}")
+        if isinstance(value, UxVerticalCoordinateConstantFace) and self._z_coord.dims[-1] != "n_face":
+            raise ValueError(
+                f"UxVerticalCoordinateConstantFace needs z on the mesh faces, got dims {self._z_coord.dims}"
+            )
         self._z_interp_method = value
 
     def get_axis_dim(self, axis: _UXGRID_AXES) -> int:
@@ -138,9 +139,9 @@ class UxGrid(BaseGrid):
             raise ValueError(f"Axis {axis!r} is not part of this grid. Available axes: {self.axes}")
 
         if axis == "Z":
-            if self._z.ndim == 3:
-                return self._z.sizes["zf"]
-            return len(self._z.values)
+            if self._z_coord.ndim == 3:
+                return self._z_coord.sizes["zf"]
+            return len(self._z_coord.values)
         elif axis == "FACE":
             return self.uxgrid.n_face
 
@@ -205,7 +206,7 @@ class UxGrid(BaseGrid):
         if self.z.ndim == 3:
             zi, zeta = self._search_time_varying_z(z, ti, tau, fi, coords)
         else:
-            zi, zeta = _search_1d_array(self._z.values, z)
+            zi, zeta = _search_1d_array(self._z_coord.values, z)
 
         return {"Z": {"index": zi, "bcoord": zeta}, "FACE": {"index": fi, "bcoord": coords}}
 
@@ -218,7 +219,7 @@ class UxGrid(BaseGrid):
         }
 
         # Particles outside the mesh are given a NaN z column for vertical searching
-        columns = np.full((fi.size, self._z.sizes["zf"]), np.nan)
+        columns = np.full((fi.size, self._z_coord.sizes["zf"]), np.nan)
         columns[found] = self.z_interp_method.columns(grid_positions, self)
         zi, zeta = _search_1d_columns(columns, z)
 
