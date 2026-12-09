@@ -152,8 +152,6 @@ class XGrid(BaseGrid):
 
     def _init_time_varying_z(self) -> None:
         """Checks the dims of a time-varying (4D) z and assigns its default z_interp_method."""
-        z = self.z
-
         assert self.sgrid_metadata.vertical_dimensions is not None
         vertical_dim = self.sgrid_metadata.vertical_dimensions[0].node
 
@@ -161,13 +159,13 @@ class XGrid(BaseGrid):
         face_registered_dims = ("time", vertical_dim, fnp_y.face, fnp_x.face)
         node_registered_dims = ("time", vertical_dim, fnp_y.node, fnp_x.node)
 
-        if set(z.dims) not in (set(face_registered_dims), set(node_registered_dims)):
+        if set(self.z.dims) not in (set(face_registered_dims), set(node_registered_dims)):
             raise ValueError(
                 f"A 4D Z must have dims {face_registered_dims} (cell centres) or {node_registered_dims} "
-                f"(cell corners), in any order, got {z.dims}"
+                f"(cell corners), in any order, got {self.z.dims}"
             )
 
-        self._z_coord = _transpose_xfield_data_to_tzyx(z, self.sgrid_metadata)
+        self._z_coord = _transpose_xfield_data_to_tzyx(self.z, self.sgrid_metadata)
 
         if is_dask_collection(self._z_coord.data):
             self._z_coord.variable._data = ChunkCachedArray(self._z_coord.data, max_cache_bytes=600_000_000)
