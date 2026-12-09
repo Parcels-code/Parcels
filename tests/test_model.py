@@ -14,13 +14,14 @@ from parcels._python import NOTSET
 
 @pytest.mark.parametrize("time_varying", [False, True])
 def test_structured_model_requires_depth_positive_attribute(time_varying):
+    zname = "z" if time_varying else "zf"
     if time_varying:
         ds = simple_UV_sigma_dataset(n_times=2, nz=3, ny=3, nx=3)
     else:
         ds = simple_UV_dataset(n_times=2, nz=3, ny=3, nx=3, mesh_str="flat")
-    ds["z"].attrs.pop("positive")
+    ds[zname].attrs.pop("positive")
 
-    with pytest.raises(ValueError, match="Vertical coordinate 'z'.*'positive'"):
+    with pytest.raises(ValueError, match=f"Vertical coordinate '{zname}'.*'positive'"):
         FieldSet.from_sgrid_conventions(ds)
 
 
