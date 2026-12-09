@@ -48,6 +48,8 @@ extensions = [
     "sphinxext.rediraffe",
 ]
 
+sd_card_legacy_separators = False
+
 # Add any paths that contain templates here, relative to this directory.
 templates_path = ["_templates"]
 
