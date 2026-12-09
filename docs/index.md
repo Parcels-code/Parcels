@@ -14,17 +14,17 @@ You are viewing the documentation for Parcels {{ version }}. You can browse the 
 
 **Useful links**: [Installation instructions](user_guide/installation) | [Discussions on GitHub](https://github.com/Parcels-code/parcels/discussions) | [Issue on GitHub](https://github.com/Parcels-code/parcels/issues) | [Parcels website](https://parcels-code.org/) | [CLAM community website](https://clam-community.github.io/) | [API reference](reference/parcels/index)
 
-`````{grid} 1 2 2 2
+``````{grid} 1 2 2 2
 :gutter: 4
 :padding: 2 2 0 0
 :class-container: sd-text-center
 
-````{grid-item-card} Getting started
+`````{grid-item-card} Getting started
 :shadow: md
 
 New to Parcels? Check out the [installation instructions](user_guide/installation), run the [quickstart tutorial](user_guide/gettingstarted_quickstart), and learn the [key concepts](user_guide/gettingstarted_concepts) to understand the package.
 
-+++
+````{card-footer}
 
 ```{button-ref} user_guide/index
 :ref-type: doc
@@ -34,12 +34,13 @@ New to Parcels? Check out the [installation instructions](user_guide/installatio
 Get started!
 ```
 ````
-````{grid-item-card} How to?
+`````
+`````{grid-item-card} How to?
 :shadow: md
 
 Wondering how to load a `FieldSet` or write a `Kernel`? Find tutorials and explainers to these and other questions here.
 
-+++
+````{card-footer}
 
 ```{button-ref} user_guide/index
 :ref-type: doc
@@ -49,12 +50,13 @@ Wondering how to load a `FieldSet` or write a `Kernel`? Find tutorials and expla
 To the user guide
 ```
 ````
-````{grid-item-card} Development
+`````
+`````{grid-item-card} Development
 :shadow: md
 
 We encourage anyone to help improve Parcels: read our guidelines to get started!
 
-+++
+````{card-footer}
 
 ```{button-ref} development/index
 :ref-type: doc
@@ -64,12 +66,13 @@ We encourage anyone to help improve Parcels: read our guidelines to get started!
 Contributing guidelines
 ```
 ````
-````{grid-item-card} Community
+`````
+`````{grid-item-card} Community
 :shadow: md
 
 Want to interact with other users and Parcels developers?
 
-+++
+````{card-footer}
 
 ```{button-ref} community/index
 :ref-type: doc
@@ -80,6 +83,7 @@ Connect with our community!
 ```
 ````
 `````
+``````
 
 ```{toctree}
 :maxdepth: 2
