@@ -142,7 +142,7 @@ class XGrid(BaseGrid):
         self._ds = ds
 
         if "Z" in axes:
-            self._z_coord = ds["z"] if "z" in ds else ds["zf"]  # TODO best way to check if 4D z exists?
+            self._z_coord = ds["z"] if "z" in ds else ds["zf"]
             if self._z_coord.ndim not in (1, 4):
                 raise ValueError(f"z must be a 1D or 4D array of vertical coordinates, got {self._z_coord.ndim}D")
             if self._z_coord.ndim == 4:
@@ -362,7 +362,7 @@ class XGrid(BaseGrid):
         else:
             raise NotImplementedError("Searching in >2D lon/lat arrays is not implemented yet.")
 
-        if "Z" in self.axes and "z" in ds and ds.z.ndim == 4:  # TODO wrap this into a function
+        if "Z" in self.axes and self.z.ndim == 4:
             zi, zeta = self._search_time_varying_z(z, ti, tau, yi, eta, xi, xsi)
         elif "Z" in self.axes:
             zi, zeta = _search_1d_array(self.z.values, z)

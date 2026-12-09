@@ -787,9 +787,7 @@ def mitgcm_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.
                 sgrid.FaceNodePadding("XC", "lon", sgrid.Padding.HIGH),
                 sgrid.FaceNodePadding("YC", "lat", sgrid.Padding.HIGH),
             ),
-            vertical_dimensions=(
-                sgrid.FaceNodePadding("zf", "zf", sgrid.Padding.HIGH),
-            ),  # TODO check if this is correct
+            vertical_dimensions=(sgrid.FaceNodePadding("zc", "zf", sgrid.Padding.HIGH),),
         ),
     )
 
@@ -829,7 +827,6 @@ def croco_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.D
     ds = _maybe_rename_variables(ds, _CROCO.varnames_mapping)
     ds = _maybe_convert_time_from_float_to_timedelta(ds)
     ds = _maybe_flip_w_to_positive_z_direction(ds)
-    ds.variables["zf"].attrs["positive"] = "up"  # TODO fix that this can be inferred from ds["z"]
 
     ds = sgrid._attach_sgrid_metadata(
         ds,
