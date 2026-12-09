@@ -99,10 +99,10 @@ class UxGrid(BaseGrid):
 
     @property
     def z(self):
-        # Load time varying z lazily
-        if self._z_coord.ndim == 3:
-            return self._z_coord
-        return self._z_coord.values
+        # Only load 1D z for dask-backed datasets
+        if self._z_coord.ndim == 1 and is_dask_collection(self._z_coord.data):
+            self._z_coord.load()
+        return self._z_coord
 
     @property
     def depth_positive_direction(self) -> str:
@@ -206,7 +206,7 @@ class UxGrid(BaseGrid):
         if self.z.ndim == 3:
             zi, zeta = self._search_time_varying_z(z, ti, tau, fi, coords)
         else:
-            zi, zeta = _search_1d_array(self._z_coord.values, z)
+            zi, zeta = _search_1d_array(self.z.values, z)
 
         return {"Z": {"index": zi, "bcoord": zeta}, "FACE": {"index": fi, "bcoord": coords}}
 

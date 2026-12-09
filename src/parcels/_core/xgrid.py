@@ -167,11 +167,10 @@ class XGrid(BaseGrid):
                 f"(cell corners), in any order, got {z.dims}"
             )
 
-        self._ds.coords["z"] = _transpose_xfield_data_to_tzyx(z, self.sgrid_metadata)
-        z = self.z
+        self._z_coord = _transpose_xfield_data_to_tzyx(z, self.sgrid_metadata)
 
-        if is_dask_collection(z.data):
-            z.variable._data = ChunkCachedArray(z.data, max_cache_bytes=600_000_000)
+        if is_dask_collection(self._z_coord.data):
+            self._z_coord.variable._data = ChunkCachedArray(self._z_coord.data, max_cache_bytes=600_000_000)
 
         self.z_interp_method = XVerticalCoordinateLinear()
 
@@ -227,10 +226,10 @@ class XGrid(BaseGrid):
     def z(self):
         if "Z" not in self.axes:
             return np.zeros(1)
-        # Load time varying z lazily
-        if "z" in self._ds and self._ds["z"].ndim == 4:
-            return self._ds["z"]
-        return self._z_coord.values
+        # Only load 1D z for dask-backed datasets
+        if self._z_coord.ndim == 1 and is_dask_collection(self._z_coord.data):
+            self._z_coord.load()
+        return self._z_coord
 
     @property
     def depth_positive_direction(self) -> str:
@@ -366,7 +365,7 @@ class XGrid(BaseGrid):
         if "Z" in self.axes and "z" in ds and ds.z.ndim == 4:  # TODO wrap this into a function
             zi, zeta = self._search_time_varying_z(z, ti, tau, yi, eta, xi, xsi)
         elif "Z" in self.axes:
-            zi, zeta = _search_1d_array(self.z, z)
+            zi, zeta = _search_1d_array(self.z.values, z)
         else:
             zi, zeta = np.zeros(z.shape, dtype=int), np.zeros(z.shape, dtype=float)
 
