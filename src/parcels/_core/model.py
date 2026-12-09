@@ -144,7 +144,7 @@ class StructuredModelData(ModelData):
             data = validate_field_data(data)
         grid = XGrid(data, mesh)
         if "Z" in grid.axes:
-            _assert_has_positive_attribute(data["zf"])
+            _assert_has_positive_attribute(grid._z)
 
         self.data = data
         self.grid = grid

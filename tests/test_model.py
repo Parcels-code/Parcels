@@ -18,9 +18,9 @@ def test_structured_model_requires_depth_positive_attribute(time_varying):
         ds = simple_UV_sigma_dataset(n_times=2, nz=3, ny=3, nx=3)
     else:
         ds = simple_UV_dataset(n_times=2, nz=3, ny=3, nx=3, mesh_str="flat")
-    ds["zf"].attrs.pop("positive")
+    ds["z"].attrs.pop("positive")
 
-    with pytest.raises(ValueError, match="Vertical coordinate 'zf'.*'positive'"):
+    with pytest.raises(ValueError, match="Vertical coordinate 'z'.*'positive'"):
         FieldSet.from_sgrid_conventions(ds)
 
 

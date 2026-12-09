@@ -83,7 +83,7 @@ def test_xgrid_depth_positive_direction(time_varying):
     grid = FieldSet.from_sgrid_conventions(ds).U.grid
 
     assert grid.depth_positive_direction == "down"
-    grid._ds["zf"].attrs["positive"] = "up"
+    grid._z.attrs["positive"] = "up"
     assert grid.depth_positive_direction == "up"
 
 
