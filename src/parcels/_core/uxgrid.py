@@ -89,10 +89,10 @@ class UxGrid(BaseGrid):
 
         self._z_coord = _transpose_uxfield_data(self._z_coord)
 
-        if is_dask_collection(self._z_coord.data):
-            self._z_coord.variable._data = ChunkCachedArray(self._z_coord.data, max_cache_bytes=600_000_000)
+        if is_dask_collection(self.z.data):
+            self.z.variable._data = ChunkCachedArray(self.z.data, max_cache_bytes=600_000_000)
 
-        if self._z_coord.dims[-1] == "n_node":
+        if self.z.dims[-1] == "n_node":
             self.z_interp_method = UxVerticalCoordinateLinearNode()
         else:
             self.z_interp_method = UxVerticalCoordinateConstantFace()
@@ -107,7 +107,7 @@ class UxGrid(BaseGrid):
     @property
     def depth_positive_direction(self) -> str:
         """Direction of positive vertical coordinates."""
-        return self._z_coord.attrs["positive"]
+        return self.z.attrs["positive"]
 
     @property
     def axes(self) -> list[_UXGRID_AXES]:
@@ -124,14 +124,12 @@ class UxGrid(BaseGrid):
     def z_interp_method(self, value: VerticalCoordinateInterpolator):
         if not isinstance(value, VerticalCoordinateInterpolator):
             raise ValueError(f"z_interp_method must be a `VerticalCoordinateInterpolator` object. Got {type(value)=!r}")
-        if self._z_coord.ndim != 3:
+        if self.z.ndim != 3:
             raise ValueError("z_interp_method can only be set on a grid with a time-varying (3D) z")
-        if isinstance(value, UxVerticalCoordinateLinearNode) and self._z_coord.dims[-1] != "n_node":
-            raise ValueError(f"UxVerticalCoordinateLinearNode needs z on the mesh nodes, got dims {self._z_coord.dims}")
-        if isinstance(value, UxVerticalCoordinateConstantFace) and self._z_coord.dims[-1] != "n_face":
-            raise ValueError(
-                f"UxVerticalCoordinateConstantFace needs z on the mesh faces, got dims {self._z_coord.dims}"
-            )
+        if isinstance(value, UxVerticalCoordinateLinearNode) and self.z.dims[-1] != "n_node":
+            raise ValueError(f"UxVerticalCoordinateLinearNode needs z on the mesh nodes, got dims {self.z.dims}")
+        if isinstance(value, UxVerticalCoordinateConstantFace) and self.z.dims[-1] != "n_face":
+            raise ValueError(f"UxVerticalCoordinateConstantFace needs z on the mesh faces, got dims {self.z.dims}")
         self._z_interp_method = value
 
     def get_axis_dim(self, axis: _UXGRID_AXES) -> int:
@@ -139,9 +137,9 @@ class UxGrid(BaseGrid):
             raise ValueError(f"Axis {axis!r} is not part of this grid. Available axes: {self.axes}")
 
         if axis == "Z":
-            if self._z_coord.ndim == 3:
-                return self._z_coord.sizes["zf"]
-            return len(self._z_coord.values)
+            if self.z.ndim == 3:
+                return self.z.sizes["zf"]
+            return len(self.z.values)
         elif axis == "FACE":
             return self.uxgrid.n_face
 
@@ -219,7 +217,7 @@ class UxGrid(BaseGrid):
         }
 
         # Particles outside the mesh are given a NaN z column for vertical searching
-        columns = np.full((fi.size, self._z_coord.sizes["zf"]), np.nan)
+        columns = np.full((fi.size, self.z.sizes["zf"]), np.nan)
         columns[found] = self.z_interp_method.columns(grid_positions, self)
         zi, zeta = _search_1d_columns(columns, z)
 
