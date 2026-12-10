@@ -152,14 +152,14 @@ class XGrid(BaseGrid):
                 )
 
             if self._z_coord.ndim not in (1, 4):
-                raise ValueError(f"z must be a 1D or 4D array of vertical coordinates, got {self._z_coord.ndim}D")
+                raise ValueError(f"ZG must be a 1D or 4D array of vertical coordinates, got {self._z_coord.ndim}D")
             if self._z_coord.ndim == 4:
                 self._init_time_varying_z()
             else:
                 assert_valid_z(self._z_coord)
 
     def _init_time_varying_z(self) -> None:
-        """Checks the dims of a time-varying (4D) z and assigns its default z_interp_method."""
+        """Checks the dims of a time-varying (4D) ZG and assigns its default z_interp_method."""
         assert self.sgrid_metadata.vertical_dimensions is not None
         vertical_dim = self.sgrid_metadata.vertical_dimensions[0].node
 
@@ -169,7 +169,7 @@ class XGrid(BaseGrid):
 
         if set(self.z.dims) not in (set(face_registered_dims), set(node_registered_dims)):
             raise ValueError(
-                f"A 4D Z must have dims {face_registered_dims} (cell centres) or {node_registered_dims} "
+                f"A 4D ZG must have dims {face_registered_dims} (cell centres) or {node_registered_dims} "
                 f"(cell corners), in any order, got {self.z.dims}"
             )
 
@@ -204,7 +204,7 @@ class XGrid(BaseGrid):
         cell_centre_dims = (fnp_y.face, fnp_x.face)
         if isinstance(value, XVerticalCoordinateConstant) and self.z.dims[-2:] != cell_centre_dims:
             raise ValueError(
-                f"XVerticalCoordinateConstant needs z on the cell centres {cell_centre_dims}, got dims {self.z.dims}"
+                f"XVerticalCoordinateConstant needs ZC on the cell centres {cell_centre_dims}, got dims {self.z.dims}"
             )
         self._z_interp_method = value
 
@@ -534,7 +534,7 @@ def assert_valid_lat_lon(da_lat, da_lon, metadata: sgrid.SGrid2DMetadata):
 def assert_valid_z(da_z):
     if not np.all(np.diff(da_z.values) > 0):
         raise ValueError(
-            f"Z DataArray {da_z.name!r} with dims {da_z.dims} must be strictly increasing. "
+            f"ZG DataArray {da_z.name!r} with dims {da_z.dims} must be strictly increasing. "
             f'HINT: you may be able to use ds.reindex to flip z - e.g., ds = ds.reindex({da_z.name}=ds["{da_z.name}"][::-1])'
         )
 
