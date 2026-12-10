@@ -186,12 +186,15 @@ _CROCO = _ModelConventions(
 )
 
 # Copernicus Marine data is CF compliant, so coordinates are found by their CF axis and renamed
-_COPERNICUS_MARINE_AXIS_VARNAMES: dict[XgcmAxisDirection, str] = {
-    "X": "lon",
-    "Y": "lat",
-    "Z": "z",
-    "T": "time",
-}
+_COPERNICUS_MARINE = _ModelConventions(
+    varnames_mapping={"depth": "ZG", "longitude": "lon", "latitude": "lat"},
+    axis_varnames={
+        "lon": "X",
+        "lat": "Y",
+        "ZG": "Z",
+        "time": "T",
+    },
+)
 
 _DELFT3D_X = _ModelConventions(
     expected_coords=[(name, _Status.REQUIRED) for name in ["XZETA", "YZETA"]],
@@ -315,7 +318,7 @@ def _maybe_swap_z_direction(ds: xr.Dataset) -> xr.Dataset:
     if ds["ZG"].size > 1:
         if ds["ZG"][0] > ds["ZG"][-1]:
             logger.info(
-                "Z dimension appears to be decreasing upward (i.e., from positive to negative values). Swapping ZG dimension to be increasing upward for Parcels simulation."
+                "ZG dimension appears to be decreasing upward (i.e., from positive to negative values). Swapping ZG dimension to be increasing upward for Parcels simulation."
             )
             ds = ds.reindex(ZG=ds["ZG"][::-1])
         if "ZC" in ds and ds["ZC"].size > 1:
@@ -325,10 +328,10 @@ def _maybe_swap_z_direction(ds: xr.Dataset) -> xr.Dataset:
 
 
 def _maybe_expand_z_dimension(ds: xr.Dataset) -> xr.Dataset:
-    if "z" not in ds.dims:
-        logger.info("No z dimension found in dataset. Assuming surface data and adding a singleton z dimension.")
-        ds = ds.expand_dims(z=[0]).transpose("time", "z", ..., missing_dims="ignore")
-        ds["z"].attrs["positive"] = "up"
+    if "ZG" not in ds.dims:
+        logger.info("No ZG dimension found in dataset. Assuming surface data and adding a singleton ZG dimension.")
+        ds = ds.expand_dims(ZG=[0]).transpose("time", "ZG", ..., missing_dims="ignore")
+        ds["ZG"].attrs["positive"] = "up"
     return ds
 
 
@@ -426,12 +429,12 @@ def _assert_mom5_grid_is_regular(field_das: dict[str, xr.DataArray], coords: xr.
 
 
 def _maybe_flip_w_to_positive_z_direction(ds: xr.Dataset) -> xr.Dataset:
-    """Negate W when its standard name and the z coordinate have opposite positive directions."""
+    """Negate W when its standard name and the ZG coordinate have opposite positive directions."""
     if "W" not in ds.data_vars:
         return ds
 
     positive = None
-    for name in ("depth", "ZG", "ZC"):
+    for name in ("ZG", "ZC"):
         if name in ds and "positive" in ds[name].attrs:
             positive = ds[name].attrs["positive"]
             break
@@ -444,15 +447,15 @@ def _maybe_flip_w_to_positive_z_direction(ds: xr.Dataset) -> xr.Dataset:
     if (upward == downward) and (positive not in ["up"]):
         logger.warning(
             "Cannot determine the positive direction of W from its standard_name. "
-            "Since the positive direction of the z coordinate is not 'up', it could be that W is in the opposite direction as expected. "
-            "Be careful to confirm that positive W is in the same direction as positive z."
+            "Since the positive direction of the ZG coordinate is not 'up', it could be that W is in the opposite direction as expected. "
+            "Be careful to confirm that positive W is in the same direction as positive ZG."
         )
         return ds
 
     if positive not in ("up", "down"):
         logger.warning(
-            "Cannot determine the positive direction of the z coordinate from its positive attribute. "
-            "Be careful to confirm that positive W is in the same direction as positive z."
+            "Cannot determine the positive direction of the ZG coordinate from its positive attribute. "
+            "Be careful to confirm that positive W is in the same direction as positive ZG."
         )
         return ds
 
@@ -881,10 +884,10 @@ def copernicusmarine_to_sgrid(
     ds = xr.merge(list(field_das.values()) + ([coords] if coords is not None else []))
     ds.attrs.clear()  # Clear global attributes from the merging
 
-    ds = _maybe_rename_coords(ds, _COPERNICUS_MARINE_AXIS_VARNAMES)
-    ds = _maybe_expand_z_dimension(ds)
-    ds = ds.rename({"z": "ZG"})  # TODO move into rename_coords
-
+    ds = _maybe_rename_variables(ds, _COPERNICUS_MARINE.varnames_mapping)
+    ds = _maybe_expand_z_dimension(
+        ds
+    )  # TODO this is not necessary anymore, as Parcels now supports fields without depth dimension
     ds = _maybe_flip_w_to_positive_z_direction(ds)
 
     # use dummy *_center dimensions - this is A grid data (all defined on nodes)

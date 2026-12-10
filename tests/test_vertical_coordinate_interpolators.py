@@ -149,7 +149,7 @@ def test_z_interp_method_defaults_and_validation():
     assert isinstance(face_grid.z_interp_method, XVerticalCoordinateLinear)
     assert isinstance(node_grid.z_interp_method, XVerticalCoordinateLinear)
 
-    with pytest.raises(ValueError, match="needs z on the cell centres"):
+    with pytest.raises(ValueError, match="needs ZC on the cell centres"):
         node_grid.z_interp_method = XVerticalCoordinateConstant()
     with pytest.raises(ValueError, match="must be a `VerticalCoordinateInterpolator`"):
         face_grid.z_interp_method = XLinear()

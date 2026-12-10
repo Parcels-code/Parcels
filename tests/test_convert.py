@@ -214,7 +214,7 @@ def test_convert_copernicusmarine_nodepth(caplog):
     ds = ds.isel(depth=0).drop_vars("depth")
     ds_fset = convert.copernicusmarine_to_sgrid(fields={"uo": ds["uo"]})
     FieldSet.from_sgrid_conventions(ds_fset)
-    assert "No z dimension found in dataset. Assuming surface data and adding a singleton z dimension." in caplog.text
+    assert "No ZG dimension found in dataset. Assuming surface data and adding a singleton ZG dimension." in caplog.text
 
 
 def test_convert_swash():
@@ -268,8 +268,8 @@ def test_convert_does_not_modify_input_w(converter):
     ],
 )
 def test_maybe_flip_w_to_match_depth(standard_name, positive, expected, caplog):
-    W = xr.DataArray([1.0, -2.0], dims="depth", attrs={"standard_name": standard_name, "units": "m s-1"})
-    ds = xr.Dataset({"W": W}, coords={"depth": ("depth", [0, 1], {"positive": positive})})
+    W = xr.DataArray([1.0, -2.0], dims="ZG", attrs={"standard_name": standard_name, "units": "m s-1"})
+    ds = xr.Dataset({"W": W}, coords={"ZG": ("ZG", [0, 1], {"positive": positive})})
     original = W.copy(deep=True)
 
     result = convert._maybe_flip_w_to_positive_z_direction(ds)
@@ -302,14 +302,14 @@ def test_maybe_flip_w_unknown_depth_direction(positive, caplog):
     result = convert._maybe_flip_w_to_positive_z_direction(ds)
 
     np.testing.assert_array_equal(result["W"].values, [1.0, -2.0])
-    assert "positive direction of the z coordinate" in caplog.text
+    assert "positive direction of the ZG coordinate" in caplog.text
 
 
 def test_maybe_flip_w_without_depth_or_w(caplog):
     ds = xr.Dataset({"W": ((), 1.0, {"standard_name": "upward_sea_water_velocity"})})
     result = convert._maybe_flip_w_to_positive_z_direction(ds)
     assert result["W"].item() == 1.0
-    assert "positive direction of the z coordinate" in caplog.text
+    assert "positive direction of the ZG coordinate" in caplog.text
 
     caplog.clear()
     convert._maybe_flip_w_to_positive_z_direction(xr.Dataset())

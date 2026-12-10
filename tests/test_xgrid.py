@@ -226,7 +226,7 @@ def test_invalid_depth():
     ds = datasets["ds_2d_left"].copy()
     ds = ds.reindex({"ZG": ds.ZG[::-1]})
 
-    with pytest.raises(ValueError, match="Z DataArray .* must be strictly increasing*"):
+    with pytest.raises(ValueError, match="ZG DataArray .* must be strictly increasing*"):
         FieldSet.from_sgrid_conventions(ds)
 
 
