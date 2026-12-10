@@ -339,7 +339,7 @@ def test_moving_eddy(kernel, rtol):
 
     if kernel in [AdvectionDiffusionEM, AdvectionDiffusionM1]:
         # Add zero diffusivity field for diffusion kernels
-        ds["Kh_zonal"] = (["time", "z", "YG", "XG"], np.full(ds["U"].shape, 0))
+        ds["Kh_zonal"] = (["time", "ZG", "YG", "XG"], np.full(ds["U"].shape, 0))
         ds["Kh_meridional"] = ds["Kh_zonal"]
 
     fieldset = FieldSet.from_sgrid_conventions(ds)

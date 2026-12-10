@@ -70,7 +70,7 @@ def simple_UV_sigma_dataset(
     ds["W"] = (["time", "ZG", "YG", "XG"], np.zeros((n_times, nz, ny, nx)))
     return ds.assign_coords(
         time=(["time"], xr.date_range(start_time, periods=n_times, freq="1h"), {"axis": "T"}),
-        z=(["time", "ZG", "YC", "XC"], ZG, {"axis": "Z", "positive": "down"}),
+        ZG=(["time", "ZG", "YC", "XC"], ZG, {"axis": "Z", "positive": "down"}),
     )
 
 
@@ -99,10 +99,10 @@ def radial_rotation_dataset(xdim=200, ydim=200):  # Define 2D flat, square field
             V[:, :, j, i] = -r * np.cos(theta) * omega
 
     return xr.Dataset(
-        {"U": (["time", "z", "YG", "XG"], U), "V": (["time", "z", "YG", "XG"], V)},
+        {"U": (["time", "ZG", "YG", "XG"], U), "V": (["time", "ZG", "YG", "XG"], V)},
         coords={
             "time": (["time"], [np.timedelta64(0, "s"), np.timedelta64(10, "D")], {"axis": "T"}),
-            "ZG": (["z"], np.array([0.0]), {"axis": "Z", "positive": "up"}),
+            "ZG": (["ZG"], np.array([0.0]), {"axis": "Z", "positive": "up"}),
             "YC": (["YC"], np.arange(ydim) + 0.5, {"axis": "Y"}),
             "YG": (["YG"], np.arange(ydim), {"axis": "Y"}),
             "XC": (["XC"], np.arange(xdim) + 0.5, {"axis": "X"}),
@@ -121,7 +121,7 @@ def radial_rotation_dataset(xdim=200, ydim=200):  # Define 2D flat, square field
                 sgrid.FaceNodePadding("XC", "XG", sgrid.Padding.LOW),
                 sgrid.FaceNodePadding("YC", "YG", sgrid.Padding.HIGH),
             ),
-            vertical_dimensions=(sgrid.FaceNodePadding("ZC", "z", sgrid.Padding.BOTH),),
+            vertical_dimensions=(sgrid.FaceNodePadding("ZC", "ZG", sgrid.Padding.BOTH),),
         ),
     )
 
@@ -143,7 +143,7 @@ def moving_eddy_dataset(xdim=2, ydim=2):
         V[t, :, :, :] = -(u_0 - u_g) * np.sin(f * timedelta_to_float(time[t]))
 
     return xr.Dataset(
-        {"U": (["time", "z", "YG", "XG"], U), "V": (["time", "z", "YG", "XG"], V)},
+        {"U": (["time", "ZG", "YG", "XG"], U), "V": (["time", "ZG", "YG", "XG"], V)},
         coords={
             "time": (["time"], time, {"axis": "T"}),
             "ZG": (["z"], np.array([0.0]), {"axis": "Z", "positive": "up"}),
@@ -170,7 +170,7 @@ def moving_eddy_dataset(xdim=2, ydim=2):
                 sgrid.FaceNodePadding("XC", "XG", sgrid.Padding.LOW),
                 sgrid.FaceNodePadding("YC", "YG", sgrid.Padding.HIGH),
             ),
-            vertical_dimensions=(sgrid.FaceNodePadding("ZC", "z", sgrid.Padding.BOTH),),
+            vertical_dimensions=(sgrid.FaceNodePadding("ZC", "ZG", sgrid.Padding.BOTH),),
         ),
     )
 
@@ -204,10 +204,10 @@ def decaying_moving_eddy_dataset(xdim=2, ydim=2):
         V[t, :, :, :] = -(u_0 - u_g) * np.exp(-gamma * t_float) * np.sin(f * t_float)
 
     return xr.Dataset(
-        {"U": (["time", "z", "YG", "XG"], U), "V": (["time", "z", "YG", "XG"], V)},
+        {"U": (["time", "ZG", "YG", "XG"], U), "V": (["time", "ZG", "YG", "XG"], V)},
         coords={
             "time": (["time"], time, {"axis": "T"}),
-            "ZG": (["z"], np.array([0.0]), {"axis": "Z", "positive": "up"}),
+            "ZG": (["ZG"], np.array([0.0]), {"axis": "Z", "positive": "up"}),
             "YC": (["YC"], np.arange(ydim) + 0.5, {"axis": "Y"}),
             "YG": (["YG"], np.arange(ydim), {"axis": "Y"}),
             "XC": (["XC"], np.arange(xdim) + 0.5, {"axis": "X"}),
@@ -233,7 +233,7 @@ def decaying_moving_eddy_dataset(xdim=2, ydim=2):
                 sgrid.FaceNodePadding("XC", "XG", sgrid.Padding.LOW),
                 sgrid.FaceNodePadding("YC", "YG", sgrid.Padding.HIGH),
             ),
-            vertical_dimensions=(sgrid.FaceNodePadding("ZC", "z", sgrid.Padding.BOTH),),
+            vertical_dimensions=(sgrid.FaceNodePadding("ZC", "ZG", sgrid.Padding.BOTH),),
         ),
     )
 

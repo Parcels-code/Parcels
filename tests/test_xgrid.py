@@ -95,6 +95,17 @@ def test_xgrid_depth_positive_direction_without_vertical_axis():
     assert grid.depth_positive_direction == "up"
 
 
+def test_model_has_invalid_vertical_coordinate():
+    ds = simple_UV_sigma_dataset(n_times=2, nz=3, ny=3, nx=3)
+    ds = ds.rename({"ZG": "invalid"})
+    ds["grid"].attrs["vertical_dimensions"] = "ZC:invalid (padding:both)"
+
+    with pytest.raises(
+        ValueError, match="No vertical coordinate found in the dataset. Expected 'vertical_dimensions_dim1' or 'ZG'."
+    ):
+        FieldSet.from_sgrid_conventions(ds)
+
+
 @pytest.mark.parametrize(
     "ds",
     [datasets["ds_2d_left"], datasets["2d_left_rotated"]],
@@ -152,8 +163,8 @@ def test_xgrid_time_varying_depth_in_any_dim_order():
     ds = simple_UV_sigma_dataset(
         n_times=3, nz=4, ny=ny, nx=nx, bottom_depth=rng.uniform(10.0, 50.0, (ny, nx)), eta=rng.random((3, ny, nx))
     )
-    canonical_depth = ds["z"]
-    ds = ds.assign_coords(z=canonical_depth.transpose("XC", "ZG", "time", "YC"))
+    canonical_depth = ds["ZG"]
+    ds = ds.assign_coords(ZG=canonical_depth.transpose("XC", "ZG", "time", "YC"))
 
     grid = FieldSet.from_sgrid_conventions(ds).U.grid
 

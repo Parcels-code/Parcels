@@ -180,7 +180,6 @@ _CROCO = _ModelConventions(
     varnames_mapping={
         "x_rho": "lon",
         "y_rho": "lat",
-        "s_w": "ZG",
     },
 )
 
@@ -839,7 +838,7 @@ def croco_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.D
                 sgrid.FaceNodePadding("xi_u", "xi_rho", sgrid.Padding.NONE),
                 sgrid.FaceNodePadding("eta_v", "eta_rho", sgrid.Padding.NONE),
             ),
-            vertical_dimensions=(sgrid.FaceNodePadding("s_rho", "ZG", sgrid.Padding.NONE),),
+            vertical_dimensions=(sgrid.FaceNodePadding("s_rho", "s_w", sgrid.Padding.NONE),),
         ),
     )
 
@@ -1093,9 +1092,7 @@ def swash_to_sgrid(field_files: dict, dt: int | None = None) -> xr.Dataset:
             "lat": (["YG", "XG"], lat, {"axis": "Y", "units": "m"}),
             "lon": (["YG", "XG"], lon, {"axis": "X", "units": "m"}),
             "time": (["time"], times, {"axis": "T", "units": "ms"}),
-            "ZG": (["ZG"], np.arange(nzf), {"axis": "Z", "units": "m", "positive": "up"}),
-            "ZC": (["ZC"], np.arange(nzc) + 0.5, {"axis": "Z", "units": "m", "positive": "up"}),
-            "z": (["time", "ZG", "YC", "XC"], ZG, {"axis": "Z", "positive": "up"}),
+            "ZG": (["time", "ZG", "YC", "XC"], ZG, {"axis": "Z", "positive": "up"}),
         },
     ).pipe(
         sgrid._attach_sgrid_metadata,

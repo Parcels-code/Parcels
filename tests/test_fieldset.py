@@ -692,7 +692,7 @@ def test_fieldset_from_simple_UV_sigma_dataset(n_snapshots):
     ds = simple_UV_sigma_dataset(n_snapshots, nz, ny, nx, np.full((ny, nx), 50.0), eta)
     fieldset = FieldSet.from_sgrid_conventions(ds)
 
-    z = fieldset.U.grid._ds["z"]
+    z = fieldset.U.grid._ds["ZG"]
     assert z.dims == ("time", "ZG", "YC", "XC")
     assert z.sizes["time"] == n_snapshots
     # N nodes define N - 1 searchable intervals along the Z axis
