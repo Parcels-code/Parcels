@@ -142,7 +142,10 @@ class XGrid(BaseGrid):
         self._ds = ds
 
         if "Z" in axes:
-            self._z_coord = ds["z"] if "z" in ds else ds["ZG"]
+            if "vertical_dimensions_dim1" in ds:
+                self._z_coord = ds["vertical_dimensions_dim1"]
+            else:
+                self._z_coord = ds["z"] if "z" in ds else ds["ZG"]
             if self._z_coord.ndim not in (1, 4):
                 raise ValueError(f"z must be a 1D or 4D array of vertical coordinates, got {self._z_coord.ndim}D")
             if self._z_coord.ndim == 4:
