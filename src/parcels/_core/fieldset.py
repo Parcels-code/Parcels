@@ -271,10 +271,10 @@ class FieldSet:
 
         The main requirements for a uxDataset are naming conventions for vertical grid dimensions & coordinates
 
-          zf - Name for coordinate and dimension for vertical positions at layer interfaces
-          zc - Name for coordinate and dimension for vertical positions at layer centers
+          ZG - Name for coordinate and dimension for vertical positions at layer interfaces
+          ZC - Name for coordinate and dimension for vertical positions at layer centers
 
-        The ``zf`` coordinate must have a ``positive`` attribute specifying ``"up"`` or ``"down"``.
+        The ``ZG`` coordinate must have a ``positive`` attribute specifying ``"up"`` or ``"down"``.
 
         Parameters
         ----------

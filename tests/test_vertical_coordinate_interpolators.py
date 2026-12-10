@@ -36,7 +36,7 @@ def _sigma_grid(registration):
     lateral_dims = ("YC", "XC") if registration == "face" else ("YG", "XG")
     t, level, y, x = np.meshgrid(*(np.arange(n) for n in SIGMA_SHAPE.values()), indexing="ij")
     ds = ds.assign_coords(
-        z=(("time", "ZF", *lateral_dims), _linear_z(level, y, x, t), {"axis": "Z", "positive": "down"})
+        z=(("time", "ZG", *lateral_dims), _linear_z(level, y, x, t), {"axis": "Z", "positive": "down"})
     )
     return FieldSet.from_sgrid_conventions(ds).U.grid
 
@@ -115,7 +115,7 @@ def test_vertical_coordinate_linear_is_continuous(registration):
     lateral_dims = ("YC", "XC") if registration == "face" else ("YG", "XG")
     rng = np.random.default_rng(1)
     depth = ds["z"].values + rng.random(ds["z"].shape) * 0.01  # non-linear z, unlike _sigma_grid
-    ds = ds.assign_coords(z=(("time", "ZF", *lateral_dims), depth, {"axis": "Z", "positive": "down"}))
+    ds = ds.assign_coords(z=(("time", "ZG", *lateral_dims), depth, {"axis": "Z", "positive": "down"}))
     grid = FieldSet.from_sgrid_conventions(ds).U.grid
     grid_positions = _random_grid_positions(npart=100)
     yi, npart = grid_positions["Y"]["index"], len(grid_positions["Y"]["index"])
@@ -193,7 +193,7 @@ def _time_varying_uxgrid(lateral_dim):
     """UxGrid on a small lattice with a time-varying z, increasing along the levels, on the given lateral dimension."""
     uxgrid = sigma_coordinate_lattice_dataset(3, (0.0, 1.0), (0.0, 1.0), 4, bottom_depth=1.0).uxgrid
     z = np.broadcast_to(np.arange(4.0)[:, np.newaxis], (2, 4, getattr(uxgrid, lateral_dim)))
-    return UxGrid(uxgrid, z=ux.UxDataArray(z, dims=("time", "zf", lateral_dim), uxgrid=uxgrid), mesh=FlatMesh())
+    return UxGrid(uxgrid, z=ux.UxDataArray(z, dims=("time", "ZG", lateral_dim), uxgrid=uxgrid), mesh=FlatMesh())
 
 
 def test_ux_z_interp_method_defaults_and_validation():
@@ -208,7 +208,7 @@ def test_ux_z_interp_method_defaults_and_validation():
     with pytest.raises(ValueError, match="must be a `VerticalCoordinateInterpolator`"):
         face_grid.z_interp_method = UxConstantFaceConstantZC()
 
-    z_1d = ux.UxDataArray(np.arange(4.0), dims=("zf",), uxgrid=face_grid.uxgrid)
+    z_1d = ux.UxDataArray(np.arange(4.0), dims=("ZG",), uxgrid=face_grid.uxgrid)
     grid_with_1d_z = UxGrid(face_grid.uxgrid, z=z_1d, mesh=FlatMesh())
     assert grid_with_1d_z.z_interp_method is None
     with pytest.raises(ValueError, match="can only be set on a grid with a time-varying"):

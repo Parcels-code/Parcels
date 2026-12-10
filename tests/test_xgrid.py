@@ -153,7 +153,7 @@ def test_xgrid_time_varying_depth_in_any_dim_order():
         n_times=3, nz=4, ny=ny, nx=nx, bottom_depth=rng.uniform(10.0, 50.0, (ny, nx)), eta=rng.random((3, ny, nx))
     )
     canonical_depth = ds["z"]
-    ds = ds.assign_coords(z=canonical_depth.transpose("XC", "ZF", "time", "YC"))
+    ds = ds.assign_coords(z=canonical_depth.transpose("XC", "ZG", "time", "YC"))
 
     grid = FieldSet.from_sgrid_conventions(ds).U.grid
 
@@ -237,8 +237,8 @@ def test_dim_with_duplicate_axis():
 @pytest.mark.parametrize("ds", [datasets["ds_2d_left"]])
 def test_vertical1D_field(ds):
     ds = ds.drop_vars(set(ds.data_vars) - {"grid"})
-    ds["zf"] = (["ZG"], np.linspace(0, 1, ds["zf"].size), {"axis": "Z", "positive": "down"})
-    ds["z1d"] = xr.DataArray(np.linspace(0, 10, ds["zf"].size), dims=("ZG",))
+    ds["ZG"] = (["ZG"], np.linspace(0, 1, ds["ZG"].size), {"axis": "Z", "positive": "down"})
+    ds["z1d"] = xr.DataArray(np.linspace(0, 10, ds["ZG"].size), dims=("ZG",))
     ds = ds.reset_coords("z1d")
 
     fieldset = FieldSet.from_sgrid_conventions(ds)

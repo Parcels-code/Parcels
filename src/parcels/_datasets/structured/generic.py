@@ -33,19 +33,14 @@ def _rotated_curvilinear_grid():
         coords={
             "XG": (["XG"], XG, {"axis": "X"}),
             "YG": (["YG"], YG, {"axis": "Y"}),
+            "ZG": (["ZG"], np.arange(Z), {"axis": "Z", "positive": "down"}),
             "XC": (["XC"], XG + 0.5, {"axis": "X"}),
             "YC": (["YC"], YG + 0.5, {"axis": "Y"}),
-            "ZG": (
-                ["ZG"],
-                np.arange(Z),
-                {"axis": "Z"},
-            ),
             "ZC": (
                 ["ZC"],
                 np.arange(Z) + 0.5,
                 {"axis": "Z"},
             ),
-            "zf": (["ZG"], np.arange(Z), {"axis": "Z", "positive": "down"}),
             "time": (["time"], TIME, {"axis": "T"}),
             "lon": (
                 ["YG", "XG"],
@@ -111,19 +106,14 @@ def _unrolled_cone_curvilinear_grid():
         coords={
             "XG": (["XG"], XG, {"axis": "X"}),
             "YG": (["YG"], YG, {"axis": "Y"}),
+            "ZG": (["ZG"], np.arange(Z), {"axis": "Z", "positive": "down"}),
             "XC": (["XC"], XG + 0.5, {"axis": "X"}),
             "YC": (["YC"], YG + 0.5, {"axis": "Y"}),
-            "ZG": (
-                ["ZG"],
-                np.arange(Z),
-                {"axis": "Z"},
-            ),
             "ZC": (
                 ["ZC"],
                 np.arange(Z) + 0.5,
                 {"axis": "Z"},
             ),
-            "zf": (["ZG"], np.arange(Z), {"axis": "Z", "positive": "down"}),
             "time": (["time"], TIME, {"axis": "T"}),
             "lon": (
                 ["YG", "XG"],
@@ -180,11 +170,7 @@ datasets = {
                 2 * np.pi / (Y) * (np.arange(0, Y) + 0.5),
                 {"axis": "Y"},
             ),
-            "ZG": (
-                ["ZG"],
-                np.arange(Z),
-                {"axis": "Z"},
-            ),
+            "ZG": (["ZG"], np.arange(Z), {"axis": "Z", "positive": "down"}),
             "ZC": (
                 ["ZC"],
                 np.arange(Z) + 0.5,
@@ -192,7 +178,6 @@ datasets = {
             ),
             "lon": (["XG"], 2 * np.pi / X * np.arange(0, X), {"units": "m"}),
             "lat": (["YG"], 2 * np.pi / (Y) * np.arange(0, Y), {"units": "m"}),
-            "zf": (["ZG"], np.arange(Z), {"axis": "Z", "positive": "down"}),
             "time": (["time"], TIME, {"axis": "T"}),
         },
     ).pipe(
@@ -235,11 +220,7 @@ datasets = {
                 2 * np.pi / (Y) * (np.arange(0, Y) - 0.5),
                 {"axis": "Y"},
             ),
-            "ZG": (
-                ["ZG"],
-                np.arange(Z),
-                {"axis": "Z"},
-            ),
+            "ZG": (["ZG"], np.arange(Z), {"axis": "Z", "positive": "down"}),
             "ZC": (
                 ["ZC"],
                 np.arange(Z) - 0.5,
@@ -247,7 +228,6 @@ datasets = {
             ),
             "lon": (["XG"], 2 * np.pi / X * np.arange(0, X), {"units": "m"}),
             "lat": (["YG"], 2 * np.pi / (Y) * np.arange(0, Y), {"units": "m"}),
-            "zf": (["ZG"], np.arange(Z), {"axis": "Z", "positive": "down"}),
             "time": (["time"], TIME, {"axis": "T"}),
         },
     ).pipe(
@@ -290,11 +270,7 @@ datasets = {
                 2 * np.pi / (Y) * (np.arange(0, Y - 1) - 0.5),
                 {"axis": "Y"},
             ),
-            "ZG": (
-                ["ZG"],
-                np.arange(Z),
-                {"axis": "Z"},
-            ),
+            "ZG": (["ZG"], np.arange(Z), {"axis": "Z", "positive": "down"}),
             "ZC": (
                 ["ZC"],
                 np.arange(Z - 1) - 0.5,
@@ -302,7 +278,6 @@ datasets = {
             ),
             "lon": (["XG"], 2 * np.pi / X * np.arange(0, X), {"units": "m"}),
             "lat": (["YG"], 2 * np.pi / (Y) * np.arange(0, Y), {"units": "m"}),
-            "zf": (["ZG"], np.arange(Z), {"axis": "Z", "positive": "down"}),
             "time": (["time"], TIME, {"axis": "T"}),
         },
     ).pipe(
@@ -345,11 +320,7 @@ datasets = {
                 2 * np.pi / (Y) * (np.arange(0, Y + 1) + 0.5),
                 {"axis": "Y"},
             ),
-            "ZG": (
-                ["ZG"],
-                np.arange(Z),
-                {"axis": "Z"},
-            ),
+            "ZG": (["ZG"], np.arange(Z), {"axis": "Z", "positive": "down"}),
             "ZC": (
                 ["ZC"],
                 np.arange(Z + 1) + 0.5,
@@ -357,7 +328,6 @@ datasets = {
             ),
             "lon": (["XG"], 2 * np.pi / X * np.arange(0, X), {"units": "m"}),
             "lat": (["YG"], 2 * np.pi / (Y) * np.arange(0, Y), {"units": "m"}),
-            "zf": (["ZG"], np.arange(Z), {"axis": "Z", "positive": "down"}),
             "time": (["time"], TIME, {"axis": "T"}),
         },
     ).pipe(

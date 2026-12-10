@@ -84,7 +84,7 @@ def test_fieldset_add_constant_field(fieldset):
 
     # Get a point in the domain
     time = ds["time"].mean()
-    z = ds["zf"].mean()
+    z = ds["ZG"].mean()
     lat = ds["lat"].mean()
     lon = ds["lon"].mean()
 
@@ -462,14 +462,14 @@ def test_fieldset_add_context_values():
 
 def test_xgrid_fieldset_error_on_unsupported_depth_dimensionality():
     ds = simple_UV_dataset()
-    ds["zf"] = (("depth_a", "depth_b"), np.array([[1, 2]]))
+    ds["ZG"] = (("depth_a", "depth_b"), np.array([[1, 2]]))
     with pytest.raises(ValueError):
         FieldSet.from_sgrid_conventions(ds)
 
 
 def test_ugrid_fieldset_error_on_unsupported_depth_dimensionality():
     ds = simple_small_delaunay()
-    ds = ds.drop_vars("zf").assign_coords(zf=(("depth_a", "depth_b"), np.array([[1, 2]])))
+    ds = ds.drop_vars("ZG").assign_coords(ZG=(("depth_a", "depth_b"), np.array([[1, 2]])))
     with pytest.raises(ValueError, match="z must be a 1D or 3D array"):
         FieldSet.from_ugrid_conventions(ds)
 
@@ -693,7 +693,7 @@ def test_fieldset_from_simple_UV_sigma_dataset(n_snapshots):
     fieldset = FieldSet.from_sgrid_conventions(ds)
 
     z = fieldset.U.grid._ds["z"]
-    assert z.dims == ("time", "ZF", "YC", "XC")
+    assert z.dims == ("time", "ZG", "YC", "XC")
     assert z.sizes["time"] == n_snapshots
     # N nodes define N - 1 searchable intervals along the Z axis
     assert fieldset.U.grid.get_axis_dim("Z") == nz - 1

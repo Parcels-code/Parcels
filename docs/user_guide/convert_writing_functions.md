@@ -37,7 +37,7 @@ signature.
 | Every dimension of every data variable is either `time` or listed in the SGRID metadata.                                          | Parcels needs to know which axis (X, Y or Z) each dimension belongs to.                                                          |
 | For time-varying fields: has a `time` coordinate of datetimes, timedeltas or `cftime` objects.                                    | Parcels uses it to interpolate in time and to check that the calendars of fields are compatible.                                 |
 | The horizontal node (corner) coordinates are named `lon` and `lat`. They sit on the node dimensions and have a `units` attribute. | Particles are located using these coordinates. Units containing `degree` give a spherical mesh; anything else gives a flat mesh. |
-| The vertical node coordinate is named `zf` and is strictly increasing.                                                            | Parcels uses `zf` for vertical search.                                                                                           |
+| The vertical node coordinate is named `ZG` and is strictly increasing.                                                            | Parcels uses `ZG` for vertical search.                                                                                           |
 | A `time` coordinate of datetimes, timedeltas or `cftime` objects.                                                                 | Parcels uses it to interpolate in time and to check that the calendars of fields are compatible.                                 |
 | Velocities are named `U`, `V` and (optionally) `W`.                                                                               | Parcels auto-detects the `UV` and `UVW` vector fields from these names, which are then used in the built-in advection Kernels.   |
 | The vertical dimension has a `positive` attribute indicating the direction of increasing depth, either `"up"` or `"down"`.        | Parcels uses it to determine the orientation of the vertical axis.                                                               |
@@ -205,8 +205,8 @@ def toyocean_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: x
     ds.attrs.clear()
 
     # 3. Rename to the names that Parcels expects
-    ds = ds.rename({"t": "time", "xq": "lon", "yq": "lat", "zw": "zf"})
-    ds = ds.set_coords(["lon", "lat", "zf"])
+    ds = ds.rename({"t": "time", "xq": "lon", "yq": "lat", "zw": "ZG"})
+    ds = ds.set_coords(["lon", "lat", "ZG"])
 
     # 4. ToyOcean's W is positive upward but Z is positive downward; Parcels expects W to be in the direction of positive Z
     if "W" in ds:
@@ -254,7 +254,7 @@ Go through the output and compare it with your table from Step 1:
   and padding. If X and Y are swapped here, `node_dimensions` or `face_dimensions` is in the wrong order.
 - **The staggered grid layout** shows where `u` (X-face) and `v` (Y-face) sit relative to the nodes `n`. Compare
   this with `ds["U"].dims` and `ds["V"].dims`: `U` should use the X node dimension and the Y face dimension, and
-  `V` the other way round. On the vertical axis, `w` marks the Z levels (`zf`) that sit on the node
+  `V` the other way round. On the vertical axis, `w` marks the Z levels (`ZG`) that sit on the node
   dimension.
 - **The axis padding diagrams** show which side of node `i` the face `i` sits on. Compare them with the grid
   figure in your model documentation.
@@ -324,7 +324,7 @@ These are the most common problems when writing a converter, together with the e
 | `Depth DataArray 'z' ... must be strictly increasing`                                          | Z is stored as negative values, or ordered from the bottom up.                                            | Negate `z` if it is negative. If the levels run bottom-up, reverse both vertical dimensions and swap `high`/`low` in the vertical padding.    |
 | `Expected right to be a np.timedelta64, datetime, cftime.datetime, or np.datetime64`           | `time` is stored as plain numbers.                                                                        | Decode it (e.g. with `xr.decode_cf`), or convert it to `timedelta64`.                                                                         |
 | _No error, but particles are shifted by half a cell_                                           | Wrong padding.                                                                                            | Compare the `describe()` padding diagrams with the grid figure in your model documentation.                                                   |
-| _No error, but particles don't move vertically, or move the wrong way_                         | Vertical velocity is not named `W`, or its sign convention is different from the sign convention of `zf`. | Rename it to `W`, and negate it to align with the positive `zf` direction.                                                                    |
+| _No error, but particles don't move vertically, or move the wrong way_                         | Vertical velocity is not named `W`, or its sign convention is different from the sign convention of `ZG`. | Rename it to `W`, and negate it to align with the positive `ZG` direction.                                                                    |
 
 ## A template to start from
 
@@ -351,10 +351,10 @@ def mymodel_to_sgrid(
             "<time_dim>": "time",
             "<x_node_coord>": "lon",
             "<y_node_coord>": "lat",
-            "<z_node_coord>": "zf",
+            "<z_node_coord>": "ZG",
         }
     )
-    ds = ds.set_coords(["lon", "lat", "zf"])
+    ds = ds.set_coords(["lon", "lat", "ZG"])
 
     # Model-specific fixes go here, e.g. sign of W, z direction, time decoding, units
 

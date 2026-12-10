@@ -142,7 +142,7 @@ class XGrid(BaseGrid):
         self._ds = ds
 
         if "Z" in axes:
-            self._z_coord = ds["z"] if "z" in ds else ds["zf"]
+            self._z_coord = ds["z"] if "z" in ds else ds["ZG"]
             if self._z_coord.ndim not in (1, 4):
                 raise ValueError(f"z must be a 1D or 4D array of vertical coordinates, got {self._z_coord.ndim}D")
             if self._z_coord.ndim == 4:
@@ -312,9 +312,9 @@ class XGrid(BaseGrid):
         ...     "Y": {"index": np.array([10]), "bcoord": np.array([0.25])},
         ...     "Z": {"index": np.array([3]), "bcoord": np.array([0.75])},
         ... }
-        >>> dims = ["time", "zf", "YC", "XC"]
+        >>> dims = ["time", "ZG", "YC", "XC"]
         >>> grid.localise(position, dims)
-        {'zf': {'index': array([3]), 'bcoord': array([0.75])}, 'YC': {'index': array([9]), 'bcoord': array([0.75])}, 'XC': {'index': array([5]), 'bcoord': array([0.01])}}
+        {'ZG': {'index': array([3]), 'bcoord': array([0.75])}, 'YC': {'index': array([9]), 'bcoord': array([0.75])}, 'XC': {'index': array([5]), 'bcoord': array([0.01])}}
         """
         dim_to_axis = _get_dim_to_axis_mapping(self.sgrid_metadata)
         axis_to_var = {dim_to_axis[dim]: dim for dim in dims if dim in dim_to_axis}

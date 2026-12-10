@@ -105,17 +105,17 @@ def test_field_unstructured_z_linear():
     ds = datasets_unstructured["fesom2_square_delaunay_uniform_z_coordinate"].copy(deep=True)
     ds = ds.rename(
         {
-            "nz": "zf",  # Vertical Interface
-            "nz1": "zc",  # Vertical Center
+            "nz": "ZG",  # Vertical Interface
+            "nz1": "ZC",  # Vertical Center
         }
-    ).set_index(zf="zf", zc="zc")
+    ).set_index(ZG="ZG", ZC="ZC")
 
     # Change the pressure values to be linearly dependent on the vertical coordinate
-    for k, z in enumerate(ds.coords["zc"]):
+    for k, z in enumerate(ds.coords["ZC"]):
         ds["p"].values[:, k, :] = z
 
     # Change the vertical velocity values to be linearly dependent on the vertical coordinate
-    for k, z in enumerate(ds.coords["zf"]):
+    for k, z in enumerate(ds.coords["ZG"]):
         ds["W"].values[:, k, :] = z
 
     fieldset = FieldSet.from_ugrid_conventions(ds)
