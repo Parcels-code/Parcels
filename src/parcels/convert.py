@@ -176,10 +176,12 @@ _MITGCM = _ModelConventions(
 )
 
 _CROCO = _ModelConventions(
-    expected_coords=[(name, _Status.REQUIRED) for name in ["x_rho", "y_rho", "s_w", "time"]],
+    expected_coords=[(name, _Status.REQUIRED) for name in ["x_rho", "y_rho", "s_w", "time"]]
+    + [("z_w_psi", _Status.OPTIONAL)],
     varnames_mapping={
         "x_rho": "lon",
         "y_rho": "lat",
+        "z_w_psi": "ZG",
     },
 )
 
