@@ -657,8 +657,8 @@ def mom5_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.Da
     so the ``depth`` of the vertical nodes is ``[0, *sw_ocean]``.
 
     The velocities on a B-grid need the :class:`parcels.interpolators.BGrid_Velocity` interpolator, which
-    :meth:`parcels.FieldSet.from_sgrid_conventions` uses by default for this dataset. Use
-    :class:`parcels.interpolators.CGrid_Tracer` for tracers, which are at the centres of the cells as on a C-grid.
+    :meth:`parcels.FieldSet.from_sgrid_conventions` uses by default for this dataset. Tracers, which are at the
+    centres of the cells as on a C-grid, use :class:`parcels.interpolators.CGrid_Tracer` by default.
 
     The node coordinates are the one-dimensional ``xu_ocean`` and ``yu_ocean``, so the grid must be a regular
     latitude-longitude grid. This is not the case, e.g., in the tripolar region of a global grid, where ``xu_ocean``

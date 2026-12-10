@@ -428,16 +428,10 @@ def test_interpolators_vectorfields_add():
     assert isinstance(fieldset.UV.interp_method, parcels.interpolators.XFreeslip)
 
 
-@pytest.mark.parametrize(
-    "u, v, expected",
-    [
-        ("U_C_grid", "V_C_grid", parcels.interpolators.CGrid_Tracer),
-        ("U_A_grid", "V_A_grid", parcels.interpolators.XLinear),
-    ],
-)
-def test_cell_centre_tracer_default_interpolator(u, v, expected):
-    fieldset = FieldSet.from_sgrid_conventions(ds, vector_fields={"UV": (u, v)})
-    assert isinstance(fieldset.data_c.interp_method, expected)
+@pytest.mark.parametrize("vector_fields", [{"UV": ("U_C_grid", "V_C_grid")}, {}])
+def test_cell_centre_tracer_default_interpolator(vector_fields):
+    fieldset = FieldSet.from_sgrid_conventions(ds, vector_fields=vector_fields)
+    assert isinstance(fieldset.data_c.interp_method, parcels.interpolators.CGrid_Tracer)
     assert isinstance(fieldset.data_g.interp_method, parcels.interpolators.XLinear)
 
 
