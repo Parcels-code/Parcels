@@ -348,17 +348,14 @@ class XGrid(BaseGrid):
 
     def search(
         self,
-        z: npt.ArrayLike,
-        y: npt.ArrayLike,
-        x: npt.ArrayLike,
+        z: np.ndarray,
+        y: np.ndarray,
+        x: np.ndarray,
         ei: npt.ArrayLike | None = None,
         ti: npt.ArrayLike | None = None,
         tau: npt.ArrayLike | None = None,
     ) -> dict[str, dict[str, np.ndarray]]:
         ds = self._ds
-        y_array = np.asarray(y)
-        x_array = np.asarray(x)
-        z_array = np.asarray(z)
         x_coordinates: xr.DataArray | None = None
         y_coordinates: xr.DataArray | None = None
         if self.sgrid_metadata.node_coordinates is not None:
@@ -373,15 +370,15 @@ class XGrid(BaseGrid):
         if "X" not in self.axes or x_coordinates is None or x_coordinates.ndim == 1:
             if "Y" in self.axes:
                 assert y_coordinates is not None
-                yi, eta = _search_1d_array(y_coordinates.values, y_array)
+                yi, eta = _search_1d_array(y_coordinates.values, y)
             else:
-                yi, eta = np.zeros(y_array.shape, dtype=int), np.zeros(y_array.shape, dtype=float)
+                yi, eta = np.zeros(y.shape, dtype=int), np.zeros(y.shape, dtype=float)
 
             if "X" in self.axes:
                 assert x_coordinates is not None
-                xi, xsi = _search_1d_array(x_coordinates.values, x_array)
+                xi, xsi = _search_1d_array(x_coordinates.values, x)
             else:
-                xi, xsi = np.zeros(x_array.shape, dtype=int), np.zeros(x_array.shape, dtype=float)
+                xi, xsi = np.zeros(x.shape, dtype=int), np.zeros(x.shape, dtype=float)
         elif x_coordinates is not None and x_coordinates.ndim == 2:
             yi = None
             xi = None
@@ -390,16 +387,16 @@ class XGrid(BaseGrid):
                 xi = axis_indices.get("X")
                 yi = axis_indices.get("Y")
 
-            yi, eta, xi, xsi = _search_indices_curvilinear_2d(self, y_array, x_array, yi, xi)
+            yi, eta, xi, xsi = _search_indices_curvilinear_2d(self, y, x, yi, xi)
         else:
             raise NotImplementedError("Searching in >2D lon/lat arrays is not implemented yet.")
 
         if "Z" in self.axes and self.z.ndim == 4:
-            zi, zeta = self._search_time_varying_z(z_array, ti, tau, yi, eta, xi, xsi)
+            zi, zeta = self._search_time_varying_z(z, ti, tau, yi, eta, xi, xsi)
         elif "Z" in self.axes:
-            zi, zeta = _search_1d_array(self.z.values, z_array)
+            zi, zeta = _search_1d_array(self.z.values, z)
         else:
-            zi, zeta = np.zeros(z_array.shape, dtype=int), np.zeros(z_array.shape, dtype=float)
+            zi, zeta = np.zeros(z.shape, dtype=int), np.zeros(z.shape, dtype=float)
 
         assert yi is not None
         assert xi is not None

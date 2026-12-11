@@ -36,9 +36,9 @@ class BaseGrid(ABC):
     @abstractmethod
     def search(
         self,
-        z: float | np.ndarray,
-        y: float | np.ndarray,
-        x: float | np.ndarray,
+        z: np.ndarray,
+        y: np.ndarray,
+        x: np.ndarray,
         ei=None,
         ti=None,
         tau=None,

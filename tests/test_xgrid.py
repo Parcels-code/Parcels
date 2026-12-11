@@ -125,8 +125,8 @@ def test_xgrid_uses_sgrid_node_coordinate_names(ds):
     else:
         y = np.array([grid.lat[1, 1]])
         x = np.array([grid.lon[1, 1]])
-    result = grid.search(0, y, x)
-    reference_result = reference_grid.search(0, y, x)
+    result = grid.search(np.array([0.0]), y, x)
+    reference_result = reference_grid.search(np.array([0.0]), y, x)
     for axis in ("X", "Y"):
         np.testing.assert_array_equal(result[axis]["index"], reference_result[axis]["index"])
         np.testing.assert_allclose(result[axis]["bcoord"], reference_result[axis]["bcoord"])
@@ -286,7 +286,12 @@ def test_xgrid_search_cpoints(ds):
             axis_indices = {"Z": 0, "Y": yi, "X": xi}
 
             lat, lon = lat_array[yi, xi], lon_array[yi, xi]
-            axis_indices_bcoords = grid.search(0, np.atleast_1d(lat), np.atleast_1d(lon), ei=None)
+            axis_indices_bcoords = grid.search(
+                np.array([0.0]),
+                np.atleast_1d(lat),
+                np.atleast_1d(lon),
+                ei=None,
+            )
             axis_indices_test = {k: v["index"] for k, v in axis_indices_bcoords.items() if k in axis_indices}
             assert axis_indices == axis_indices_test
 
@@ -413,7 +418,7 @@ def test_xgrid_localise_zero_position(ds, da_name, expected):
     grid = fieldset.models[0].grid
 
     da = ds[da_name]
-    position = grid.search(0, 0, 0)
+    position = grid.search(np.array([0.0]), np.array([0.0]), np.array([0.0]))
 
     local_position = grid.localise(position, da.dims)
     assert local_position.keys() == expected.keys()

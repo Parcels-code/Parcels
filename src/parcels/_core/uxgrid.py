@@ -154,9 +154,9 @@ class UxGrid(BaseGrid):
 
     def search(
         self,
-        z: float | npt.NDArray[Any],
-        y: float | npt.NDArray[Any],
-        x: float | npt.NDArray[Any],
+        z: npt.NDArray[Any],
+        y: npt.NDArray[Any],
+        x: npt.NDArray[Any],
         ei: npt.NDArray[Any] | None = None,
         ti: npt.NDArray[Any] | None = None,
         tau: npt.NDArray[Any] | None = None,
@@ -188,10 +188,6 @@ class UxGrid(BaseGrid):
         tol : float, optional
             Tolerance for barycentric coordinate checks. Default is 1e-6.
         """
-        x = np.asarray(x, dtype=np.float32)
-        y = np.asarray(y, dtype=np.float32)
-        z = np.asarray(z, dtype=np.float32)
-
         if np.any(ei):
             assert ei is not None
             indices = self.unravel_index(np.asarray(ei))

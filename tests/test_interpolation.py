@@ -139,7 +139,11 @@ def test_cgrid_velocity_with_unequal_staggered_dimensions():
 def test_raw_2d_interpolation(field, interpolator, t, z, y, x, expected):
     """Test the interpolation functions on the Field."""
     particle_positions = {"time": t, "z": z, "lat": y, "lon": x}
-    grid_positions = field.grid.search(z, y, x)
+    grid_positions = field.grid.search(
+        np.atleast_1d(z),
+        np.atleast_1d(y),
+        np.atleast_1d(x),
+    )
     grid_positions.update(_search_time_index(field, t))
 
     value = interpolator.interp(particle_positions, grid_positions, field)
