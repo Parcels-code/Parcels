@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import datetime  # noqa: ICN001
 import sys
 import types
