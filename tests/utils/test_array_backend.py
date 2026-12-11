@@ -39,7 +39,7 @@ def test_array_namespace_refuses_arrays_of_more_than_one_library():
 
 @pytest.mark.parametrize("value", [1.0, [1.0], None])
 def test_array_namespace_refuses_values_that_are_not_numpy_cupy_or_dask_arrays(value):
-    with pytest.raises(TypeError, match="takes NumPy, CuPy and dask arrays"):
+    with pytest.raises(TypeError, match="takes NumPy, CuPy and Dask arrays"):
         array_namespace(np.zeros(2), value)
 
 

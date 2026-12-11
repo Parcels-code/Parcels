@@ -113,7 +113,7 @@ def test_model_with_fields_in_different_libraries_raises():
 def test_fieldset_of_models_in_different_libraries_raises():
     model_with_mock_cupy_field_data = _rectilinear_fieldset().models[0]
     numpy_fieldset = parcels.FieldSet.from_sgrid_conventions(simple_UV_dataset(mesh_str="flat"), mesh=FlatMesh())
-    with pytest.raises(TypeError, match="models of a FieldSet have to hold their field data in one array library"):
+    with pytest.raises(TypeError, match="models of a FieldSet have to hold their field data in the same array library"):
         parcels.FieldSet([model_with_mock_cupy_field_data, numpy_fieldset.models[0]])
 
 

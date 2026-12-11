@@ -98,7 +98,4 @@ def to_numpy(array: Any) -> np.ndarray:
         array = array.compute()
     if array_namespace(array) is array_api_compat.numpy:
         return np.asarray(array)
-    elif array_namespace(array) is array_api_compat.cupy:
-        return np.from_dlpack(array, device="cpu")
-    else:
-        raise TypeError(f"array must be either a NumPy, CuPy, or Dask array, got {type(array)}")
+    return np.from_dlpack(array, device="cpu")
