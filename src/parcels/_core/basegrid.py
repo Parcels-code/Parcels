@@ -35,8 +35,14 @@ class BaseGrid(ABC):
 
     @abstractmethod
     def search(
-        self, z: float, y: float, x: float, ei=None, ti=None, tau=None
-    ) -> dict[str, tuple[int, float | np.ndarray]]:
+        self,
+        z: float | np.ndarray,
+        y: float | np.ndarray,
+        x: float | np.ndarray,
+        ei=None,
+        ti=None,
+        tau=None,
+    ) -> dict[str, dict[str, np.ndarray]]:
         """
         Perform a spatial (and optionally vertical) search to locate the grid element
         that contains a given point (x, y, z).
@@ -128,7 +134,7 @@ class BaseGrid(ABC):
         indices = np.array([axis_indices[axis] for axis in self.axes], dtype=int)
         return _ravel(dims, indices)
 
-    def unravel_index(self, ei: int) -> dict[str, np.ndarray]:
+    def unravel_index(self, ei: int | np.ndarray) -> dict[str, np.ndarray]:
         """
         Convert a single encoded index (ei) back to a dictionary of axis indices.
 

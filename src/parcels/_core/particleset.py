@@ -295,7 +295,7 @@ class ParticleSet:
         for i, grid in enumerate(self.fieldset.gridset):
             grid_positions = grid.search(self.z, self.y, self.x)
             axes = ("Z", "FACE") if isinstance(grid, UxGrid) else ("X", "Y", "Z")
-            positions = cast(dict[str, dict[str, np.ndarray]], grid_positions)
+            positions = grid_positions
             self._data["ei"][:, i] = grid.ravel_index({axis: positions[axis]["index"] for axis in axes})
 
     @classmethod

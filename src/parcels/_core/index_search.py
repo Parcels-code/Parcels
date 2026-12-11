@@ -19,8 +19,8 @@ RIGHT_OUT_OF_BOUNDS = -1
 
 def _search_1d_array(
     arr: np.ndarray,
-    x: float,
-) -> tuple[int, int]:
+    x: float | np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
     """
     Searches for particle locations in a 1D array and returns barycentric coordinate along dimension.
 
