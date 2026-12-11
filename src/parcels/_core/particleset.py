@@ -415,6 +415,16 @@ class ParticleSet:
             pbar.set_description_str(
                 "Integration time: " + str(float_to_datelike(start_time, self.fieldset.time_interval))
             )
+            progress_time = start_time
+
+            def update_progress(current_time):
+                nonlocal progress_time
+                if sign_dt * (current_time - progress_time) > 0:
+                    pbar.set_description_str(
+                        "Integration time: " + str(float_to_datelike(current_time, self.fieldset.time_interval))
+                    )
+                    pbar.update(sign_dt * (current_time - progress_time))
+                    progress_time = current_time
 
         next_output = None
         if output_file and outputdt:
@@ -433,7 +443,11 @@ class ParticleSet:
                 else:
                     next_time = end_time
 
-                self._kernel.execute(self, endtime=next_time)
+                self._kernel.execute(
+                    self,
+                    endtime=next_time,
+                    progress_callback=update_progress if verbose_progress else None,
+                )
 
                 if outputdt and next_output is not None:
                     if np.abs(next_time - next_output) < 0.001:
@@ -441,12 +455,6 @@ class ParticleSet:
                             output_file.write(self, next_output)
                         if np.isfinite(outputdt):
                             next_output += outputdt * sign_dt
-
-                if verbose_progress:
-                    pbar.set_description_str(
-                        "Integration time: " + str(float_to_datelike(next_time, self.fieldset.time_interval))
-                    )
-                    pbar.update(sign_dt * (next_time - time))
 
                 time = next_time
 

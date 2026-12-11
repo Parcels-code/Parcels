@@ -177,7 +177,7 @@ class Kernel:
             self._pset,
         )
 
-    def execute(self, pset, endtime):
+    def execute(self, pset, endtime, progress_callback: Callable[[float], None] | None = None):
         """Execute this Kernel over a ParticleSet for several timesteps.
 
         Parameters
@@ -186,6 +186,8 @@ class Kernel:
             object of (sub-)type ParticleSet
         endtime :
             endtime of this overall kernel evaluation step
+        progress_callback :
+            Optional callback to report the current integration time as particles advance.
         """
         if len(pset) == 0:
             return StatusCode.StopAllExecution
@@ -231,6 +233,10 @@ class Kernel:
                 pset.dt, newly_clipped = _clip_dt_to_endtime(pset.dt, time_to_endtime, sign_dt)
                 dt_to_restore.extend(newly_clipped)
                 self._position_update(pset[update_particles], self._fieldset)
+
+            if progress_callback is not None:
+                current_time = np.min(pset.t) if sign_dt > 0 else np.max(pset.t)
+                progress_callback(float(current_time))
 
             # Set particle state for particles that reached endtime
             particles_endofloop = (pset.state == StatusCode.Success) & (pset.t == endtime)
