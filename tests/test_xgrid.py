@@ -324,10 +324,10 @@ SEARCH_1D_FUNCTIONS = [
 @pytest.mark.parametrize(
     "array, x, expected_xi, expected_xsi",
     [
-        (np.array([1, 2, 3, 4, 5]), (1.1, 2.1), (0, 1), (0.1, 0.1)),
-        (np.array([1, 2, 3, 4, 5]), 2.1, 1, 0.1),
-        (np.array([1, 2, 3, 4, 5]), 3.1, 2, 0.1),
-        (np.array([1, 2, 3, 4, 5]), 4.5, 3, 0.5),
+        (np.array([1, 2, 3, 4, 5]), np.array([1.1, 2.1]), np.array([0, 1]), np.array([0.1, 0.1])),
+        (np.array([1, 2, 3, 4, 5]), np.array([2.1]), np.array([1]), np.array([0.1])),
+        (np.array([1, 2, 3, 4, 5]), np.array([3.1]), np.array([2]), np.array([0.1])),
+        (np.array([1, 2, 3, 4, 5]), np.array([4.5]), np.array([3]), np.array([0.5])),
     ],
 )
 def test_search_1d_array(search_1d, array, x, expected_xi, expected_xsi):
@@ -340,8 +340,8 @@ def test_search_1d_array(search_1d, array, x, expected_xi, expected_xsi):
 @pytest.mark.parametrize(
     "array, x, expected_xi",
     [
-        (np.array([1, 2, 3, 4, 5]), -0.1, LEFT_OUT_OF_BOUNDS),
-        (np.array([1, 2, 3, 4, 5]), 6.5, RIGHT_OUT_OF_BOUNDS),
+        (np.array([1, 2, 3, 4, 5]), np.array([-0.1]), LEFT_OUT_OF_BOUNDS),
+        (np.array([1, 2, 3, 4, 5]), np.array([6.5]), RIGHT_OUT_OF_BOUNDS),
     ],
 )
 def test_search_1d_array_out_of_bounds(search_1d, array, x, expected_xi):
@@ -353,8 +353,8 @@ def test_search_1d_array_out_of_bounds(search_1d, array, x, expected_xi):
 @pytest.mark.parametrize(
     "array, x, expected_xi",
     [
-        (np.array([1, 2, 3, 4, 5]), (-0.1, 2.5), (LEFT_OUT_OF_BOUNDS, 1)),
-        (np.array([1, 2, 3, 4, 5]), (6.5, 1), (RIGHT_OUT_OF_BOUNDS, 0)),
+        (np.array([1, 2, 3, 4, 5]), np.array([-0.1, 2.5]), (LEFT_OUT_OF_BOUNDS, 1)),
+        (np.array([1, 2, 3, 4, 5]), np.array([6.5, 1]), (RIGHT_OUT_OF_BOUNDS, 0)),
     ],
 )
 def test_search_1d_array_some_out_of_bounds(search_1d, array, x, expected_xi):
