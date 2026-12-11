@@ -19,7 +19,7 @@ python -c "import cupy; print(cupy.arange(3).sum())"
 
 Parcels uses CuPy only through NumPy's dispatch protocols, so it has no CUDA or ROCm requirements of its own beyond those of CuPy. It has been tested with:
 
-| GPU         | Platform                    | CuPy |
+| GPU         | Platform                    | CuPy Version |
 | ----------- | --------------------------- | ---- |
 | NVIDIA V100 | CUDA 12.0, 12.2, 12.4, 12.9 | 14.2 |
 | NVIDIA V100 | CUDA 12.6                   | 14.1 |
@@ -38,12 +38,15 @@ Holding your xarray or uxarray data variables on a GPU is as easy as copying dir
 import cupy
 import parcels
 
-for name in ("U", "V"): # include any other relevant variables from your dataset here!
+# include any other relevant variables from your dataset
+for name in ("U", "V"):
     ds[name] = ds[name].copy(data=cupy.asarray(ds[name].values))
 
 fieldset = parcels.FieldSet.from_sgrid_conventions(ds)
-pset = parcels.ParticleSet(fieldset, x=lon, y=lat)  # the particle data is now held in CuPy as well
-pset.execute(parcels.kernels.AdvectionRK2, runtime=runtime, dt=dt) # this pset.execute now runs on the GPU!
+pset = parcels.ParticleSet(fieldset, x=lon, y=lat)
+# the particle data is now held in CuPy
+# so this pset.execute runs on the GPU!
+pset.execute(parcels.kernels.AdvectionRK2, runtime=runtime, dt=dt)
 ```
 
 The same works for a uxarray dataset and {py:func}`parcels.FieldSet.from_ugrid_conventions`.
@@ -54,7 +57,7 @@ with fields held in both NumPy and CuPy is not supported. Particle output is wri
 
 ## When to use a GPU
 
-The advantage of using a GPU is that it computes the updates of all particles in a time step at the same time, at the cost of small host to device copies. As a result, GPU acceleration is most effective for simulations with large particle counts.
+The advantage of using a GPU is that it computes the updates of all particles in a time step at the same time, at the cost of host-to-device copies. As a result, GPU acceleration is most effective for simulations with large particle counts.
 For small particle counts, running purely on the CPU with NumPy is likely faster. During performance testing on our systems, we found that the GPU typically becomes faster somewhere between 1e4 and 1e5 particles (Figure 1). Timing a short
 run on your own setup is the most reliable way to understand whether GPU acceleration makes a difference for your simulation.
 
