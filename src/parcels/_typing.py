@@ -26,6 +26,7 @@ XgcmAxisDirection = CfAxisSpatial | Literal["T"]
 ParticlePositions = dict[str, float | np.ndarray]
 GridPositionData = dict[str, np.ndarray]
 GridPositions = dict[XgcmAxisDirection, GridPositionData]
+UxGridPositions = dict[Literal["T", "Z", "FACE"], GridPositionData]
 CfAxis = XgcmAxisDirection
 GridPosition = Literal["face"] | Padding
 VectorFields = dict[str, tuple[str, str] | tuple[str, str, str]]
