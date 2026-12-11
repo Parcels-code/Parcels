@@ -83,7 +83,7 @@ class FieldSet:
                 namespace = model._xp
             elif model._xp is not namespace:
                 raise TypeError(
-                    "The models of a FieldSet have to hold their field data in one array library, but they hold it in "
+                    "All models of a FieldSet have to hold their field data in the same array library, but they hold it in "
                     f"{namespace.__name__} and {model._xp.__name__}."
                 )
         self.constant_model: StructuredModelData | None = None
