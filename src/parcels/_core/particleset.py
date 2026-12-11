@@ -4,6 +4,7 @@ import datetime  # noqa: ICN001
 import sys
 import types
 import warnings
+from collections.abc import Iterable
 from contextlib import nullcontext
 from typing import TYPE_CHECKING, Any, Literal, Self, cast
 
@@ -464,7 +465,7 @@ class ParticleSet:
             pbar.close()
 
 
-def _warn_outputdt_release_desync(outputdt: float | None, starttime: float, release_times: Iterable[float]):
+def _warn_outputdt_release_desync(outputdt: float | None, starttime: float, release_times: np.ndarray):
     """Gives the user a warning if the release time isn't a multiple of outputdt."""
     if outputdt and np.any(np.isfinite(release_times) & ((release_times - starttime) % outputdt != 0)):
         warnings.warn(

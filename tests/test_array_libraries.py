@@ -49,7 +49,7 @@ def _unstructured_fieldset():
 FIELDSET_AND_GRID_ARRAY_NAMES = {
     "rectilinear": (_rectilinear_fieldset, ("lon", "lat")),
     "curvilinear": (_curvilinear_fieldset, ("lon", "lat")),
-    "bgrid_with_depth": (_bgrid_with_depth_fieldset, ("lon", "lat", "depth")),
+    "bgrid_with_depth": (_bgrid_with_depth_fieldset, ("lon", "lat", "z")),
     "unstructured": (
         _unstructured_fieldset,
         (

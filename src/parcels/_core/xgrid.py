@@ -369,8 +369,8 @@ class XGrid(BaseGrid):
         return self._xp.asarray(self.lat)
 
     @cached_property
-    def _xp_depth(self):
-        return self._xp.asarray(self.depth)
+    def _xp_z(self):
+        return self._xp.asarray(self.z.values)
 
     def search(
         self,
@@ -383,23 +383,18 @@ class XGrid(BaseGrid):
     ) -> dict[str, dict[str, np.ndarray]]:
         ds = self._ds
         x_coordinates: xr.DataArray | None = None
-        y_coordinates: xr.DataArray | None = None
         if self.sgrid_metadata.node_coordinates is not None:
             x_coordinate_name, _ = self.sgrid_metadata.node_coordinates
             x_coordinates = ds[x_coordinate_name]
 
         xp = array_namespace(x)
-        if "X" not in self.axes or x_coordinates is None or x_coordinates.ndim == 1:
-            if "Y" in self.axes:
-                yi, eta = _search_1d_array(self._xp_lat, y)
         yi: np.ndarray | None
         xi: np.ndarray | None
         eta: np.ndarray
         xsi: np.ndarray
         if "X" not in self.axes or x_coordinates is None or x_coordinates.ndim == 1:
             if "Y" in self.axes:
-                assert y_coordinates is not None
-                yi, eta = _search_1d_array(y_coordinates.values, y)
+                yi, eta = _search_1d_array(self._xp_lat, y)
             else:
                 yi, eta = xp.zeros(y.shape, dtype=int), xp.zeros(y.shape, dtype=float)
 
@@ -422,7 +417,7 @@ class XGrid(BaseGrid):
         if "Z" in self.axes and self.z.ndim == 4:
             zi, zeta = self._search_time_varying_z(z, ti, tau, yi, eta, xi, xsi)
         elif "Z" in self.axes:
-            zi, zeta = _search_1d_array(self._xp_depth, z)
+            zi, zeta = _search_1d_array(self._xp_z, z)
         else:
             zi, zeta = xp.zeros(z.shape, dtype=int), xp.zeros(z.shape, dtype=float)
 

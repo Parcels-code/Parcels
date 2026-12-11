@@ -47,27 +47,24 @@ def _deal_with_errors(error, key, vector_type: VectorType):
 def _prepare_sampling_key(
     key,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, ParticleSet | ParticleSetView | None]:
+    # Positions are passed on without np.asarray, since particle data held in CuPy refuses implicit conversion to NumPy
     if isinstance(key, ParticleSetView):
-        t = np.asarray(key._data["t"][key._index])
-        z = np.asarray(key._data["z"][key._index])
-        y = np.asarray(key._data["y"][key._index])
-        x = np.asarray(key._data["x"][key._index])
+        t = key._data["t"][key._index]
+        z = key._data["z"][key._index]
+        y = key._data["y"][key._index]
+        x = key._data["x"][key._index]
         return t, z, y, x, key
 
     if isinstance(key, ParticleSet):
-        t = np.asarray(key.t)
-        z = np.asarray(key.z)
-        y = np.asarray(key.y)
-        x = np.asarray(key.x)
-        return t, z, y, x, key
+        return key.t, key.z, key.y, key.x, key
 
     if isinstance(key[-1], (ParticleSetView, ParticleSet)):
         particles = key[-1]
         t, z, y, x = (np.atleast_1d(value) for value in key[:4])
-        return np.asarray(t), np.asarray(z), np.asarray(y), np.asarray(x), particles
+        return t, z, y, x, particles
 
     t, z, y, x = (np.atleast_1d(value) for value in key)
-    return np.asarray(t), np.asarray(z), np.asarray(y), np.asarray(x), None
+    return t, z, y, x, None
 
 
 class Field:
