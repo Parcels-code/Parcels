@@ -25,7 +25,6 @@ from parcels.kernels import (
 )
 
 if TYPE_CHECKING:
-    from parcels._core.fieldset import FieldSet
     from parcels._core.particleset import ParticleSet
 
 KernelFunction = Callable[[Any, Any], Any]
@@ -85,16 +84,11 @@ class Kernel:
     def __init__(
         self,
         kernels: Sequence[KernelFunction],
-        pset: ParticleSet | None = None,
-        *,
-        fieldset: FieldSet | None = None,
-        pclass: Any = None,
+        pset: ParticleSet,
     ):
-        if pset is not None:
-            fieldset = pset.fieldset
-            pclass = pset._pclass
-        elif fieldset is None or pclass is None:
-            raise ValueError("Kernel requires a ParticleSet or both fieldset and pclass")
+        self._fieldset = pset.fieldset
+        self._pclass = pset._pclass
+        self._pset = pset
 
         if not isinstance(kernels, list):
             raise ValueError(f"kernels must be a list. Got {kernels=!r}")
@@ -106,9 +100,6 @@ class Kernel:
 
         if len(kernels) == 0:
             raise ValueError("List of `kernels` should have at least one function.")
-
-        self._fieldset = fieldset
-        self._pclass = pclass
 
         for f in kernels:
             self.assert_is_compatible(f)
@@ -183,8 +174,7 @@ class Kernel:
 
         return type(self)(
             self._kernels + kernel._kernels,
-            fieldset=self.fieldset,
-            pclass=self.pclass,
+            self._pset,
         )
 
     def execute(self, pset, endtime):
