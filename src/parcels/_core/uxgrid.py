@@ -167,34 +167,42 @@ class UxGrid(BaseGrid):
     # particle data
     @cached_property
     def _xp_z(self):
+        assert self._xp is not None
         return self._xp.asarray(self.z.values)
 
     @cached_property
     def _xp_face_node_connectivity(self):
+        assert self._xp is not None
         return self._xp.asarray(self.uxgrid.face_node_connectivity.values)
 
     @cached_property
     def _xp_face_edge_connectivity(self):
+        assert self._xp is not None
         return self._xp.asarray(self.uxgrid.face_edge_connectivity.values)
 
     @cached_property
     def _xp_node_x(self):
+        assert self._xp is not None
         return self._xp.asarray(self.uxgrid.node_x.values)
 
     @cached_property
     def _xp_node_y(self):
+        assert self._xp is not None
         return self._xp.asarray(self.uxgrid.node_y.values)
 
     @cached_property
     def _xp_node_z(self):
+        assert self._xp is not None
         return self._xp.asarray(self.uxgrid.node_z.values)
 
     @cached_property
     def _xp_node_lon(self):
+        assert self._xp is not None
         return self._xp.asarray(self.uxgrid.node_lon.values)
 
     @cached_property
     def _xp_node_lat(self):
+        assert self._xp is not None
         return self._xp.asarray(self.uxgrid.node_lat.values)
 
     def search(

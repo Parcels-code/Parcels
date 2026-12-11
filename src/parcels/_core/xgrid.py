@@ -362,14 +362,17 @@ class XGrid(BaseGrid):
     # Copies, in the array library of the field data, of the arrays that searches use with particle data
     @cached_property
     def _xp_lon(self):
+        assert self._xp is not None
         return self._xp.asarray(self.lon)
 
     @cached_property
     def _xp_lat(self):
+        assert self._xp is not None
         return self._xp.asarray(self.lat)
 
     @cached_property
     def _xp_z(self):
+        assert self._xp is not None
         return self._xp.asarray(self.z.values)
 
     def search(
