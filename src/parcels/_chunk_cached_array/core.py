@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-import dask
+from concurrent.futures import Future
 from typing import TYPE_CHECKING
 
+import dask
 import numpy as np
 from xarray.core.indexing import BasicIndexer, ExplicitlyIndexedNDArrayMixin, OuterIndexer, VectorizedIndexer
 from xarray.namedarray.pycompat import is_duck_array
@@ -12,13 +13,21 @@ from .lru_cache import ByteBoundedLRUCache
 if TYPE_CHECKING:
     import dask.array
     import xarray as xr
-    
-def _compute_blocks(blocks: dict[tuple[int, ...], dask.array.Array], *, parallel: bool) -> dict[tuple[int, ...], np.ndarray]:
+
+
+def _compute_blocks(
+    blocks: dict[tuple[int, ...], dask.array.Array], *, parallel: bool
+) -> dict[tuple[int, ...], np.ndarray]:
     """Compute {chunk key: lazy block} into {chunk key: numpy array}: all in one go, or one by one."""
     if parallel:
-        # One compute: dask runs the blocks on it's thread pool.
+        # One compute: dask runs the blocks on its thread pool, and runs any read shared between them once
         return dict(zip(blocks, dask.compute(*blocks.values()), strict=True))
     return {key: block.compute() for key, block in blocks.items()}
+
+
+def release_freed_memory() -> None:  # TODO step 4: replace with `from ._memory import release_freed_memory`
+    pass
+
 
 def wrap_dataset(ds: xr.Dataset, max_cache_bytes: int, *, parallel: bool = True, prefetch: bool = True) -> xr.Dataset:
     """Replace all dask-backed data variables with ChunkCachedArray wrappers.
@@ -59,10 +68,10 @@ def wrap_dataset(ds: xr.Dataset, max_cache_bytes: int, *, parallel: bool = True,
             # everything the source dataset defines (e.g. a whole remote Copernicus product)
             (arr,) = dask.optimize(var._data)
             time_axis = var.dims.index("time") if "time" in var.dims else None
-            warn_if_cache_too_small(name, arr, max_cache_bytes, time_axis)
-            warn_if_time_chunks_misaligned(name, arr, var.dims)
-            var._data = ChunkCachedArray(
-                arr, max_cache_bytes, time_axis=time_axis, parallel=parallel, prefecth=prefetch
+            # warn_if_cache_too_small(name, arr, max_cache_bytes, time_axis)  # TODO step 5: uncomment
+            # warn_if_time_chunks_misaligned(name, arr, var.dims)  # TODO step 6: uncomment
+            var._data = ChunkCachedArray(  # type: ignore[assignment]
+                arr, max_cache_bytes, time_axis=time_axis, parallel=parallel, prefetch=prefetch
             )
     return ds
 
@@ -89,15 +98,15 @@ class ChunkCachedArray(ExplicitlyIndexedNDArrayMixin):
         *,
         time_axis: int | None = None,
         parallel: bool = True,
-        prefecth: bool = True,
+        prefetch: bool = True,
     ) -> None:
         self.array = dask_array
         self.cache = ByteBoundedLRUCache(max_cache_bytes)
         self.time_axis = time_axis
         self.parallel = parallel
-        self.prefetch = prefecth and time_axis is not None # If no time_axis, then we don't know what to prefetch!
-        self._inflight: dict[tuple[int, ...], Future] = {} # Chunk key -> background download
-        self._time_direction = 1 # +1 for forward in time, -1 for backward; inferred from lookups
+        self.prefetch = prefetch and time_axis is not None  # If no time_axis, then we don't know what to prefetch!
+        self._inflight: dict[tuple[int, ...], Future] = {}  # Chunk key -> background download
+        self._time_direction = 1  # +1 for forward in time, -1 for backward; inferred from lookups
         self._last_time_blocks: tuple[int, int] | None = None
 
         # Precompute chunk boundaries per dimension.
@@ -172,10 +181,10 @@ class ChunkCachedArray(ExplicitlyIndexedNDArrayMixin):
         # Step 3: get every block this lookup needs. Keep a reference to each one, so a block that was a
         # cache hit can't be evicted by this lookup's own new blocks before we read it
         n_collected = self._collect_finished_prefetches()
-        groups = [] # (chunk key, positions of the points in that chunk)
-        blocks = {} # chunk key -> numpy array, for every block this lookup uses
-        arrived = {} # chunk key -> numpy array, for blocks that weren't cached yet
-        missing = {} # chunk key -> lazy dask block, to download now
+        groups = []  # (chunk key, positions of the points in that chunk)
+        blocks = {}  # chunk key -> numpy array, for every block this lookup uses
+        arrived = {}  # chunk key -> numpy array, for blocks that weren't cached yet
+        missing = {}  # chunk key -> lazy dask block, to download now
         for g in range(len(boundaries) - 1):
             grp_indices = sort_order[boundaries[g] : boundaries[g + 1]]
             key = tuple(int(chunk_ids[d, grp_indices[0]]) for d in range(ndim))
@@ -185,9 +194,9 @@ class ChunkCachedArray(ExplicitlyIndexedNDArrayMixin):
                 blocks[key] = chunk_data
             elif key in self._inflight:
                 future = self._inflight.pop(key)
-                if future.exception() is None: # waits for that background dl to finish
+                if future.exception() is None:  # waits for that background dl to finish
                     arrived[key] = future.result()[key]
-                else: # The background download failed
+                else:  # The background download failed
                     missing[key] = self.array.blocks[key]
             else:
                 missing[key] = self.array.blocks[key]
@@ -196,18 +205,24 @@ class ChunkCachedArray(ExplicitlyIndexedNDArrayMixin):
         for key, chunk_data in arrived.items():
             self.cache.put(key, chunk_data)
         blocks.update(arrived)
-        
+
         if arrived or n_collected:
             release_freed_memory()
         if self.prefetch:
             self._prefetch_next([key for key, _ in groups])
-            
+
         # Step 4: assemble the result from the blocks we hold
         out = np.empty(n_points, dtype=self.array.dtype)
         for key, grp_indices in groups:
             local_idx = tuple(local_indices[d, grp_indices] for d in range(ndim))
             out[grp_indices] = blocks[key][local_idx]
         return out.reshape(out_shape)
+
+    def _collect_finished_prefetches(self) -> int:
+        return 0  # TODO step 3
+
+    def _prefetch_next(self, keys: list[tuple[int, ...]]) -> None:
+        pass  # TODO step 3
 
     # --- ExplicitlyIndexed protocol ---
 

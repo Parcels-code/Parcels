@@ -194,7 +194,9 @@ class FieldSet:
             model.to_windowed_arrays(max_levels=max_levels)
         return self
 
-    def to_chunk_cached_arrays(self, *, max_cache_bytes: int = 600_000_000, parallel: bool = True, prefetch: bool = True):
+    def to_chunk_cached_arrays(
+        self, *, max_cache_bytes: int = 600_000_000, parallel: bool = True, prefetch: bool = True
+    ):
         """Wrap dask-backed field data in chunk-level LRU caches.
 
         Opt-in optimization that replaces each dask-backed data variable's

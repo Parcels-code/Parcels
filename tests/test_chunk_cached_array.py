@@ -1,17 +1,19 @@
 import dask.array as da
 import numpy as np
 import pytest
+import xarray as xr
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from xarray.core.indexing import NumpyIndexingAdapter, VectorizedIndexer
 
 import parcels._strategies.chunk_cached_array as ccast
-from parcels._chunk_cached_array import ChunkCachedArray
+from parcels._chunk_cached_array import ChunkCachedArray, wrap_dataset
 
 
 def _expected_vindex(cca: ChunkCachedArray, indexer: VectorizedIndexer) -> np.ndarray:
     """Reference result for vectorized indexing, using xarray's numpy backend."""
     return NumpyIndexingAdapter(cca.array.compute()).vindex[indexer]
+
 
 def _counting_array(data, chunks, reads):
     """A dask array that counts how often a source block is read."""
@@ -140,7 +142,9 @@ def test_vindex_out_of_bounds_raises_index_error(args):
     with pytest.raises(IndexError):
         cca.vindex[indexer]
 
+
 # --- Parallelization ---
+
 
 @pytest.mark.parametrize("parallel", [True, False])
 def test_vindex_when_cache_holds_part_of_one_lookup(parallel):
@@ -164,7 +168,9 @@ def test_parallel_fetch_runs_shared_reads_once():
     cca._raw_vindex(np.array([0, 0]), np.array([0, 0]), np.array([0, 30]))
     assert reads["n"] == 1
 
+
 # --- wrap_dataset ---
+
 
 def test_wrap_dataset_culls_graph_and_keeps_values():
     """Like a Copernicus product: the source covers far more time than we use."""
