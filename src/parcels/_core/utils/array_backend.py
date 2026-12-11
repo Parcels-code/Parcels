@@ -3,7 +3,7 @@
 In order to get support from multiple libraries, we use NumPy dispatch, this way ``np.`` can be used throughout the
 Parcels' core. However, for code that creates arrays this doesn't work since ``np.zeros``, ``np.full``, ``np.asarray``,
 etc. all return Numpy arrays. We solve this problem by providing an ``array_namespace`` function, which allows array
-creation sites to query which array namespace nearby data is in. This will then return either ``array_api_compat.numpy``
+creation functions and methods to query which array namespace nearby data is in. This will then return either ``array_api_compat.numpy``
 or ``array_api_compat.cupy`` modules, whose functions can then be used to create arrays.
 
 This framework means that Parcels does not manage whether data is on the host vs device. However, when creating
@@ -31,13 +31,14 @@ def is_array(value: Any) -> bool:
 def array_namespace(*values: Any) -> ModuleType:
     """Determines the Array API compatible namespace of the arrays among ``values``, from ``array_api_compat``.
 
-    ``array_api_compat.numpy`` for NumPy arrays, ``array_api_compat.cupy`` for CuPy arrays and
-    ``array_api_compat.dask.array`` for dask arrays.
+    - ``array_api_compat.numpy`` for NumPy arrays
+    - ``array_api_compat.cupy`` for CuPy arrays
+    - ``array_api_compat.dask.array`` for dask arrays.
 
     Raises
     ------
     TypeError
-        If an array is of a library other than NumPy, CuPy and dask, or if the arrays are of more than one library.
+        If an array is of a library other than NumPy, CuPy or Dask; or if the arrays are of more than one library.
     """
     namespace: ModuleType | None = None
     for value in values:
@@ -70,7 +71,7 @@ def _supported_array_namespace(array: Any) -> ModuleType:
     if not is_supported_array:
         array_type = type(array)
         raise TypeError(
-            f"array_namespace takes NumPy, CuPy and dask arrays, but got an array of type "
+            f"array_namespace takes NumPy, CuPy and Dask arrays, but got an array of type "
             f"{array_type.__module__}.{array_type.__qualname__}. Hold the field data of the dataset in NumPy or CuPy "
             "arrays."
         )
@@ -91,4 +92,9 @@ def to_numpy(array: Any) -> np.ndarray:
         array = array.compute()
     if array_namespace(array) is array_api_compat.numpy:
         return np.asarray(array)
-    return np.from_dlpack(array, device="cpu")
+    elif array_namespace(array) is array_api_compat.cupy:
+        return np.from_dlpack(array, device="cpu")
+    else:
+        raise TypeError(
+                f"array must be either a NumPy, CuPy, or Dask array, got {type(array)}"
+                )
