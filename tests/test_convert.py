@@ -542,6 +542,8 @@ def test_mom5_to_sgrid():
     fieldset = FieldSet.from_sgrid_conventions(ds)
     assert isinstance(fieldset.UVW.interp_method, parcels.interpolators.BGrid_Velocity)
     assert isinstance(fieldset.UV.interp_method, parcels.interpolators.BGrid_Velocity)
+    assert isinstance(fieldset.T.interp_method, parcels.interpolators.CGrid_Tracer)
+    assert isinstance(fieldset.W.interp_method, parcels.interpolators.XLinear)
 
 
 def test_mom5_to_sgrid_2d():

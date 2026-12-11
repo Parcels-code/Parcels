@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from enum import IntEnum
 from typing import TYPE_CHECKING
 
@@ -35,8 +36,14 @@ class BaseGrid(ABC):
 
     @abstractmethod
     def search(
-        self, z: float, y: float, x: float, ei=None, ti=None, tau=None
-    ) -> dict[str, tuple[int, float | np.ndarray]]:
+        self,
+        z: np.ndarray,
+        y: np.ndarray,
+        x: np.ndarray,
+        ei: np.ndarray | None = None,
+        ti: np.ndarray | None = None,
+        tau: np.ndarray | None = None,
+    ) -> dict[str, dict[str, np.ndarray]]:
         """
         Perform a spatial (and optionally vertical) search to locate the grid element
         that contains a given point (x, y, z).
@@ -128,7 +135,7 @@ class BaseGrid(ABC):
         indices = np.array([axis_indices[axis] for axis in self.axes], dtype=int)
         return _ravel(dims, indices)
 
-    def unravel_index(self, ei: int) -> dict[str, np.ndarray]:
+    def unravel_index(self, ei: np.ndarray) -> dict[str, np.ndarray]:
         """
         Convert a single encoded index (ei) back to a dictionary of axis indices.
 
@@ -164,7 +171,7 @@ class BaseGrid(ABC):
 
     @property
     @abstractmethod
-    def axes(self) -> list[str]:
+    def axes(self) -> Sequence[str]:
         """
         Return a list of axis names that are part of this grid.
 

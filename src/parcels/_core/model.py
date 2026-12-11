@@ -25,6 +25,7 @@ from parcels._logger import logger
 from parcels._python import NOTSET, NotSetType
 from parcels.interpolators import (
     BGrid_Velocity,
+    CGrid_Tracer,
     CGrid_Velocity,
     ScalarInterpolator,
     Ux_Velocity,
@@ -180,10 +181,10 @@ class StructuredModelData(ModelData):
             if interp_method is None:
                 if _is_bgrid(self.data, self.grid.sgrid_metadata, components):
                     interp_method = BGrid_Velocity()
-                elif _is_agrid(self.data, u=components[0], v=components[1]):
-                    interp_method = XLinear_Velocity()
-                else:
+                elif _is_cgrid(self.data, u=components[0], v=components[1]):
                     interp_method = CGrid_Velocity()
+                else:
+                    interp_method = XLinear_Velocity()
 
             component_fields = [single_fields[name] for name in components]
             vector_fields[vfield_name] = VectorField(vfield_name, *component_fields, interp_method=interp_method)  # type:ignore[misc,arg-type]
@@ -241,7 +242,7 @@ class StructuredModelData(ModelData):
         model._fields = model.construct_fields()
         for f in model._fields:
             if isinstance(f, Field):
-                f.interp_method = XLinear()
+                f.interp_method = _select_xinterpolator(model, model.data[f.name])()
         return model
 
 
@@ -494,6 +495,15 @@ def _discover_ux_U_and_V(ds: ux.UxDataset) -> ux.UxDataset:
     return ds
 
 
+def _select_xinterpolator(model: StructuredModelData, da: xr.DataArray) -> type[ScalarInterpolator]:
+    """Selects CGrid_Tracer for non-velocity fields at the cell centres, and XLinear for all other fields"""
+    x, y = model.grid.sgrid_metadata.face_dimensions
+    vector_components = {c for components in model.vector_field_components.values() for c in components}
+    if da.name not in vector_components and {x.face, y.face} <= set(da.dims):
+        return CGrid_Tracer
+    return XLinear
+
+
 def _select_uxinterpolator(da: ux.UxDataArray):
     """Selects the appropriate uxarray interpolator for a given uxarray UxDataArray"""
     supported_uxinterp_mapping = {
@@ -569,10 +579,9 @@ def _is_bgrid(ds: xr.Dataset, metadata: sgrid.SGrid2DMetadata, components: Seque
     return uv_on_vertical_faces
 
 
-def _is_agrid(ds: xr.Dataset, u: str, v: str) -> bool:
-    # check if U and V are defined on the same dimensions
-    # if yes, interpret as A grid
-    return set(ds[u].dims) == set(ds[v].dims)
+def _is_cgrid(ds: xr.Dataset, u: str, v: str) -> bool:
+    # U and V on different dimensions means they are staggered, as on a C-grid
+    return set(ds[u].dims) != set(ds[v].dims)
 
 
 def _get_time_interval(data: xr.DataArray | ux.UxDataArray) -> TimeInterval | None:

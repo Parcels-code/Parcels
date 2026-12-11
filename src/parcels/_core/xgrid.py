@@ -1,6 +1,6 @@
 from collections.abc import Hashable, Sequence
 from functools import cached_property
-from typing import cast
+from typing import Any, Literal, cast, overload
 
 import numpy as np
 import numpy.typing as npt
@@ -12,12 +12,12 @@ import parcels._typing as ptyping
 from parcels._chunk_cached_array import ChunkCachedArray
 from parcels._core.basegrid import BaseGrid
 from parcels._core.index_search import _search_1d_array, _search_1d_columns, _search_indices_curvilinear_2d
-from parcels._core.mesh import BaseMesh
+from parcels._core.mesh import BaseMesh, is_spherical
 from parcels._sgrid.accessor import _get_dim_to_axis_mapping, get_dim_position
 from parcels.interpolators import VerticalCoordinateInterpolator, XVerticalCoordinateConstant, XVerticalCoordinateLinear
 
-_FIELD_DATA_ORDERING: Sequence[ptyping.XgcmAxisDirection] = "TZYX"
-_XGRID_AXES_ORDERING: Sequence[ptyping.XgridAxis] = "ZYX"
+_FIELD_DATA_ORDERING: tuple[ptyping.XgcmAxisDirection, ...] = ("T", "Z", "Y", "X")
+_XGRID_AXES_ORDERING: tuple[ptyping.XgridAxis, ...] = ("Z", "Y", "X")
 
 
 def get_cell_count_along_dim(ds: xr.Dataset, fnp: sgrid.FaceNodePadding) -> int:
@@ -54,6 +54,7 @@ def assert_all_field_dims_have_axis(da: xr.DataArray, metadata: sgrid.SGrid2DMet
 
     seen_axes: dict[str, str] = {}
     for ax, dim_name in ax_dims:
+        assert ax is not None
         if ax in seen_axes:
             raise ValueError(
                 f"Two dimensions ({dim_name!r} and {seen_axes[ax]!r}) provide values in the axis direction {ax!r}. "
@@ -123,7 +124,7 @@ class XGrid(BaseGrid):
         self._ds = model_data
         self.mesh = mesh
         self._spatialhash = None
-        self._z_interp_method = None
+        self._z_interp_method: VerticalCoordinateInterpolator | None = None
         ds = model_data
 
         axes = self.axes
@@ -176,7 +177,10 @@ class XGrid(BaseGrid):
         self._z_coord = _transpose_xfield_data_to_tzyx(self.z, self.sgrid_metadata)
 
         if is_dask_collection(self._z_coord.data):
-            self._z_coord.variable._data = ChunkCachedArray(self._z_coord.data, max_cache_bytes=600_000_000)
+            self._z_coord.variable._data = cast(
+                Any,
+                ChunkCachedArray(self._z_coord.data, max_cache_bytes=600_000_000),
+            )
 
         self.z_interp_method = XVerticalCoordinateLinear()
 
@@ -185,7 +189,7 @@ class XGrid(BaseGrid):
 
     @property
     def axes(self) -> list[ptyping.XgridAxis]:
-        return _get_xgrid_axes(self.sgrid_metadata, set(self._ds.dims))
+        return _get_xgrid_axes(self.sgrid_metadata, {str(dim) for dim in self._ds.dims})
 
     @property
     def z_interp_method(self) -> VerticalCoordinateInterpolator | None:
@@ -257,7 +261,7 @@ class XGrid(BaseGrid):
     @property
     def deg2m(self) -> float:
         """Metres per degree of arc for this grid's mesh."""
-        if self.mesh.is_spherical():
+        if is_spherical(self.mesh):
             return self.mesh.deg2m
         return 1.0
 
@@ -273,7 +277,19 @@ class XGrid(BaseGrid):
     def zdim(self) -> int:
         return self.get_axis_dim("Z")
 
-    def get_axis_dim(self, axis: ptyping.XgridAxis) -> int:
+    @overload
+    def get_axis_dim(self, axis: Literal["X"]) -> int: ...
+
+    @overload
+    def get_axis_dim(self, axis: Literal["Y"]) -> int: ...
+
+    @overload
+    def get_axis_dim(self, axis: Literal["Z"]) -> int: ...
+
+    @overload
+    def get_axis_dim(self, axis: str) -> int: ...
+
+    def get_axis_dim(self, axis: str) -> int:
         if axis not in self.axes:
             raise ValueError(f"Axis {axis!r} is not part of this grid. Available axes: {self.axes}")
 
@@ -327,7 +343,9 @@ class XGrid(BaseGrid):
         dim_to_axis = _get_dim_to_axis_mapping(self.sgrid_metadata)
         axis_to_var = {dim_to_axis[dim]: dim for dim in dims if dim in dim_to_axis}
         var_positions = {
-            axis: get_dim_position(self.sgrid_metadata, dim) for axis, dim in axis_to_var.items() if axis != "T"
+            axis: get_dim_position(self.sgrid_metadata, dim)
+            for axis, dim in axis_to_var.items()
+            if axis in ("X", "Y", "Z")
         }
         return {
             axis_to_var[axis]: _convert_center_pos_to_fpoint(
@@ -340,25 +358,42 @@ class XGrid(BaseGrid):
             if axis in axis_to_var
         }
 
-    def search(self, z, y, x, ei=None, ti=None, tau=None):
+    def search(
+        self,
+        z: np.ndarray,
+        y: np.ndarray,
+        x: np.ndarray,
+        ei: np.ndarray | None = None,
+        ti: np.ndarray | None = None,
+        tau: np.ndarray | None = None,
+    ) -> dict[str, dict[str, np.ndarray]]:
         ds = self._ds
+        x_coordinates: xr.DataArray | None = None
+        y_coordinates: xr.DataArray | None = None
         if self.sgrid_metadata.node_coordinates is not None:
             x_coordinate_name, y_coordinate_name = self.sgrid_metadata.node_coordinates
             x_coordinates = ds[x_coordinate_name]
             y_coordinates = ds[y_coordinate_name]
 
+        yi: np.ndarray | None
+        xi: np.ndarray | None
+        eta: np.ndarray
+        xsi: np.ndarray
         if "X" not in self.axes or x_coordinates is None or x_coordinates.ndim == 1:
             if "Y" in self.axes:
+                assert y_coordinates is not None
                 yi, eta = _search_1d_array(y_coordinates.values, y)
             else:
                 yi, eta = np.zeros(y.shape, dtype=int), np.zeros(y.shape, dtype=float)
 
             if "X" in self.axes:
+                assert x_coordinates is not None
                 xi, xsi = _search_1d_array(x_coordinates.values, x)
             else:
                 xi, xsi = np.zeros(x.shape, dtype=int), np.zeros(x.shape, dtype=float)
         elif x_coordinates is not None and x_coordinates.ndim == 2:
-            yi, xi = None, None
+            yi = None
+            xi = None
             if ei is not None:
                 axis_indices = self.unravel_index(ei)
                 xi = axis_indices.get("X")
@@ -375,23 +410,42 @@ class XGrid(BaseGrid):
         else:
             zi, zeta = np.zeros(z.shape, dtype=int), np.zeros(z.shape, dtype=float)
 
+        assert yi is not None
+        assert xi is not None
         return {
             "Z": {"index": zi, "bcoord": zeta},
             "Y": {"index": yi, "bcoord": eta},
             "X": {"index": xi, "bcoord": xsi},
         }
 
-    def _search_time_varying_z(self, z, ti, tau, yi, eta, xi, xsi):
+    def _search_time_varying_z(
+        self,
+        z: np.ndarray,
+        ti: np.ndarray | None,
+        tau: np.ndarray | None,
+        yi: np.ndarray | None,
+        eta: np.ndarray,
+        xi: np.ndarray | None,
+        xsi: np.ndarray,
+    ) -> tuple[np.ndarray, np.ndarray]:
         """Vertical search of each particle in the z column built by the grid's z_interp_method."""
+        assert yi is not None
+        assert xi is not None
         found = (yi >= 0) & (xi >= 0)
+        ti_array = np.asarray(ti if ti is not None else 0)
+        tau_array = np.asarray(tau if tau is not None else 0.0)
         grid_positions = {
-            "T": {"index": np.broadcast_to(ti, yi.shape)[found], "bcoord": np.broadcast_to(tau, yi.shape)[found]},
+            "T": {
+                "index": np.broadcast_to(ti_array, yi.shape)[found],
+                "bcoord": np.broadcast_to(tau_array, yi.shape)[found],
+            },
             "Y": {"index": yi[found], "bcoord": eta[found]},
             "X": {"index": xi[found], "bcoord": xsi[found]},
         }
 
         # Particles outside the grid are given a NaN z column for vertical searching
         columns = np.full((yi.size, self.z.shape[1]), np.nan)
+        assert self.z_interp_method is not None
         columns[found] = self.z_interp_method.columns(grid_positions, self)
         zi, zeta = _search_1d_columns(columns, z)
 
@@ -443,14 +497,14 @@ class XGrid(BaseGrid):
         for dim in dims:
             axis = dim_to_axis.get(str(dim))
             if axis in self.axes:
-                result[cast(ptyping.XgridAxis, axis)] = str(dim)
+                result[axis] = str(dim)
         return result
 
 
 def get_axis_from_dim_name(metadata: sgrid.SGrid2DMetadata, dim: Hashable) -> ptyping.XgcmAxisDirection | None:
     """For a given dimension name in a grid, returns the direction axis it is on."""
     dim_to_axis = _get_dim_to_axis_mapping(metadata) | {"time": "T"}
-    return dim_to_axis.get(str(dim))
+    return cast(ptyping.XgcmAxisDirection | None, dim_to_axis.get(str(dim)))
 
 
 def assert_all_dimensions_correspond_with_axis(da: xr.DataArray, metadata: sgrid.SGrid2DMetadata) -> None:

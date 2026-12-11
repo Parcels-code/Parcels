@@ -125,8 +125,8 @@ def test_xgrid_uses_sgrid_node_coordinate_names(ds):
     else:
         y = np.array([grid.lat[1, 1]])
         x = np.array([grid.lon[1, 1]])
-    result = grid.search(0, y, x)
-    reference_result = reference_grid.search(0, y, x)
+    result = grid.search(np.array([0.0]), y, x)
+    reference_result = reference_grid.search(np.array([0.0]), y, x)
     for axis in ("X", "Y"):
         np.testing.assert_array_equal(result[axis]["index"], reference_result[axis]["index"])
         np.testing.assert_allclose(result[axis]["bcoord"], reference_result[axis]["bcoord"])
@@ -255,7 +255,15 @@ def test_vertical1D_field(ds):
     fieldset = FieldSet.from_sgrid_conventions(ds)
     field = fieldset.z1d
 
-    np.testing.assert_almost_equal(field.eval(np.timedelta64(0, "s"), 0.45, 0, 0), np.array([4.5]))
+    np.testing.assert_almost_equal(
+        field.eval(
+            np.array([np.timedelta64(0, "s")]),
+            np.array([0.45]),
+            np.array([0]),
+            np.array([0]),
+        ),
+        np.array([4.5]),
+    )
 
 
 def test_time1D_field():
@@ -265,7 +273,15 @@ def test_time1D_field():
 
     field = FieldSet.from_sgrid_conventions(ds).data_g
     time = timedelta_to_float(np.datetime64("2000-01-10T12:00:00") - field.time_interval.left)
-    assert field.eval(time, -20, 5, 6) == 9.5
+    assert (
+        field.eval(
+            np.array([time]),
+            np.array([-20]),
+            np.array([5]),
+            np.array([6]),
+        )
+        == 9.5
+    )
 
 
 @pytest.mark.parametrize(
@@ -286,7 +302,12 @@ def test_xgrid_search_cpoints(ds):
             axis_indices = {"Z": 0, "Y": yi, "X": xi}
 
             lat, lon = lat_array[yi, xi], lon_array[yi, xi]
-            axis_indices_bcoords = grid.search(0, np.atleast_1d(lat), np.atleast_1d(lon), ei=None)
+            axis_indices_bcoords = grid.search(
+                np.array([0.0]),
+                np.atleast_1d(lat),
+                np.atleast_1d(lon),
+                ei=None,
+            )
             axis_indices_test = {k: v["index"] for k, v in axis_indices_bcoords.items() if k in axis_indices}
             assert axis_indices == axis_indices_test
 
@@ -324,10 +345,10 @@ SEARCH_1D_FUNCTIONS = [
 @pytest.mark.parametrize(
     "array, x, expected_xi, expected_xsi",
     [
-        (np.array([1, 2, 3, 4, 5]), (1.1, 2.1), (0, 1), (0.1, 0.1)),
-        (np.array([1, 2, 3, 4, 5]), 2.1, 1, 0.1),
-        (np.array([1, 2, 3, 4, 5]), 3.1, 2, 0.1),
-        (np.array([1, 2, 3, 4, 5]), 4.5, 3, 0.5),
+        (np.array([1, 2, 3, 4, 5]), np.array([1.1, 2.1]), np.array([0, 1]), np.array([0.1, 0.1])),
+        (np.array([1, 2, 3, 4, 5]), np.array([2.1]), np.array([1]), np.array([0.1])),
+        (np.array([1, 2, 3, 4, 5]), np.array([3.1]), np.array([2]), np.array([0.1])),
+        (np.array([1, 2, 3, 4, 5]), np.array([4.5]), np.array([3]), np.array([0.5])),
     ],
 )
 def test_search_1d_array(search_1d, array, x, expected_xi, expected_xsi):
@@ -340,8 +361,8 @@ def test_search_1d_array(search_1d, array, x, expected_xi, expected_xsi):
 @pytest.mark.parametrize(
     "array, x, expected_xi",
     [
-        (np.array([1, 2, 3, 4, 5]), -0.1, LEFT_OUT_OF_BOUNDS),
-        (np.array([1, 2, 3, 4, 5]), 6.5, RIGHT_OUT_OF_BOUNDS),
+        (np.array([1, 2, 3, 4, 5]), np.array([-0.1]), LEFT_OUT_OF_BOUNDS),
+        (np.array([1, 2, 3, 4, 5]), np.array([6.5]), RIGHT_OUT_OF_BOUNDS),
     ],
 )
 def test_search_1d_array_out_of_bounds(search_1d, array, x, expected_xi):
@@ -353,8 +374,8 @@ def test_search_1d_array_out_of_bounds(search_1d, array, x, expected_xi):
 @pytest.mark.parametrize(
     "array, x, expected_xi",
     [
-        (np.array([1, 2, 3, 4, 5]), (-0.1, 2.5), (LEFT_OUT_OF_BOUNDS, 1)),
-        (np.array([1, 2, 3, 4, 5]), (6.5, 1), (RIGHT_OUT_OF_BOUNDS, 0)),
+        (np.array([1, 2, 3, 4, 5]), np.array([-0.1, 2.5]), (LEFT_OUT_OF_BOUNDS, 1)),
+        (np.array([1, 2, 3, 4, 5]), np.array([6.5, 1]), (RIGHT_OUT_OF_BOUNDS, 0)),
     ],
 )
 def test_search_1d_array_some_out_of_bounds(search_1d, array, x, expected_xi):
@@ -413,7 +434,7 @@ def test_xgrid_localise_zero_position(ds, da_name, expected):
     grid = fieldset.models[0].grid
 
     da = ds[da_name]
-    position = grid.search(0, 0, 0)
+    position = grid.search(np.array([0.0]), np.array([0.0]), np.array([0.0]))
 
     local_position = grid.localise(position, da.dims)
     assert local_position.keys() == expected.keys()
