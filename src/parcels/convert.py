@@ -242,7 +242,7 @@ def _rename_nemo_depth_dims(ds: xr.Dataset) -> xr.Dataset:
     return ds
 
 
-def _maybe_rename_coords(ds: xr.Dataset, axis_varnames: dict[XgcmAxisDirection, str]):
+def _maybe_rename_coords(ds: xr.Dataset, axis_varnames: dict[str, str]):
     try:
         for axis, [coord] in ds.cf.axes.items():
             ds = ds.rename({coord: axis_varnames[axis]})
