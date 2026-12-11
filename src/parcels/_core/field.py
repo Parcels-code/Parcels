@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Sequence
-from datetime import datetime
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -147,16 +146,15 @@ class Field:
                 stacklevel=2,
             )
 
-    def eval(self, t: datetime, z, y, x, particles=None):
+    def eval(self, t: np.ndarray, z: np.ndarray, y: np.ndarray, x: np.ndarray, particles=None):
         """Interpolate field values in space and time.
 
         Parameters
         ----------
-        t : float or array-like
+        t : np.ndarray
             Time(s) at which to sample the field.
-        z, y, x : scalar or array-like
+        z, y, x : np.ndarray
             Vertical (z), latitudinal (y) and longitudinal (x) positions to sample.
-            Inputs are promoted to 1-D arrays internally.
         particles : ParticleSet, optional
             If provided, used to associate results with particle indices and to
             update particle state and element indices. Defaults to None.
@@ -176,10 +174,6 @@ class Field:
             _ei = None
         else:
             _ei = particles.ei[:, self.igrid]
-        z = np.atleast_1d(z)
-        y = np.atleast_1d(y)
-        x = np.atleast_1d(x)
-
         particle_positions, grid_positions = _get_positions(self, t, z, y, x, particles, _ei)
 
         value = self.interp_method.interp(particle_positions, grid_positions, self)
@@ -193,9 +187,26 @@ class Field:
         self._check_velocitysampling()
         try:
             if isinstance(key, (ParticleSetView, ParticleSet)):
-                return self.eval(key.t, key.z, key.y, key.x, key)
+                if isinstance(key, ParticleSetView):
+                    t = key._data["t"][key._index]
+                    z = key._data["z"][key._index]
+                    y = key._data["y"][key._index]
+                    x = key._data["x"][key._index]
+                else:
+                    t, z, y, x = key.t, key.z, key.y, key.x
+                return self.eval(np.asarray(t), np.asarray(z), np.asarray(y), np.asarray(x), key)
             else:
-                return self.eval(*key)
+                if isinstance(key[-1], (ParticleSetView, ParticleSet)):
+                    particles = key[-1]
+                    t, z, y, x = (np.atleast_1d(value) for value in key[:4])
+                    return self.eval(
+                        t,
+                        z,
+                        y,
+                        x,
+                        particles,
+                    )
+                return self.eval(*(np.atleast_1d(value) for value in key))
         except tuple(AllParcelsErrorCodes.keys()) as error:
             return _deal_with_errors(error, key, vector_type=None)
 
@@ -258,16 +269,15 @@ class VectorField:
     def igrid(self):
         return self.U.igrid
 
-    def eval(self, t: datetime, z, y, x, particles=None):
+    def eval(self, t: np.ndarray, z: np.ndarray, y: np.ndarray, x: np.ndarray, particles=None):
         """Interpolate vectorfield values in space and time.
 
         Parameters
         ----------
-        t : float or array-like
+        t : np.ndarray
             Time(s) at which to sample the field.
-        z, y, x : scalar or array-like
+        z, y, x : np.ndarray
             Vertical (z), latitudinal (y) and longitudinal (x) positions to sample.
-            Inputs are promoted to 1-D arrays internally.
         particles : ParticleSet, optional
             If provided, used to associate results with particle indices and to
             update particle state and element indices. Defaults to None.
@@ -288,10 +298,6 @@ class VectorField:
             _ei = None
         else:
             _ei = particles.ei[:, self.igrid]
-        z = np.atleast_1d(z)
-        y = np.atleast_1d(y)
-        x = np.atleast_1d(x)
-
         particle_positions, grid_positions = _get_positions(self.U, t, z, y, x, particles, _ei)
 
         (u, v, w) = self.interp_method.interp(particle_positions, grid_positions, self)
@@ -308,9 +314,20 @@ class VectorField:
     def __getitem__(self, key):
         try:
             if isinstance(key, (ParticleSetView, ParticleSet)):
-                return self.eval(key.t, key.z, key.y, key.x, key)
+                if isinstance(key, ParticleSetView):
+                    t = key._data["t"][key._index]
+                    z = key._data["z"][key._index]
+                    y = key._data["y"][key._index]
+                    x = key._data["x"][key._index]
+                else:
+                    t, z, y, x = key.t, key.z, key.y, key.x
+                return self.eval(np.asarray(t), np.asarray(z), np.asarray(y), np.asarray(x), key)
             else:
-                return self.eval(*key)
+                if isinstance(key[-1], (ParticleSetView, ParticleSet)):
+                    particles = key[-1]
+                    t, z, y, x = (np.atleast_1d(value) for value in key[:4])
+                    return self.eval(t, z, y, x, particles)
+                return self.eval(*(np.atleast_1d(value) for value in key))
         except tuple(AllParcelsErrorCodes.keys()) as error:
             return _deal_with_errors(error, key, vector_type=self.vector_type)
 
@@ -404,7 +421,15 @@ def _assert_same_time_interval(fields: Sequence[Field]) -> None:
             )
 
 
-def _get_positions(field: Field, t, z, y, x, particles, _ei) -> tuple[dict, dict]:
+def _get_positions(
+    field: Field,
+    t: np.ndarray,
+    z: np.ndarray,
+    y: np.ndarray,
+    x: np.ndarray,
+    particles: ParticleSet | ParticleSetView | None,
+    _ei: np.ndarray | None,
+) -> tuple[dict, dict]:
     """Initialize and populate particle_positions and grid_positions dictionaries"""
     if np.any(np.isnan(t)):
         nan_indices = np.where(np.isnan(t))[0]

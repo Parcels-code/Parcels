@@ -255,7 +255,15 @@ def test_vertical1D_field(ds):
     fieldset = FieldSet.from_sgrid_conventions(ds)
     field = fieldset.z1d
 
-    np.testing.assert_almost_equal(field.eval(np.timedelta64(0, "s"), 0.45, 0, 0), np.array([4.5]))
+    np.testing.assert_almost_equal(
+        field.eval(
+            np.array([np.timedelta64(0, "s")]),
+            np.array([0.45]),
+            np.array([0]),
+            np.array([0]),
+        ),
+        np.array([4.5]),
+    )
 
 
 def test_time1D_field():
@@ -265,7 +273,15 @@ def test_time1D_field():
 
     field = FieldSet.from_sgrid_conventions(ds).data_g
     time = timedelta_to_float(np.datetime64("2000-01-10T12:00:00") - field.time_interval.left)
-    assert field.eval(time, -20, 5, 6) == 9.5
+    assert (
+        field.eval(
+            np.array([time]),
+            np.array([-20]),
+            np.array([5]),
+            np.array([6]),
+        )
+        == 9.5
+    )
 
 
 @pytest.mark.parametrize(

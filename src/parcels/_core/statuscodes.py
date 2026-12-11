@@ -109,7 +109,7 @@ class OutsideTimeInterval(RuntimeError):
         super().__init__(message)
 
 
-def _raise_outside_time_interval_error(time: float | np.ndarray, field=None):
+def _raise_outside_time_interval_error(time: np.ndarray, field=None):
     raise OutsideTimeInterval(time, field)
 
 
