@@ -181,3 +181,48 @@ def test_wrap_dataset_culls_graph_and_keeps_values():
     arr = wrapped.variables["U"]._data.array
     assert len(arr.__dask_graph__()) < len(ds.U.data.__dask_graph__())  # culled
     np.testing.assert_array_equal(arr.compute(), data[:4])
+
+# --- prefetching ---
+
+def _time_blocks_held(cca, time_indices):
+    """Look up one point per time index; return the time blocks then cached or downloading."""
+    for t in time_indices:
+        cca._raw_vindex(np.array([t]), np.array([0]), np.array([0]))
+    return {k[0] for k in cca._inflight} | {k[0] for k in cca.cache._cache}
+
+
+def test_prefetch_follows_time_forward():
+    data = np.random.default_rng(0).random((12, 4, 4)).astype("float32")
+    cca = ChunkCachedArray(da.from_array(data, chunks=(2, 4, 4)), 10**9, time_axis=0, prefetch=True)
+    held = _time_blocks_held(cca, [0, 2, 4])  # time blocks 0, 1, 2
+    assert 3 in held  # the next block, going forward, was fetched ahead
+
+
+def test_prefetch_follows_time_backward():
+    data = np.random.default_rng(0).random((12, 4, 4)).astype("float32")
+    cca = ChunkCachedArray(da.from_array(data, chunks=(2, 4, 4)), 10**9, time_axis=0, prefetch=True)
+    held = _time_blocks_held(cca, [11, 9, 7])  # time blocks 5, 4, 3
+    assert 2 in held  # the next block, going backward, was fetched ahead
+
+
+def test_no_prefetch_without_time_axis():
+    cca = ChunkCachedArray(da.zeros((4, 4), chunks=2), 10**9, time_axis=None, prefetch=True)
+    cca._raw_vindex(np.array([0]), np.array([0]))
+    assert not cca._inflight
+
+
+def test_failed_prefetch_is_raised_when_block_is_needed():
+    data = np.zeros((4, 2), dtype="float32")
+    calls = {"n": 0}
+
+    def fail_on_block_1(block, block_info=None):
+        if block_info[0]["chunk-location"][0] == 1:
+            calls["n"] += 1
+            raise OSError("network down")
+        return block
+
+    arr = da.from_array(data, chunks=(2, 2)).map_blocks(fail_on_block_1, dtype="float32")
+    cca = ChunkCachedArray(arr, 10**9, time_axis=0, prefetch=True)
+    cca._raw_vindex(np.array([0]), np.array([0]))  # starts prefetching block 1, which fails
+    with pytest.raises(OSError, match="network down"):
+        cca._raw_vindex(np.array([2]), np.array([0]))  # needs block 1: retried in the foreground, raises

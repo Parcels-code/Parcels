@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from concurrent.futures import Future
+from concurrent.futures import Future, ThreadPoolExecutor
 from typing import TYPE_CHECKING
 
 import dask
@@ -14,6 +14,14 @@ if TYPE_CHECKING:
     import dask.array
     import xarray as xr
 
+_PREFETCH_POOL: ThreadPoolExecutor | None = None
+
+def _prefetch_pool() -> ThreadPoolExecutor:
+    """One small pool for all chunk caches"""
+    global _PREFETCH_POOL
+    if _PREFETCH_POOL is None:
+        _PREFETCH_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="parcels-prefetch")
+    return _PREFETCH_POOL
 
 def _compute_blocks(
     blocks: dict[tuple[int, ...], dask.array.Array], *, parallel: bool
@@ -219,10 +227,38 @@ class ChunkCachedArray(ExplicitlyIndexedNDArrayMixin):
         return out.reshape(out_shape)
 
     def _collect_finished_prefetches(self) -> int:
-        return 0  # TODO step 3
+        """Move finished background downloads into the cache. Returns how many"""
+        n = 0
+        for key, future in list(self._inflight.items()):
+            if future.done():
+                del self._inflight[key]
+                if future.exception() is None: # Failed ones are fetched again when needed
+                    self.cache.put(key, future.result()[key])
+                    n += 1
+        return n
 
     def _prefetch_next(self, keys: list[tuple[int, ...]]) -> None:
-        pass  # TODO step 3
+        """Start downloading, in the background, the next time block of every block this lookup used"""
+        t = self.time_axis
+        lo, hi = min(k[t] for k in keys), max(k[t] for k in keys)
+        if self._last_time_blocks is not None: # Infer the direction of time from successive lookups
+            if hi > self._last_time_blocks[1]:
+                self._time_direction = 1
+            elif lo < self._last_time_blocks[0]:
+                self._time_direction = -1
+        self._last_time_blocks = (lo, hi)
+        
+        ahead = {}
+        for key in keys:
+            nxt = list(key)
+            nxt[t] += self._time_direction
+            nxt = tuple(nxt)
+            if 0 <= nxt[t] < self.array.numblocks[t] and nxt not in self._inflight and nxt not in self.cache:
+                ahead[nxt] = self.array.blocks[nxt]
+        if ahead:
+            future = _prefetch_pool().submit(_compute_blocks, ahead, parallel=self.parallel)
+            for key in ahead: # One background job for the batch
+                self._inflight[key] = future
 
     # --- ExplicitlyIndexed protocol ---
 
