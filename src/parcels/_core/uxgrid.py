@@ -157,7 +157,7 @@ class UxGrid(BaseGrid):
         z: npt.NDArray[Any],
         y: npt.NDArray[Any],
         x: npt.NDArray[Any],
-        ei: npt.NDArray[Any] | None = None,
+        ei: np.ndarray | None = None,
         ti: npt.NDArray[Any] | None = None,
         tau: npt.NDArray[Any] | None = None,
         tol: float = 1e-6,
@@ -190,7 +190,7 @@ class UxGrid(BaseGrid):
         """
         if np.any(ei):
             assert ei is not None
-            indices = self.unravel_index(np.asarray(ei))
+            indices = self.unravel_index(ei)
             fi = indices.get("FACE")
             assert fi is not None
             is_in_cell, coords = uxgrid_point_in_cell(self, y, x, fi, fi)

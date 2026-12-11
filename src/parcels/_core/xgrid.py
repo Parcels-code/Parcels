@@ -351,7 +351,7 @@ class XGrid(BaseGrid):
         z: np.ndarray,
         y: np.ndarray,
         x: np.ndarray,
-        ei: npt.ArrayLike | None = None,
+        ei: np.ndarray | None = None,
         ti: npt.ArrayLike | None = None,
         tau: npt.ArrayLike | None = None,
     ) -> dict[str, dict[str, np.ndarray]]:
@@ -383,7 +383,7 @@ class XGrid(BaseGrid):
             yi = None
             xi = None
             if ei is not None:
-                axis_indices = self.unravel_index(np.asarray(ei))
+                axis_indices = self.unravel_index(ei)
                 xi = axis_indices.get("X")
                 yi = axis_indices.get("Y")
 

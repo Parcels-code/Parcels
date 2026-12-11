@@ -39,7 +39,7 @@ class BaseGrid(ABC):
         z: np.ndarray,
         y: np.ndarray,
         x: np.ndarray,
-        ei=None,
+        ei: np.ndarray | None = None,
         ti=None,
         tau=None,
     ) -> dict[str, dict[str, np.ndarray]]:
@@ -134,7 +134,7 @@ class BaseGrid(ABC):
         indices = np.array([axis_indices[axis] for axis in self.axes], dtype=int)
         return _ravel(dims, indices)
 
-    def unravel_index(self, ei: int | np.ndarray) -> dict[str, np.ndarray]:
+    def unravel_index(self, ei: np.ndarray) -> dict[str, np.ndarray]:
         """
         Convert a single encoded index (ei) back to a dictionary of axis indices.
 
