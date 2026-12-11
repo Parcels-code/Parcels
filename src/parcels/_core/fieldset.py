@@ -114,9 +114,8 @@ class FieldSet:
 
     def __getattr__(self, name: str) -> Any:
         """Get the field by name. If the field is not found, check if it's a context variable."""
-        fields = self.fields
-        if name in fields:
-            return fields[name]
+        if name in self.fields:
+            return self.fields[name]
         elif name in self.context:
             return self.context[name]
         else:

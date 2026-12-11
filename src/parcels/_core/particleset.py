@@ -295,8 +295,7 @@ class ParticleSet:
         for i, grid in enumerate(self.fieldset.gridset):
             grid_positions = grid.search(self.z, self.y, self.x)
             axes = ("Z", "FACE") if isinstance(grid, UxGrid) else ("X", "Y", "Z")
-            positions = grid_positions
-            self._data["ei"][:, i] = grid.ravel_index({axis: positions[axis]["index"] for axis in axes})
+            self._data["ei"][:, i] = grid.ravel_index({axis: grid_positions[axis]["index"] for axis in axes})
 
     @classmethod
     def from_particlefile(cls, fieldset, pclass, filename, restart=True, restarttime=None, **kwargs):
@@ -402,7 +401,7 @@ class ParticleSet:
         _warn_outputdt_release_desync(outputdt, start_time, self._data["t"][:])
 
         # Set up pbar
-        if output_file:
+        if output_file and outputdt:
             logger.info(f"Output files are stored in {output_file.path}")
 
         if verbose_progress:
@@ -416,11 +415,10 @@ class ParticleSet:
             )
 
         next_output = None
-        if output_file:
+        if output_file and outputdt:
             # Write the initial condition
             output_file.write(self, start_time)
             # Increment the next_output
-            assert outputdt is not None
             next_output = start_time + outputdt * sign_dt
 
         time = start_time
@@ -435,11 +433,10 @@ class ParticleSet:
 
                 self._kernel.execute(self, endtime=next_time)
 
-                if next_output is not None:
+                if outputdt and next_output is not None:
                     if np.abs(next_time - next_output) < 0.001:
                         if output_file:
                             output_file.write(self, next_output)
-                        assert outputdt is not None
                         if np.isfinite(outputdt):
                             next_output += outputdt * sign_dt
 

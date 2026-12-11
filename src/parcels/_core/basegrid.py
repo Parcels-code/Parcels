@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from enum import IntEnum
 from typing import TYPE_CHECKING
 
@@ -170,7 +171,7 @@ class BaseGrid(ABC):
 
     @property
     @abstractmethod
-    def axes(self) -> list[str]:
+    def axes(self) -> Sequence[str]:
         """
         Return a list of axis names that are part of this grid.
 

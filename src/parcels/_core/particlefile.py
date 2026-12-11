@@ -276,14 +276,13 @@ def read_particlefile(path: PathLike, decode_times: bool = True) -> pl.DataFrame
         f"'t' column must be numeric, got {time_field.type}"
     )
 
-    time_field_metadata = time_field.metadata
+    assert time_field.metadata is not None
     try:
-        assert time_field_metadata is not None
-        assert b"units" in time_field_metadata
+        assert b"units" in time_field.metadata
     except AssertionError as e:
         raise ValueError(f"Could not find 'units' in the 't' column metadata for parquet {path=!r}.") from e
 
-    attrs = {k.decode(): v.decode() for k, v in time_field_metadata.items()}
+    attrs = {k.decode(): v.decode() for k, v in time_field.metadata.items()}
 
     df = pl.read_parquet(path)
     if not decode_times:

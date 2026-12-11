@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, cast, overload
 
 import numpy as np
 import numpy.typing as npt
@@ -111,8 +111,8 @@ class UxGrid(BaseGrid):
         return self.z.attrs["positive"]
 
     @property
-    def axes(self) -> list[str]:
-        return cast(list[str], ["Z", "FACE"])
+    def axes(self) -> list[_UXGRID_AXES]:
+        return ["Z", "FACE"]
 
     @property
     def z_interp_method(self) -> VerticalCoordinateInterpolator | None:
@@ -132,6 +132,15 @@ class UxGrid(BaseGrid):
         if isinstance(value, UxVerticalCoordinateConstantFace) and self.z.dims[-1] != "n_face":
             raise ValueError(f"UxVerticalCoordinateConstantFace needs z on the mesh faces, got dims {self.z.dims}")
         self._z_interp_method = value
+
+    @overload
+    def get_axis_dim(self, axis: Literal["Z"]) -> int: ...
+
+    @overload
+    def get_axis_dim(self, axis: Literal["FACE"]) -> int: ...
+
+    @overload
+    def get_axis_dim(self, axis: str) -> int: ...
 
     def get_axis_dim(self, axis: str) -> int:
         if axis not in self.axes:

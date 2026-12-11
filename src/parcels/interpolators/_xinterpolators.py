@@ -115,8 +115,8 @@ class XLinear(ScalarInterpolator):
 
     def interp(
         self,
-        particle_positions: ptyping.ParticlePositions,
-        grid_positions: ptyping.GridPositions,
+        particle_positions: dict[str, float | np.ndarray],
+        grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]],
         field: Field,
     ):
         """Trilinear interpolation on a regular grid."""
@@ -159,8 +159,8 @@ class XConstantField(ScalarInterpolator):
 
     def interp(
         self,
-        particle_positions: ptyping.ParticlePositions,
-        grid_positions: ptyping.GridPositions,
+        particle_positions: dict[str, float | np.ndarray],
+        grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]],
         field: Field,
     ):
         """Returning the single value of a Constant Field (with a size=(1,1,1,1) array)"""
@@ -172,8 +172,8 @@ class XLinear_Velocity(VectorInterpolator):  # noqa:  N801
 
     def interp(
         self,
-        particle_positions: ptyping.ParticlePositions,
-        grid_positions: ptyping.GridPositions,
+        particle_positions: dict[str, float | np.ndarray],
+        grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]],
         vectorfield: VectorField,
     ):
         """Trilinear interpolation on a regular grid for VectorFields of velocity."""
@@ -200,8 +200,8 @@ class CGrid_Velocity(VectorInterpolator):  # noqa:  N801
 
     def interp(
         self,
-        particle_positions: ptyping.ParticlePositions,
-        grid_positions: ptyping.GridPositions,
+        particle_positions: dict[str, float | np.ndarray],
+        grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]],
         vectorfield: VectorField,
     ):
         """
@@ -367,8 +367,8 @@ class BGrid_Velocity(VectorInterpolator):  # noqa:  N801
 
     def interp(
         self,
-        particle_positions: ptyping.ParticlePositions,
-        grid_positions: ptyping.GridPositions,
+        particle_positions: dict[str, float | np.ndarray],
+        grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]],
         vectorfield: VectorField,
     ):
         """Interpolation kernel for velocity fields on a B-Grid."""
@@ -452,8 +452,8 @@ class CGrid_Tracer(ScalarInterpolator):  # noqa:  N801
 
     def interp(
         self,
-        particle_positions: ptyping.ParticlePositions,
-        grid_positions: ptyping.GridPositions,
+        particle_positions: dict[str, float | np.ndarray],
+        grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]],
         field: Field,
     ):
         """Interpolation kernel for tracer fields on a C-Grid.
@@ -497,8 +497,8 @@ class CGrid_Tracer(ScalarInterpolator):  # noqa:  N801
 
 
 def _Spatialslip(
-    particle_positions: ptyping.ParticlePositions,
-    grid_positions: ptyping.GridPositions,
+    particle_positions: dict[str, float | np.ndarray],
+    grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]],
     vectorfield: VectorField,
     a: float,
     b: float,
@@ -618,8 +618,8 @@ class XFreeslip(VectorInterpolator):
 
     def interp(
         self,
-        particle_positions: ptyping.ParticlePositions,
-        grid_positions: ptyping.GridPositions,
+        particle_positions: dict[str, float | np.ndarray],
+        grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]],
         vectorfield: VectorField,
     ):
         """Free-slip boundary condition interpolation for velocity fields."""
@@ -631,8 +631,8 @@ class XPartialslip(VectorInterpolator):
 
     def interp(
         self,
-        particle_positions: ptyping.ParticlePositions,
-        grid_positions: ptyping.GridPositions,
+        particle_positions: dict[str, float | np.ndarray],
+        grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]],
         vectorfield: VectorField,
     ):
         """Partial-slip boundary condition interpolation for velocity fields."""
@@ -647,8 +647,8 @@ class XNearest(ScalarInterpolator):
 
     def interp(
         self,
-        particle_positions: ptyping.ParticlePositions,
-        grid_positions: ptyping.GridPositions,
+        particle_positions: dict[str, float | np.ndarray],
+        grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]],
         field: Field,
     ):
         """
@@ -695,8 +695,8 @@ class XLinearInvdistLandTracer(ScalarInterpolator):
 
     def interp(
         self,
-        particle_positions: ptyping.ParticlePositions,
-        grid_positions: ptyping.GridPositions,
+        particle_positions: dict[str, float | np.ndarray],
+        grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]],
         field: Field,
     ):
         """Linear spatial interpolation on a regular grid, where points on land are not used."""
@@ -756,7 +756,9 @@ class XVerticalCoordinateConstant(VerticalCoordinateInterpolator):
     Each particle uses the z column at the centre of its cell, so z is discontinuous between cells.
     """
 
-    def columns(self, grid_positions: ptyping.GridPositions, grid: XGrid) -> np.ndarray:
+    def columns(
+        self, grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]], grid: XGrid
+    ) -> np.ndarray:
         # Search indices are cells (indexed by their lower node). Point each particle exactly (bcoord 0) at its cell's
         # face, so XNearest picks that single column.
         offsets = _get_offsets_dictionary(grid)
@@ -793,7 +795,9 @@ class XVerticalCoordinateLinear(VerticalCoordinateInterpolator):
     constant.
     """
 
-    def columns(self, grid_positions: ptyping.GridPositions, grid: XGrid) -> np.ndarray:
+    def columns(
+        self, grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]], grid: XGrid
+    ) -> np.ndarray:
         if get_dim_position(grid.sgrid_metadata, grid.z.dims[-1]) == "face":
             offsets = _get_offsets_dictionary(grid)
             yi, eta = _position_between_cell_centres(
@@ -817,7 +821,9 @@ class XVerticalCoordinateNearest(VerticalCoordinateInterpolator):
     centre is the particle's own cell, so this is the same as XVerticalCoordinateConstant.
     """
 
-    def columns(self, grid_positions: ptyping.GridPositions, grid: XGrid) -> np.ndarray:
+    def columns(
+        self, grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]], grid: XGrid
+    ) -> np.ndarray:
         if get_dim_position(grid.sgrid_metadata, grid.z.dims[-1]) == "face":
             return XVerticalCoordinateConstant().columns(grid_positions, grid)
         return self._columns_from_scalar(XNearest(), grid_positions, grid)

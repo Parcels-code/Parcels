@@ -1,6 +1,6 @@
 from collections.abc import Hashable, Sequence
 from functools import cached_property
-from typing import Any, cast
+from typing import Any, Literal, cast, overload
 
 import numpy as np
 import numpy.typing as npt
@@ -188,8 +188,8 @@ class XGrid(BaseGrid):
     #     return xgrid_repr(self)
 
     @property
-    def axes(self) -> list[str]:
-        return cast(list[str], _get_xgrid_axes(self.sgrid_metadata, cast(set[str], set(self._ds.dims))))
+    def axes(self) -> list[ptyping.XgridAxis]:
+        return _get_xgrid_axes(self.sgrid_metadata, {str(dim) for dim in self._ds.dims})
 
     @property
     def z_interp_method(self) -> VerticalCoordinateInterpolator | None:
@@ -276,6 +276,18 @@ class XGrid(BaseGrid):
     @cached_property
     def zdim(self) -> int:
         return self.get_axis_dim("Z")
+
+    @overload
+    def get_axis_dim(self, axis: Literal["X"]) -> int: ...
+
+    @overload
+    def get_axis_dim(self, axis: Literal["Y"]) -> int: ...
+
+    @overload
+    def get_axis_dim(self, axis: Literal["Z"]) -> int: ...
+
+    @overload
+    def get_axis_dim(self, axis: str) -> int: ...
 
     def get_axis_dim(self, axis: str) -> int:
         if axis not in self.axes:

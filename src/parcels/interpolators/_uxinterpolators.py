@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 import xarray as xr
 from dask import is_dask_collection
 
-import parcels._typing as ptyping
 from parcels.interpolators._base import ScalarInterpolator, VectorInterpolator, VerticalCoordinateInterpolator
 
 if TYPE_CHECKING:
@@ -21,8 +20,8 @@ class UxConstantFaceConstantZC(ScalarInterpolator):
 
     def interp(
         self,
-        particle_positions: ptyping.ParticlePositions,
-        grid_positions: ptyping.UxGridPositions,
+        particle_positions: dict[str, float | np.ndarray],
+        grid_positions: dict[Literal["T", "Z", "FACE"], dict[str, np.ndarray]],
         field: Field,
     ):
         # Broadcast the per-axis indices to a common (npart,) shape (``ti`` may be scalar for time-constant fields)
@@ -60,8 +59,8 @@ class UxConstantFaceLinearZF(ScalarInterpolator):
 
     def interp(
         self,
-        particle_positions: ptyping.ParticlePositions,
-        grid_positions: ptyping.UxGridPositions,
+        particle_positions: dict[str, float | np.ndarray],
+        grid_positions: dict[Literal["T", "Z", "FACE"], dict[str, np.ndarray]],
         field: Field,
     ):
         ti, tau, zi, fi = np.broadcast_arrays(
@@ -109,8 +108,8 @@ class UxLinearNodeConstantZC(ScalarInterpolator):
 
     def interp(
         self,
-        particle_positions: ptyping.ParticlePositions,
-        grid_positions: ptyping.UxGridPositions,
+        particle_positions: dict[str, float | np.ndarray],
+        grid_positions: dict[Literal["T", "Z", "FACE"], dict[str, np.ndarray]],
         field: Field,
     ):
         """
@@ -152,8 +151,8 @@ class UxLinearNodeLinearZF(ScalarInterpolator):
 
     def interp(
         self,
-        particle_positions: ptyping.ParticlePositions,
-        grid_positions: ptyping.UxGridPositions,
+        particle_positions: dict[str, float | np.ndarray],
+        grid_positions: dict[Literal["T", "Z", "FACE"], dict[str, np.ndarray]],
         field: Field,
     ):
         """
@@ -213,8 +212,8 @@ class UxConstantEdgeConstantZC(ScalarInterpolator):
 
     def interp(
         self,
-        particle_positions: ptyping.ParticlePositions,
-        grid_positions: ptyping.UxGridPositions,
+        particle_positions: dict[str, float | np.ndarray],
+        grid_positions: dict[Literal["T", "Z", "FACE"], dict[str, np.ndarray]],
         field: Field,
     ):
         # Broadcast the per-axis indices to a common (npart,) shape (``ti`` may be scalar for time-constant fields)
@@ -255,8 +254,8 @@ class UxConstantEdgeLinearZF(ScalarInterpolator):
 
     def interp(
         self,
-        particle_positions: ptyping.ParticlePositions,
-        grid_positions: ptyping.UxGridPositions,
+        particle_positions: dict[str, float | np.ndarray],
+        grid_positions: dict[Literal["T", "Z", "FACE"], dict[str, np.ndarray]],
         field: Field,
     ):
         # Broadcast the per-axis indices to a common (npart,) shape (``ti`` may be scalar for time-constant fields)
@@ -302,8 +301,8 @@ class Ux_Velocity(VectorInterpolator):  # noqa: N801
 
     def interp(
         self,
-        particle_positions: ptyping.ParticlePositions,
-        grid_positions: ptyping.UxGridPositions,
+        particle_positions: dict[str, float | np.ndarray],
+        grid_positions: dict[Literal["T", "Z", "FACE"], dict[str, np.ndarray]],
         vectorfield: VectorField,
     ):
         u = vectorfield.U.interp_method.interp(particle_positions, grid_positions, vectorfield.U)
@@ -323,12 +322,16 @@ class Ux_Velocity(VectorInterpolator):  # noqa: N801
 class UxVerticalCoordinateConstantFace(VerticalCoordinateInterpolator):
     """Piecewise constant over the face (face registered z), linear in time."""
 
-    def columns(self, grid_positions: ptyping.UxGridPositions, grid: UxGrid) -> np.ndarray:
+    def columns(
+        self, grid_positions: dict[Literal["T", "Z", "FACE"], dict[str, np.ndarray]], grid: UxGrid
+    ) -> np.ndarray:
         return self._columns_from_scalar(UxConstantFaceConstantZC(), grid_positions, grid)
 
 
 class UxVerticalCoordinateLinearNode(VerticalCoordinateInterpolator):
     """Barycentric from the face's nodes (node registered z), linear in time."""
 
-    def columns(self, grid_positions: ptyping.UxGridPositions, grid: UxGrid) -> np.ndarray:
+    def columns(
+        self, grid_positions: dict[Literal["T", "Z", "FACE"], dict[str, np.ndarray]], grid: UxGrid
+    ) -> np.ndarray:
         return self._columns_from_scalar(UxLinearNodeConstantZC(), grid_positions, grid)
