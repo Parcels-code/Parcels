@@ -154,14 +154,6 @@ warn_unused_ignores = true
 strict_equality = true
 enable_error_code = ["ignore-without-code", "truthy-bool"]
 
-exclude = [
-  # Temporarily exclude files. As we improve typechecking across the codebase, remove these
-  "src/parcels/_core/particle.py",
-  "src/parcels/_core/spatialhash.py",
-  "src/parcels/kernels/_advectiondiffusion.py",
-  "src/parcels/kernels/_advection.py",
-]
-
 [[tool.mypy.overrides]]
 module = [
   "scipy.spatial",
