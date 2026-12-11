@@ -157,7 +157,6 @@ enable_error_code = ["ignore-without-code", "truthy-bool"]
 exclude = [
   # Temporarily exclude files. As we improve typechecking across the codebase, remove these
   "src/parcels/_core/particle.py",
-  "src/parcels/_core/kernel.py",
   "src/parcels/_core/particleset.py",
   "src/parcels/_core/xgrid.py",
   "src/parcels/_core/particlefile.py",
