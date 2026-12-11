@@ -44,12 +44,14 @@ class _Status(enum.Enum):
 class _ModelConventions:
     """Names used in a model's output, and how they map onto the names Parcels expects."""
 
+    # Coordinates to pick out of the user-provided ``coords`` dataset
     expected_coords: list[tuple[str, _Status]] = dataclasses.field(default_factory=list)
-    """Coordinates to pick out of the user-provided ``coords`` dataset."""
+
+    # Renames for variables
     varnames_mapping: dict[str, str] = dataclasses.field(default_factory=dict)
-    """Renames for variables and coordinates."""
+
+    # CF axis of each dimension coordinate (set as its 'axis' attribute)
     axis_varnames: dict[str, XgcmAxisDirection] = dataclasses.field(default_factory=dict)
-    """CF axis of each dimension coordinate (set as its 'axis' attribute)."""
 
 
 _NEMO = _ModelConventions(
@@ -153,11 +155,14 @@ _MOM5_DIMENSION_COORD_NAMES: list[str] = [
 ]
 
 _MITGCM = _ModelConventions(
-    expected_coords=[(name, _Status.REQUIRED) for name in ["XG", "YG", "Zl"]],
+    expected_coords=[(name, _Status.REQUIRED) for name in ["XG", "XC", "YG", "YC", "ZG", "ZC"]],
     varnames_mapping={
-        "XG": "lon",
-        "YG": "lat",
+        "X": "XC",
+        "Xp1": "XG",
+        "Yp1": "YG",
+        "Y": "YC",
         "Zl": "ZG",
+        "Z": "ZC",
     },
     axis_varnames={
         "XC": "X",
@@ -172,6 +177,7 @@ _MITGCM = _ModelConventions(
         "Zl": "Z",
         "Zp1": "Z",
         "time": "T",
+        "T": "T",
     },
 )
 
@@ -242,17 +248,8 @@ def _rename_nemo_depth_dims(ds: xr.Dataset) -> xr.Dataset:
     return ds
 
 
-def _maybe_rename_coords(ds: xr.Dataset, axis_varnames: dict[str, str]):
-    try:
-        for axis, [coord] in ds.cf.axes.items():
-            ds = ds.rename({coord: axis_varnames[axis]})
-    except ValueError as e:
-        raise ValueError(f"Multiple coordinates found on axis '{axis}'. Check your DataSet.") from e
-    return ds
-
-
-def _maybe_rename_variables(ds: xr.Dataset, varnames_mapping: dict[str, str]):
-    rename_dict = {old: new for old, new in varnames_mapping.items() if (old in ds.data_vars) or (old in ds.coords)}
+def _maybe_rename_variables(ds: xr.Dataset, names_mapping: dict[str, str]) -> xr.Dataset:
+    rename_dict = {old: new for old, new in names_mapping.items() if old in ds.variables}
     if rename_dict:
         ds = ds.rename(rename_dict)
     return ds
@@ -762,8 +759,6 @@ def mitgcm_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.
     """
     field_das = _normalize_fields(fields)
 
-    coords = _pick_expected_coords(coords, _MITGCM.expected_coords)
-
     ds = xr.merge(list(field_das.values()) + [coords], compat="override")
     ds.attrs.clear()  # Clear global attributes from the merging
 
@@ -772,18 +767,25 @@ def mitgcm_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.
     ds = _maybe_swap_z_direction(ds)
     ds = _maybe_flip_w_to_positive_z_direction(ds)
 
+    pad_x = sgrid.Padding.NONE if ds.sizes["XC"] == ds.sizes["XG"] - 1 else sgrid.Padding.HIGH
+    pad_y = sgrid.Padding.NONE if ds.sizes["YC"] == ds.sizes["YG"] - 1 else sgrid.Padding.HIGH
+    vertical_dimensions = None
+    if "ZC" in ds.dims and "ZG" in ds.dims:
+        pad_z = sgrid.Padding.NONE if ds.sizes["ZC"] == ds.sizes["ZG"] - 1 else sgrid.Padding.HIGH
+        vertical_dimensions = (sgrid.FaceNodePadding("ZC", "ZG", pad_z),)
+
     ds = sgrid._attach_sgrid_metadata(
         ds,
         sgrid.SGrid2DMetadata(
             cf_role="grid_topology",
             topology_dimension=2,
-            node_dimensions=("lon", "lat"),
-            node_coordinates=("lon", "lat"),
+            node_dimensions=("XG", "YG"),
+            node_coordinates=("XG", "YG"),
             face_dimensions=(
-                sgrid.FaceNodePadding("XC", "lon", sgrid.Padding.HIGH),
-                sgrid.FaceNodePadding("YC", "lat", sgrid.Padding.HIGH),
+                sgrid.FaceNodePadding("XC", "XG", pad_x),
+                sgrid.FaceNodePadding("YC", "YG", pad_y),
             ),
-            vertical_dimensions=(sgrid.FaceNodePadding("ZC", "ZG", sgrid.Padding.HIGH),),
+            vertical_dimensions=vertical_dimensions,
         ),
     )
 
