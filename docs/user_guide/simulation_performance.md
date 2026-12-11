@@ -52,6 +52,36 @@ This results in a smaller memory footprint than the windowed array approach (esp
 fieldset.to_chunk_cached_arrays()
 ```
 
+### Parallel downloads and prefetching
+
+When a simulation step needs chunks that aren't in the cache, Parcels downloads them all at once, in parallel. While particles move, it also downloads the next time chunk in the background. Both are on by default. Switch them off with:
+
+```{code-block} python
+fieldset.to_chunk_cached_arrays(parallel=False, prefetch=False)
+```
+
+### Cache size
+
+The cache holds `max_cache_bytes` (default 600 MB) per variable. It should be able to hold two time chunks across the whole domain, because a simulation step interpolates between two times. If it can't, chunks get downloaded again and again; Parcels warns about this and suggests a size:
+
+```{code-block} python
+fieldset.to_chunk_cached_arrays(max_cache_bytes=2_000_000_000)
+```
+
+### Memory use on Linux
+
+Downloading in parallel makes Linux's memory allocator (glibc) keep freed memory in reserve, so memory use can grow well above what the data needs. Parcels hands most of it back automatically. If memory is still tight (for example on an HPC node with a memory limit), set `MALLOC_ARENA_MAX=2` **before Python starts**. In our tests this lowered the peak from 3.6 to 2.1 GB at the same speed.
+
+```{code-block} bash
+MALLOC_ARENA_MAX=2 python my_simulation.py
+```
+
+In a SLURM job script, add `export MALLOC_ARENA_MAX=2` before the `python` line. It can't be set from inside a running Python session or notebook, and it has no effect on macOS or Windows.
+
+### Local or pre-downloaded data
+
+Open local files with `chunks={}`, so dask uses the chunks stored in the file (e.g. `xr.open_zarr("local_store.zarr", chunks={})`), or with chunks that are a whole multiple of them. Chunks that cut through the stored chunks make Parcels read some of the stored data more than once.
+
 ### Advantages and disadvantages
 
 | Advantages                                                                                            | Disadvantages                                                                                                                                 |

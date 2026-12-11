@@ -27,7 +27,7 @@ copernicus_dict = {
     "minimum_latitude": -20,
     "maximum_latitude": 20,
 
-    # Chunking that seems to work best for Parcels
+    # Chunking for Parcels: see "Choosing chunk_size_limit and the start date" below
     "service": "arco-geo-series",
     "chunk_size_limit": 1,
 }
@@ -79,7 +79,7 @@ Now, you will have to set the interpolation method for the UV fields to `XFreesl
 fieldset.UV.interp_method = parcels.interpolators.XFreeslip()
 ```
 
-For [better performance](./simulation_performance.md), we should also use the `ChunkCachedArray` backend
+For [better performance](./simulation_performance.md), we should also use the `ChunkCachedArray` backend. It downloads chunks in parallel and fetches the next time chunk in the background while particles move.
 
 ```
 fieldset.to_chunk_cached_arrays()
@@ -100,4 +100,38 @@ pset.execute(
   runtime=np.timedelta64(2, "D"),
   dt=np.timedelta64(15, "m")
 )
+```
+
+## Choosing `chunk_size_limit` and the start date
+
+`chunk_size_limit` sets how many days (and how large an area) each chunk of streamed data holds.
+We measured it once, on a global 31-day surface-current simulation with ~10,000 particles:
+
+| `chunk_size_limit`       | total time | peak memory | notes                                                                                 |
+| ------------------------ | ---------- | ----------- | ------------------------------------------------------------------------------------- |
+| 1                        | ~100 s     | ~2.5 GB     | least memory; the start date is always aligned                                        |
+| 5                        | ~70 s      | ~3.2 GB     | fast, **if the start date is aligned**                                                |
+| 10                       | ~63 s      | ~3.0 GB     | fastest, **if the start date is aligned**                                             |
+| -1 (the toolbox default) | ~98 s      | ~4.2 GB     | only with `fieldset.to_chunk_cached_arrays(max_cache_bytes=2_000_000_000)`; see below |
+
+With `-1`, each time chunk is so large that the default cache (600 MB per variable) can't hold the two time chunks a simulation step needs, and the simulation slows to a crawl. Parcels warns about this when you call `to_chunk_cached_arrays()`, and suggests a cache size.
+
+### Align the start date
+
+The toolbox reads the data in fixed pieces, counted from the first day of the product, not from the date you ask for.
+In the product above, `chunk_size_limit=5` gives pieces of 2 days. If your requested range starts in the middle of a piece, every chunk Parcels uses straddles two pieces:
+
+```
+toolbox pieces:  [day 578  579][580  581][582  583] ...
+your chunks:          [579  580][581  582] ...
+```
+
+Each piece is then downloaded twice, which made our test simulation about **1.7× slower**. Parcels will warn you about this when you call `to_chunk_cached_arrays()` with a misaligned start-date.
+
+The fix costs a few extra days of data: start the requested range on a piece boundary, and release your particles on the date you want. The results are identical. To find the boundary, move `start_datetime` back one day at a time until the warning disappears. In the example above, with `chunk_size_limit=5`, that's one day earlier:
+
+```
+copernicus_dict["start_datetime"] = "2023-12-31"   # one day before the particles start
+...
+pset = parcels.ParticleSet(fieldset, x=lon, y=lat, z=z, t=np.datetime64("2024-01-01"))
 ```
