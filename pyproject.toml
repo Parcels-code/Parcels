@@ -157,7 +157,6 @@ enable_error_code = ["ignore-without-code", "truthy-bool"]
 exclude = [
   # Temporarily exclude files. As we improve typechecking across the codebase, remove these
   "src/parcels/_core/particle.py",
-  "src/parcels/_core/uxgrid.py",
   "src/parcels/_core/spatialhash.py",
   "src/parcels/_core/index_search.py",
   "src/parcels/interpolators/_xinterpolators.py",

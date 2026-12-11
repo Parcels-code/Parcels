@@ -1,14 +1,15 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 import numpy as np
+import numpy.typing as npt
 from dask import is_dask_collection
 
 from parcels._chunk_cached_array import ChunkCachedArray
 from parcels._core.basegrid import BaseGrid
 from parcels._core.index_search import GRID_SEARCH_ERROR, _search_1d_array, _search_1d_columns, uxgrid_point_in_cell
-from parcels._core.mesh import BaseMesh, TMesh
+from parcels._core.mesh import BaseMesh, TMesh, is_spherical
 from parcels.interpolators import (
     UxVerticalCoordinateConstantFace,
     UxVerticalCoordinateLinearNode,
@@ -71,7 +72,7 @@ class UxGrid(BaseGrid):
         self._z_coord = z
         self.mesh = mesh
         self._spatialhash = None
-        self._z_interp_method = None
+        self._z_interp_method: VerticalCoordinateInterpolator | None = None
         if z.ndim == 3:
             self._init_time_varying_z()
         if is_dask_collection(self.uxgrid.face_node_connectivity.data):
@@ -90,7 +91,7 @@ class UxGrid(BaseGrid):
         self._z_coord = _transpose_uxfield_data(self._z_coord)
 
         if is_dask_collection(self.z.data):
-            self.z.variable._data = ChunkCachedArray(self.z.data, max_cache_bytes=600_000_000)
+            self.z.variable._data = cast(Any, ChunkCachedArray(self.z.data, max_cache_bytes=600_000_000))
 
         if self.z.dims[-1] == "n_node":
             self.z_interp_method = UxVerticalCoordinateLinearNode()
@@ -110,8 +111,8 @@ class UxGrid(BaseGrid):
         return self.z.attrs["positive"]
 
     @property
-    def axes(self) -> list[_UXGRID_AXES]:
-        return ["Z", "FACE"]
+    def axes(self) -> list[str]:
+        return cast(list[str], ["Z", "FACE"])
 
     @property
     def z_interp_method(self) -> VerticalCoordinateInterpolator | None:
@@ -132,7 +133,7 @@ class UxGrid(BaseGrid):
             raise ValueError(f"UxVerticalCoordinateConstantFace needs z on the mesh faces, got dims {self.z.dims}")
         self._z_interp_method = value
 
-    def get_axis_dim(self, axis: _UXGRID_AXES) -> int:
+    def get_axis_dim(self, axis: str) -> int:
         if axis not in self.axes:
             raise ValueError(f"Axis {axis!r} is not part of this grid. Available axes: {self.axes}")
 
@@ -140,17 +141,27 @@ class UxGrid(BaseGrid):
             if self.z.ndim == 3:
                 return self.z.sizes["ZG"]
             return len(self.z.values)
-        elif axis == "FACE":
+        if axis == "FACE":
             return self.uxgrid.n_face
+        raise ValueError(f"Unsupported axis {axis!r}")
 
     @property
     def deg2m(self) -> float:
         """Metres per arcdegree for this grid's mesh."""
-        if self.mesh.is_spherical():
+        if is_spherical(self.mesh):
             return self.mesh.deg2m
         return 1.0
 
-    def search(self, z, y, x, ei=None, ti=None, tau=None, tol=1e-6):
+    def search(
+        self,
+        z: float | npt.NDArray[Any],
+        y: float | npt.NDArray[Any],
+        x: float | npt.NDArray[Any],
+        ei: npt.NDArray[Any] | None = None,
+        ti: npt.NDArray[Any] | None = None,
+        tau: npt.NDArray[Any] | None = None,
+        tol: float = 1e-6,
+    ) -> dict[str, dict[str, npt.NDArray[Any]]]:
         """
         Search for the grid cell (face) and vertical layer that contains the given points.
 
@@ -182,8 +193,10 @@ class UxGrid(BaseGrid):
         z = np.asarray(z, dtype=np.float32)
 
         if np.any(ei):
-            indices = self.unravel_index(ei)
+            assert ei is not None
+            indices = self.unravel_index(np.asarray(ei))
             fi = indices.get("FACE")
+            assert fi is not None
             is_in_cell, coords = uxgrid_point_in_cell(self, y, x, fi, fi)
             y_check = y[is_in_cell == 0]
             x_check = x[is_in_cell == 0]
@@ -208,16 +221,29 @@ class UxGrid(BaseGrid):
 
         return {"Z": {"index": zi, "bcoord": zeta}, "FACE": {"index": fi, "bcoord": coords}}
 
-    def _search_time_varying_z(self, z, ti, tau, fi, coords):
+    def _search_time_varying_z(
+        self,
+        z: npt.NDArray[Any],
+        ti: npt.NDArray[Any] | None,
+        tau: npt.NDArray[Any] | None,
+        fi: npt.NDArray[Any],
+        coords: npt.NDArray[Any],
+    ) -> tuple[npt.NDArray[Any], npt.NDArray[Any]]:
         """Vertical search of each particle in the z column built by the grid's z_interp_method."""
         found = fi >= 0
+        ti_array = np.asarray(ti if ti is not None else 0)
+        tau_array = np.asarray(tau if tau is not None else 0.0)
         grid_positions = {
-            "T": {"index": np.broadcast_to(ti, fi.shape)[found], "bcoord": np.broadcast_to(tau, fi.shape)[found]},
+            "T": {
+                "index": np.broadcast_to(ti_array, fi.shape)[found],
+                "bcoord": np.broadcast_to(tau_array, fi.shape)[found],
+            },
             "FACE": {"index": fi[found], "bcoord": coords[found]},
         }
 
         # Particles outside the mesh are given a NaN z column for vertical searching
         columns = np.full((fi.size, self.z.sizes["ZG"]), np.nan)
+        assert self.z_interp_method is not None
         columns[found] = self.z_interp_method.columns(grid_positions, self)
         zi, zeta = _search_1d_columns(columns, z)
 
