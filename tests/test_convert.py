@@ -125,10 +125,15 @@ def test_convert_nemo_3d_without_depthw():
         convert.nemo_to_sgrid(fields=dict(U=U["uo"], V=V["vo"]), coords=coords)
 
 
+def test_convert_mitgcm_to_sgrid():
+    ds = datasets_circulation_models["ds_MITgcm_netcdf"]
+    ds = convert.mitgcm_to_sgrid(fields={"U": ds["U"], "V": ds["V"]}, coords=ds)
+    parcels.FieldSet.from_sgrid_conventions(ds)
+
+
 def test_convert_mitgcm_offsets():
     ds_fields = parcels.tutorial.open_dataset("MITgcm_example_data/mitgcm_UV_surface_zonally_reentrant")
-    coords = ds_fields[["XG", "YG", "Zl", "time"]]
-    ds_fset = convert.mitgcm_to_sgrid(fields={"U": ds_fields.UVEL, "V": ds_fields.VVEL}, coords=coords)
+    ds_fset = convert.mitgcm_to_sgrid(fields={"U": ds_fields.UVEL, "V": ds_fields.VVEL}, coords=ds_fields.coords)
     fieldset = FieldSet.from_sgrid_conventions(ds_fset)
     offsets = _get_offsets_dictionary(fieldset.UV.grid)
     assert offsets["X"] == 0
