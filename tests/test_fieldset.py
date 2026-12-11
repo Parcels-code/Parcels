@@ -409,8 +409,8 @@ def test_vectorfields_without_time():
     ds = xr.merge([ds1, ds2], compat="no_conflicts")
 
     fset = FieldSet.from_sgrid_conventions(ds, vector_fields={"UV_const": ("U_const", "V_const")})
-    fset.UV_const.eval(t=0, z=0, y=0, x=0)
-    fset.U_const.eval(t=0, z=0, y=0, x=0)
+    fset.UV_const.eval(t=np.array([0]), z=np.array([0]), y=np.array([0]), x=np.array([0]))
+    fset.U_const.eval(t=np.array([0]), z=np.array([0]), y=np.array([0]), x=np.array([0]))
 
 
 def test_interpolators_vectorfields_add():
@@ -540,7 +540,12 @@ def test_fieldset_add_varying_grid_dimensionality(datasets):
             assert field.time_interval is None
         # The field evaluates to its constant value at an interior point of its grid
         value = float(ds[name].values.flat[0])
-        assert field.eval(t=0.0, z=0.5, y=0.5, x=0.5)[0] == pytest.approx(value, rel=1e-9)
+        assert field.eval(
+            t=np.array([0.0]),
+            z=np.array([0.5]),
+            y=np.array([0.5]),
+            x=np.array([0.5]),
+        )[0] == pytest.approx(value, rel=1e-9)
 
     io = StringIO()
     combined.describe(io)
@@ -597,8 +602,9 @@ def test_fieldset_add_4d_base_and_reduced_dims_model(spatial_axes, n_times):
     assert len(combined.models) == 2
     assert set(combined.fields) == {"base_field", "reduced_field"}
     assert combined.fields["reduced_field"].grid.axes == _expected_grid_axes(reduced)
-    assert combined.fields["base_field"].eval(t=0.0, z=0.5, y=0.5, x=0.5)[0] == pytest.approx(1.0, rel=1e-9)
-    assert combined.fields["reduced_field"].eval(t=0.0, z=0.5, y=0.5, x=0.5)[0] == pytest.approx(2.0, rel=1e-9)
+    combined_query = dict(t=np.array([0.0]), z=np.array([0.5]), y=np.array([0.5]), x=np.array([0.5]))
+    assert combined.fields["base_field"].eval(**combined_query)[0] == pytest.approx(1.0, rel=1e-9)
+    assert combined.fields["reduced_field"].eval(**combined_query)[0] == pytest.approx(2.0, rel=1e-9)
 
 
 def test_infer_mesh_from_sgrid_data_missing_node_coordinates_raises():

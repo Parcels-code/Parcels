@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Iterable
-from typing import IO, TYPE_CHECKING
+from typing import IO, TYPE_CHECKING, Any
 
 import cf_xarray  # noqa: F401
 import numpy as np
@@ -20,7 +20,7 @@ from parcels._core.model import (
 )
 from parcels._core.statuscodes import CalendarError
 from parcels._core.utils.string import _assert_str_and_python_varname
-from parcels._core.utils.time import get_datetime_type_calendar
+from parcels._core.utils.time import TimeInterval, get_datetime_type_calendar
 from parcels._core.utils.time import is_compatible as datetime_is_compatible
 from parcels._python import NOTSET, NotSetType
 from parcels._repr_utils import fieldset_describe
@@ -95,13 +95,13 @@ class FieldSet:
         super().__setattr__(name, value)
 
     @property
-    def fields(self):
+    def fields(self) -> dict[str, Field | VectorField]:
         if self._fields is None:
             self.reconstruct_fields()
         assert self._fields is not None
         return self._fields
 
-    def reconstruct_fields(self):
+    def reconstruct_fields(self) -> None:
         fields = []
         for model in self.models:
             fields += model.construct_fields()
@@ -112,10 +112,10 @@ class FieldSet:
             if isinstance(field, Field):
                 field.igrid = self.gridset.index(field.grid)
 
-    def __getattr__(self, name):
+    def __getattr__(self, name: str) -> Any:
         """Get the field by name. If the field is not found, check if it's a context variable."""
-        if name in self._fields:
-            return self._fields[name]
+        if name in self.fields:
+            return self.fields[name]
         elif name in self.context:
             return self.context[name]
         else:
@@ -143,19 +143,20 @@ class FieldSet:
     #     return fieldset_repr(self)
 
     @property
-    def time_interval(self):
+    def time_interval(self) -> TimeInterval | None:
         """Returns the valid executable time interval of the FieldSet,
         which is the overlap of the time intervals of all fields
         in the FieldSet.
         """
-        time_intervals = (m.time_interval for m in self.models)
-
-        # Filter out Nones from constant Fields
-        time_intervals = [t for t in time_intervals if t is not None]
+        time_intervals: list[TimeInterval] = []
+        for model in self.models:
+            time_interval = model.time_interval
+            if time_interval is not None:
+                time_intervals.append(time_interval)
         if len(time_intervals) == 0:  # All fields are constant fields
             return None
 
-        overlap = time_intervals[0]
+        overlap: TimeInterval | None = time_intervals[0]
         for time_interval in time_intervals[1:]:
             if overlap is None:
                 return None

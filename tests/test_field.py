@@ -125,30 +125,30 @@ def test_field_unstructured_z_linear():
 
     # Test above first cell center - for piecewise constant, should return the depth of the first cell center
     assert np.isclose(
-        P.eval(t=[0], z=[10.0], y=[30.0], x=[30.0]),
+        P.eval(t=np.array([0]), z=np.array([10.0]), y=np.array([30.0]), x=np.array([30.0])),
         55.555557,
     )
     # Test below first cell center, but in the first layer  - for piecewise constant, should return the depth of the first cell center
     assert np.isclose(
-        P.eval(t=[0], z=[65.0], y=[30.0], x=[30.0]),
+        P.eval(t=np.array([0]), z=np.array([65.0]), y=np.array([30.0]), x=np.array([30.0])),
         55.555557,
     )
     # Test bottom layer  - for piecewise constant, should return the depth of the of the bottom layer cell center
     assert np.isclose(
-        P.eval(t=[0], z=[900.0], y=[30.0], x=[30.0]),
+        P.eval(t=np.array([0]), z=np.array([900.0]), y=np.array([30.0]), x=np.array([30.0])),
         944.44445801,
     )
 
     assert np.isclose(
-        W.eval(t=[0], z=[10.0], y=[30.0], x=[30.0]),
+        W.eval(t=np.array([0]), z=np.array([10.0]), y=np.array([30.0]), x=np.array([30.0])),
         10.0,
     )
     assert np.isclose(
-        W.eval(t=[0], z=[65.0], y=[30.0], x=[30.0]),
+        W.eval(t=np.array([0]), z=np.array([65.0]), y=np.array([30.0]), x=np.array([30.0])),
         65.0,
     )
     assert np.isclose(
-        W.eval(t=[0], z=[900.0], y=[30.0], x=[30.0]),
+        W.eval(t=np.array([0]), z=np.array([900.0]), y=np.array([30.0]), x=np.array([30.0])),
         900.0,
     )
 
@@ -162,12 +162,17 @@ def test_field_constant_in_time():
 
     # Assert that the field can be evaluated at any time, and returns the same value
     time = np.datetime64("2000-01-01T00:00:00")
-    P1 = P.eval(t=time, z=[10.0], y=[30.0], x=[30.0])
+    P1 = P.eval(
+        t=np.array([time]),
+        z=np.array([10.0]),
+        y=np.array([30.0]),
+        x=np.array([30.0]),
+    )
     P2 = P.eval(
-        t=time + np.timedelta64(1, "D"),
-        z=[10.0],
-        y=[30.0],
-        x=[30.0],
+        t=np.array([time + np.timedelta64(1, "D")]),
+        z=np.array([10.0]),
+        y=np.array([30.0]),
+        x=np.array([30.0]),
     )
     assert np.isclose(P1, P2)
 
@@ -195,7 +200,7 @@ def test_field_eval_out_of_bounds_structured(field_name, location, expected):
         FieldEvalWarning,
         match="Some interpolated values are out-of-bounds. These values are set to 0. Treat carefully.",
     ):
-        np.testing.assert_allclose(field.eval(*location), expected)
+        np.testing.assert_allclose(field.eval(*(np.atleast_1d(value) for value in location)), expected)
 
 
 @pytest.mark.parametrize(
@@ -258,4 +263,4 @@ def test_field_eval_out_of_bounds_unstructured(field_name, location, expected):
         FieldEvalWarning,
         match="Some interpolated values are out-of-bounds. These values are set to 0. Treat carefully.",
     ):
-        np.testing.assert_allclose(field.eval(*location), expected)
+        np.testing.assert_allclose(field.eval(*(np.atleast_1d(value) for value in location)), expected)

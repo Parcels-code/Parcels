@@ -139,8 +139,12 @@ def test_cgrid_velocity_with_unequal_staggered_dimensions():
 def test_raw_2d_interpolation(field, interpolator, t, z, y, x, expected):
     """Test the interpolation functions on the Field."""
     particle_positions = {"time": t, "z": z, "lat": y, "lon": x}
-    grid_positions = field.grid.search(z, y, x)
-    grid_positions.update(_search_time_index(field, t))
+    grid_positions = field.grid.search(
+        np.atleast_1d(z),
+        np.atleast_1d(y),
+        np.atleast_1d(x),
+    )
+    grid_positions.update(_search_time_index(field, np.atleast_1d(t)))
 
     value = interpolator.interp(particle_positions, grid_positions, field)
     np.testing.assert_equal(value, expected)
@@ -255,7 +259,7 @@ def test_interpolation_mesh_type(mesh, npart=10):
     u_expected = 1.0 / (1852 * 60 * np.cos(np.radians(lat))) if mesh.is_spherical() else 1.0
 
     with pytest.warns(RuntimeWarning, match="Sampling of velocities should normally be done"):
-        assert fieldset.U.eval(time, 0, lat, 0) == 1.0
+        assert fieldset.U.eval(np.atleast_1d(time), np.array([0]), np.array([lat]), np.array([0])) == 1.0
         assert fieldset.V[time, 0, lat, 0] == 0.0
 
     u, v = fieldset.UV[time, 0, lat, 0]
