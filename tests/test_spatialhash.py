@@ -54,7 +54,7 @@ def test_invalid_positions():
     ds = datasets["2d_left_rotated"]
     grid = FieldSet.from_sgrid_conventions(ds).data_g.grid
 
-    j, i, _ = grid.get_spatial_hash().query([np.nan, np.inf], [np.nan, np.inf])
+    j, i, _ = grid.get_spatial_hash().query(np.array([np.nan, np.inf]), np.array([np.nan, np.inf]))
     assert np.all(j == -3)
     assert np.all(i == -3)
 
@@ -88,7 +88,7 @@ def test_spherical_regional_bounds():
     assert np.array_equal(i, ii.ravel())
 
     # Points far outside the regional domain must not match any cell
-    j, i, _ = spatialhash.query([-60.0, 80.0], [120.0, -150.0])
+    j, i, _ = spatialhash.query(np.array([-60.0, 80.0]), np.array([120.0, -150.0]))
     assert np.all(j == -3)
     assert np.all(i == -3)
 
@@ -122,8 +122,8 @@ def test_mixed_positions():
     grid = FieldSet.from_sgrid_conventions(ds).data_g.grid
     lat = grid.lat.mean()
     lon = grid.lon.mean()
-    y = [lat, np.nan]
-    x = [lon, np.nan]
+    y = np.array([lat, np.nan])
+    x = np.array([lon, np.nan])
     j, i, _ = grid.get_spatial_hash().query(y, x)
     assert j[0] == 29  # Actual value for 2d_left_rotated center
     assert i[0] == 14  # Actual value for 2d_left_rotated center

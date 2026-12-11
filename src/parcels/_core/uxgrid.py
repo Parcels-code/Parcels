@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from functools import cached_property
 from typing import TYPE_CHECKING, Any, Literal, cast, overload
 
 import numpy as np
@@ -10,6 +11,7 @@ from parcels._chunk_cached_array import ChunkCachedArray
 from parcels._core.basegrid import BaseGrid
 from parcels._core.index_search import GRID_SEARCH_ERROR, _search_1d_array, _search_1d_columns, uxgrid_point_in_cell
 from parcels._core.mesh import BaseMesh, TMesh, is_spherical
+from parcels._core.utils.array_backend import array_namespace
 from parcels.interpolators import (
     UxVerticalCoordinateConstantFace,
     UxVerticalCoordinateLinearNode,
@@ -161,6 +163,48 @@ class UxGrid(BaseGrid):
             return self.mesh.deg2m
         return 1.0
 
+    # Copies, in the array library of the field data, of the arrays that searches and interpolators use with
+    # particle data
+    @cached_property
+    def _xp_z(self):
+        assert self._xp is not None
+        return self._xp.asarray(self.z.values)
+
+    @cached_property
+    def _xp_face_node_connectivity(self):
+        assert self._xp is not None
+        return self._xp.asarray(self.uxgrid.face_node_connectivity.values)
+
+    @cached_property
+    def _xp_face_edge_connectivity(self):
+        assert self._xp is not None
+        return self._xp.asarray(self.uxgrid.face_edge_connectivity.values)
+
+    @cached_property
+    def _xp_node_x(self):
+        assert self._xp is not None
+        return self._xp.asarray(self.uxgrid.node_x.values)
+
+    @cached_property
+    def _xp_node_y(self):
+        assert self._xp is not None
+        return self._xp.asarray(self.uxgrid.node_y.values)
+
+    @cached_property
+    def _xp_node_z(self):
+        assert self._xp is not None
+        return self._xp.asarray(self.uxgrid.node_z.values)
+
+    @cached_property
+    def _xp_node_lon(self):
+        assert self._xp is not None
+        return self._xp.asarray(self.uxgrid.node_lon.values)
+
+    @cached_property
+    def _xp_node_lat(self):
+        assert self._xp is not None
+        return self._xp.asarray(self.uxgrid.node_lat.values)
+
     def search(
         self,
         z: npt.NDArray[Any],
@@ -197,6 +241,11 @@ class UxGrid(BaseGrid):
         tol : float, optional
             Tolerance for barycentric coordinate checks. Default is 1e-6.
         """
+        xp = array_namespace(x)
+        x = xp.asarray(x, dtype=np.float32)
+        y = xp.asarray(y, dtype=np.float32)
+        z = xp.asarray(z, dtype=np.float32)
+
         if np.any(ei):
             assert ei is not None
             indices = self.unravel_index(ei)
@@ -208,11 +257,11 @@ class UxGrid(BaseGrid):
             zero_indices = np.where(is_in_cell == 0)[0]
         else:
             # Otherwise, we need to check all points
-            fi = np.full(len(y), GRID_SEARCH_ERROR, dtype=np.int32)
+            fi = xp.full(len(y), GRID_SEARCH_ERROR, dtype=np.int32)
             y_check = y
             x_check = x
-            coords = -1.0 * np.ones((len(y), 3), dtype=np.float32)
-            zero_indices = np.arange(len(y))
+            coords = -1.0 * xp.ones((len(y), 3), dtype=np.float32)
+            zero_indices = xp.arange(len(y))
 
         if len(zero_indices) > 0:
             _, face_ids_q, coords_q = self.get_spatial_hash().query(y_check, x_check)
@@ -222,7 +271,7 @@ class UxGrid(BaseGrid):
         if self.z.ndim == 3:
             zi, zeta = self._search_time_varying_z(z, ti, tau, fi, coords)
         else:
-            zi, zeta = _search_1d_array(self.z.values, z)
+            zi, zeta = _search_1d_array(self._xp_z, z)
 
         return {"Z": {"index": zi, "bcoord": zeta}, "FACE": {"index": fi, "bcoord": coords}}
 

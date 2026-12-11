@@ -13,6 +13,7 @@ from parcels._core.statuscodes import (
     AllParcelsErrorCodes,
     StatusCode,
 )
+from parcels._core.utils.array_backend import array_namespace
 from parcels._core.utils.string import _assert_str_and_python_varname
 from parcels._core.uxgrid import UxGrid
 from parcels._core.warnings import FieldEvalWarning
@@ -46,27 +47,24 @@ def _deal_with_errors(error, key, vector_type: VectorType):
 def _prepare_sampling_key(
     key,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, ParticleSet | ParticleSetView | None]:
+    # Positions are passed on without np.asarray, since particle data held in CuPy refuses implicit conversion to NumPy
     if isinstance(key, ParticleSetView):
-        t = np.asarray(key._data["t"][key._index])
-        z = np.asarray(key._data["z"][key._index])
-        y = np.asarray(key._data["y"][key._index])
-        x = np.asarray(key._data["x"][key._index])
+        t = key._data["t"][key._index]
+        z = key._data["z"][key._index]
+        y = key._data["y"][key._index]
+        x = key._data["x"][key._index]
         return t, z, y, x, key
 
     if isinstance(key, ParticleSet):
-        t = np.asarray(key.t)
-        z = np.asarray(key.z)
-        y = np.asarray(key.y)
-        x = np.asarray(key.x)
-        return t, z, y, x, key
+        return key.t, key.z, key.y, key.x, key
 
     if isinstance(key[-1], (ParticleSetView, ParticleSet)):
         particles = key[-1]
         t, z, y, x = (np.atleast_1d(value) for value in key[:4])
-        return np.asarray(t), np.asarray(z), np.asarray(y), np.asarray(x), particles
+        return t, z, y, x, particles
 
     t, z, y, x = (np.atleast_1d(value) for value in key)
-    return np.asarray(t), np.asarray(z), np.asarray(y), np.asarray(x), None
+    return t, z, y, x, None
 
 
 class Field:
@@ -172,7 +170,7 @@ class Field:
                 stacklevel=2,
             )
 
-    def eval(self, t: np.ndarray, z: np.ndarray, y: np.ndarray, x: np.ndarray, particles=None):
+    def eval(self, t: float | np.ndarray, z, y, x, particles=None):
         """Interpolate field values in space and time.
 
         Parameters
@@ -198,6 +196,11 @@ class Field:
             _ei = None
         else:
             _ei = particles.ei[:, self.igrid]
+        t = np.atleast_1d(t)
+        z = np.atleast_1d(z)
+        y = np.atleast_1d(y)
+        x = np.atleast_1d(x)
+
         particle_positions, grid_positions = _get_positions(self, t, z, y, x, particles, _ei)
 
         value = self.interp_method.interp(particle_positions, grid_positions, self)
@@ -274,7 +277,7 @@ class VectorField:
     def igrid(self):
         return self.U.igrid
 
-    def eval(self, t: np.ndarray, z: np.ndarray, y: np.ndarray, x: np.ndarray, particles=None):
+    def eval(self, t: float | np.ndarray, z, y, x, particles=None):
         """Interpolate vectorfield values in space and time.
 
         Parameters
@@ -301,6 +304,11 @@ class VectorField:
             _ei = None
         else:
             _ei = particles.ei[:, self.igrid]
+        t = np.atleast_1d(t)
+        z = np.atleast_1d(z)
+        y = np.atleast_1d(y)
+        x = np.atleast_1d(x)
+
         particle_positions, grid_positions = _get_positions(self.U, t, z, y, x, particles, _ei)
 
         (u, v, w) = self.interp_method.interp(particle_positions, grid_positions, self)
@@ -377,7 +385,7 @@ def _update_particle_states_position(field, particles, grid_positions: dict):
 
 
 def _mask_outofbounds_values(grid_positions: dict, value):
-    mask = np.zeros(value.shape, dtype=bool)
+    mask = array_namespace(value).zeros(value.shape, dtype=bool)
     for dim in ["X", "Y", "Z", "FACE"]:
         if dim in grid_positions:
             mask[grid_positions[dim]["index"] < 0] = True

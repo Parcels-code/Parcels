@@ -14,6 +14,7 @@ from tqdm import tqdm
 from parcels._core.kernel import Kernel
 from parcels._core.particle import Particle, Variable, _create_variable_data, create_particle_data
 from parcels._core.particlesetview import ParticleSetView, ParticleSetViewArray
+from parcels._core.utils.array_backend import asarray_like
 from parcels._core.utils.time import (
     TimeInterval,
     float_to_datelike,
@@ -143,6 +144,8 @@ class ParticleSet:
                 **kwargs,
             ),
         )
+        # Particle data is held in the library of the field data, so that kernels compute in one library
+        self._data = {name: fieldset._xp.asarray(values) for name, values in self._data.items()}
         self._pclass = pclass
         self._kernel = None
 
@@ -176,7 +179,7 @@ class ParticleSet:
         if name in ["_data"]:
             object.__setattr__(self, name, value)
         elif isinstance(self._data, dict) and name in self._data.keys():
-            self._data[name][:] = value
+            self._data[name][:] = asarray_like(value, self._data[name])
         else:
             object.__setattr__(self, name, value)
 
@@ -462,9 +465,9 @@ class ParticleSet:
             pbar.close()
 
 
-def _warn_outputdt_release_desync(outputdt: float | None, starttime: float, release_times: Iterable[float]):
+def _warn_outputdt_release_desync(outputdt: float | None, starttime: float, release_times: np.ndarray):
     """Gives the user a warning if the release time isn't a multiple of outputdt."""
-    if outputdt and any((np.isfinite(t) and (t - starttime) % outputdt != 0) for t in release_times):
+    if outputdt and np.any(np.isfinite(release_times) & ((release_times - starttime) % outputdt != 0)):
         warnings.warn(
             "Some of the particles have a start time difference that is not a multiple of outputdt. "
             "This could cause the first output of some of the particles that start later "
@@ -533,9 +536,9 @@ def _get_simulation_start_and_end_times(
         raise ValueError("Either runtime or endtime must be provided.")
 
     if sign_dt == 1:
-        first_release_time = particle_release_times.min()
+        first_release_time = float(particle_release_times.min())
     else:
-        first_release_time = particle_release_times.max()
+        first_release_time = float(particle_release_times.max())
 
     endtime_float: float | None = None
     if (time_interval is not None) and (endtime is not None):

@@ -7,6 +7,7 @@ import numpy as np
 
 from parcels._compat import _attrgetter_helper
 from parcels._core.statuscodes import StatusCode
+from parcels._core.utils.array_backend import array_namespace
 from parcels._core.utils.string import _assert_str_and_python_varname
 from parcels._repr_utils import particleclass_repr, variable_repr
 
@@ -220,7 +221,7 @@ def _create_variable_data(*, var: Variable, nparticles: int, data: dict[str, np.
         name_to_copy = var.initial(_attrgetter_helper)
         data[var.name] = data[name_to_copy].copy()
     else:
-        data[var.name] = np.full(
+        data[var.name] = array_namespace(*data.values()).full(
             shape=(nparticles,),
             fill_value=var.initial,
             dtype=var.dtype,
