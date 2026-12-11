@@ -163,3 +163,15 @@ def test_parallel_fetch_runs_shared_reads_once():
     cca = ChunkCachedArray(wrapped, 10**9, parallel=True, prefetch=False)
     cca._raw_vindex(np.array([0, 0]), np.array([0, 0]), np.array([0, 30]))
     assert reads["n"] == 1
+
+# --- wrap_dataset ---
+
+def test_wrap_dataset_culls_graph_and_keeps_values():
+    """Like a Copernicus product: the source covers far more time than we use."""
+    data = np.arange(40 * 6 * 8, dtype="float32").reshape(40, 6, 8)
+    source = da.from_array(data, chunks=(1, 3, 4))  # 160 source chunks
+    ds = xr.Dataset({"U": (("time", "lat", "lon"), source[:4])})  # we only use 4 time steps (16 chunks)
+    wrapped = wrap_dataset(ds, max_cache_bytes=10**9)
+    arr = wrapped.variables["U"]._data.array
+    assert len(arr.__dask_graph__()) < len(ds.U.data.__dask_graph__())  # culled
+    np.testing.assert_array_equal(arr.compute(), data[:4])

@@ -20,7 +20,7 @@ def _compute_blocks(blocks: dict[tuple[int, ...], dask.array.Array], *, parallel
         return dict(zip(blocks, dask.compute(*blocks.values()), strict=True))
     return {key: block.compute() for key, block in blocks.items()}
 
-def wrap_dataset(ds: xr.Dataset, max_cache_bytes: int) -> xr.Dataset:
+def wrap_dataset(ds: xr.Dataset, max_cache_bytes: int, *, parallel: bool = True, prefetch: bool = True) -> xr.Dataset:
     """Replace all dask-backed data variables with ChunkCachedArray wrappers.
 
     Returns a shallow copy of the dataset. Each dask-backed data variable's
@@ -35,6 +35,10 @@ def wrap_dataset(ds: xr.Dataset, max_cache_bytes: int) -> xr.Dataset:
         Source dataset (not modified).
     max_cache_bytes : int
         Maximum cache size in bytes, per variable.
+    parallel : bool, optional
+        Download all chunks that a lookup is missing at once in parallel. Defaults to True.
+    prefetch : bool, optional
+        While particles move, download the next time chunk in the background. Defaults to True.
 
     Returns
     -------
@@ -51,7 +55,15 @@ def wrap_dataset(ds: xr.Dataset, max_cache_bytes: int) -> xr.Dataset:
     for name in ds.data_vars:
         var = ds.variables[name]
         if is_duck_array(var._data) and is_dask_collection(var._data):
-            var._data = ChunkCachedArray(var._data, max_cache_bytes)  # type: ignore[assignment, arg-type]
+            # Cull the graph to this variable's own tasks once, so each block fetch doesn't re-scan
+            # everything the source dataset defines (e.g. a whole remote Copernicus product)
+            (arr,) = dask.optimize(var._data)
+            time_axis = var.dims.index("time") if "time" in var.dims else None
+            warn_if_cache_too_small(name, arr, max_cache_bytes, time_axis)
+            warn_if_time_chunks_misaligned(name, arr, var.dims)
+            var._data = ChunkCachedArray(
+                arr, max_cache_bytes, time_axis=time_axis, parallel=parallel, prefecth=prefetch
+            )
     return ds
 
 
