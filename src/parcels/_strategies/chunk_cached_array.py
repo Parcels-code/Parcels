@@ -103,7 +103,13 @@ def chunk_cached_array(draw, array=None, max_cache_bytes=None) -> ChunkCachedArr
         array = draw(dask_array(array))
     if max_cache_bytes is None:
         max_cache_bytes = draw(st.integers(min_value=1, max_value=max(array.nbytes, 1)))
-    return ChunkCachedArray(array, max_cache_bytes)
+    return ChunkCachedArray(
+        array, 
+        max_cache_bytes,
+        time_axis=0,
+        parallel=draw(st.booleans()),
+        prefetch=draw(st.booleans()),
+    )
 
 
 @st.composite

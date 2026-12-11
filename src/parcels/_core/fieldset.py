@@ -194,7 +194,7 @@ class FieldSet:
             model.to_windowed_arrays(max_levels=max_levels)
         return self
 
-    def to_chunk_cached_arrays(self, *, max_cache_bytes: int = 600_000_000):
+    def to_chunk_cached_arrays(self, *, max_cache_bytes: int = 600_000_000, parallel: bool = True, prefetch: bool = True):
         """Wrap dask-backed field data in chunk-level LRU caches.
 
         Opt-in optimization that replaces each dask-backed data variable's
@@ -208,6 +208,10 @@ class FieldSet:
         ----------
         max_cache_bytes : int, optional
             Maximum cache size in bytes, per variable. Defaults to 600 MB.
+        parallel : bool, optional
+            Download all chunks that a lookup is missing at once in parallel. Defaults to True.
+        prefetch : bool, optional
+            While particles move, download the next time chunk in the background. Defaults to True.
 
         Returns
         -------
@@ -215,7 +219,7 @@ class FieldSet:
             ``self``, to allow chaining.
         """
         for model in self.models:
-            model.to_chunk_cached_arrays(max_cache_bytes=max_cache_bytes)
+            model.to_chunk_cached_arrays(max_cache_bytes=max_cache_bytes, parallel=parallel, prefetch=prefetch)
         return self
 
     def add_constant_field(self, name: str, value):

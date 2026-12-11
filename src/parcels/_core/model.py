@@ -121,7 +121,7 @@ class ModelData(ABC):
             windowed[name] = maybe_windowed(current, max_levels=max_levels)
         return self
 
-    def to_chunk_cached_arrays(self, *, max_cache_bytes: int = 600_000_000) -> Self:
+    def to_chunk_cached_arrays(self, *, max_cache_bytes: int = 600_000_000, parallel: bool = True, prefetch: bool = True) -> Self:
         """Wrap dask-backed field data in chunk-level LRU caches.
 
         Opt-in optimization that replaces each dask-backed data variable's
@@ -140,8 +140,12 @@ class ModelData(ABC):
         ----------
         max_cache_bytes : int, optional
             Maximum cache size in bytes, per variable. Defaults to 600 MB.
+        parallel : bool, optional
+            Download all chunks that a lookup is missing at once in parallel. Defaults to True.
+        prefetch : bool, optional
+            While particles move, download the next time chunk in the background. Defaults to True.
         """
-        self.data = wrap_dataset(self.data, max_cache_bytes=max_cache_bytes)
+        self.data = wrap_dataset(self.data, max_cache_bytes=max_cache_bytes, parallel=parallel, prefetch=prefetch)
         return self
 
     @property
