@@ -191,7 +191,8 @@ class StructuredModelData(ModelData):
         if self._xp is not None and self._xp is not array_api_compat.numpy and grid.z_interp_method is not None:
             raise NotImplementedError(
                 "Time-varying vertical coordinates (a 4D depth) are not supported yet with field data held in "
-                f"{self._xp.__name__}. Hold the field data in NumPy to run this simulation on the CPU."
+                f"{self._xp.__name__}. Hold the field data in NumPy (e.g. with `ds = ds.as_numpy()`) to run this "
+                "simulation on the CPU."
             )
 
     def assert_valid_field_data(self, field_data: xr.DataArray) -> None:
@@ -404,7 +405,8 @@ class UnstructuredModelData(ModelData):
         if self._xp is not None and self._xp is not array_api_compat.numpy and grid.z_interp_method is not None:
             raise NotImplementedError(
                 "Time-varying vertical coordinates (a 3D z) are not supported yet with field data held in "
-                f"{self._xp.__name__}. Hold the field data in NumPy to run this simulation on the CPU."
+                f"{self._xp.__name__}. Hold the field data in NumPy (e.g. with `ds = ds.as_numpy()`) to run this "
+                "simulation on the CPU."
             )
 
     def construct_fields(self) -> list[Field | VectorField]:
