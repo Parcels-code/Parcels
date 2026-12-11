@@ -5,7 +5,7 @@ from parcels._core.mesh import BaseMesh
 __all__ = []
 
 
-def phi2D_lin(eta: float, xsi: float) -> np.ndarray:
+def phi2D_lin(eta: np.ndarray, xsi: np.ndarray) -> np.ndarray:
     return np.column_stack(
         [
             (1 - xsi) * (1 - eta),
@@ -26,7 +26,7 @@ def _geodetic_distance(
         return np.sqrt((lon2 - lon1) ** 2 + (lat2 - lat1) ** 2)
 
 
-def _compute_jacobian_determinant(py: np.ndarray, px: np.ndarray, eta: float, xsi: float) -> float:
+def _compute_jacobian_determinant(py: np.ndarray, px: np.ndarray, eta: np.ndarray, xsi: np.ndarray) -> np.ndarray:
     dphidxsi = np.column_stack([eta - 1, 1 - eta, eta, -eta])
     dphideta = np.column_stack([xsi - 1, -xsi, xsi, 1 - xsi])
 

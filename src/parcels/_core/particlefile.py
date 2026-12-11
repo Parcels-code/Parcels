@@ -119,7 +119,7 @@ class ParticleFile:
             msg = f"Folder location for '{path} does not exist. Create the folder location first."
             raise ValueError(msg)
 
-        self.metadata = {}
+        self.metadata: dict[str, str] = {}
         self._time_interval: TimeInterval | None = None
 
     def __repr__(self) -> str:
@@ -166,7 +166,7 @@ class ParticleFile:
             self._writer = pq.ParquetWriter(
                 self.path,
                 get_schema(pclass, self.metadata, self._time_interval),
-                compression=self._compression,
+                compression="none" if self._compression is None else self._compression,
             )
 
         if isinstance(t, (np.timedelta64, np.datetime64)):
@@ -266,6 +266,7 @@ def read_particlefile(path: PathLike, decode_times: bool = True) -> pl.DataFrame
         f"'t' column must be numeric, got {time_field.type}"
     )
 
+    assert time_field.metadata is not None
     try:
         assert b"units" in time_field.metadata
     except AssertionError as e:

@@ -84,7 +84,7 @@ def test_fieldset_add_constant_field(fieldset):
 
     # Get a point in the domain
     time = ds["time"].mean()
-    z = ds["depth"].mean()
+    z = ds["ZG"].mean()
     lat = ds["lat"].mean()
     lon = ds["lon"].mean()
 
@@ -409,8 +409,8 @@ def test_vectorfields_without_time():
     ds = xr.merge([ds1, ds2], compat="no_conflicts")
 
     fset = FieldSet.from_sgrid_conventions(ds, vector_fields={"UV_const": ("U_const", "V_const")})
-    fset.UV_const.eval(t=0, z=0, y=0, x=0)
-    fset.U_const.eval(t=0, z=0, y=0, x=0)
+    fset.UV_const.eval(t=np.array([0]), z=np.array([0]), y=np.array([0]), x=np.array([0]))
+    fset.U_const.eval(t=np.array([0]), z=np.array([0]), y=np.array([0]), x=np.array([0]))
 
 
 def test_interpolators_vectorfields_add():
@@ -426,6 +426,13 @@ def test_interpolators_vectorfields_add():
 
     assert isinstance(fieldset.U.interp_method, parcels.interpolators.XNearest)
     assert isinstance(fieldset.UV.interp_method, parcels.interpolators.XFreeslip)
+
+
+@pytest.mark.parametrize("vector_fields", [{"UV": ("U_C_grid", "V_C_grid")}, {}])
+def test_cell_centre_tracer_default_interpolator(vector_fields):
+    fieldset = FieldSet.from_sgrid_conventions(ds, vector_fields=vector_fields)
+    assert isinstance(fieldset.data_c.interp_method, parcels.interpolators.CGrid_Tracer)
+    assert isinstance(fieldset.data_g.interp_method, parcels.interpolators.XLinear)
 
 
 def test_fieldset_add_error_on_duplicate_context_values():
@@ -462,14 +469,14 @@ def test_fieldset_add_context_values():
 
 def test_xgrid_fieldset_error_on_unsupported_depth_dimensionality():
     ds = simple_UV_dataset()
-    ds["depth"] = (("depth_a", "depth_b"), np.array([[1, 2]]))
+    ds["ZG"] = (("depth_a", "depth_b"), np.array([[1, 2]]))
     with pytest.raises(ValueError):
         FieldSet.from_sgrid_conventions(ds)
 
 
 def test_ugrid_fieldset_error_on_unsupported_depth_dimensionality():
     ds = simple_small_delaunay()
-    ds = ds.drop_vars("zf").assign_coords(zf=(("depth_a", "depth_b"), np.array([[1, 2]])))
+    ds = ds.drop_vars("ZG").assign_coords(ZG=(("depth_a", "depth_b"), np.array([[1, 2]])))
     with pytest.raises(ValueError, match="z must be a 1D or 3D array"):
         FieldSet.from_ugrid_conventions(ds)
 
@@ -533,7 +540,12 @@ def test_fieldset_add_varying_grid_dimensionality(datasets):
             assert field.time_interval is None
         # The field evaluates to its constant value at an interior point of its grid
         value = float(ds[name].values.flat[0])
-        assert field.eval(t=0.0, z=0.5, y=0.5, x=0.5)[0] == pytest.approx(value, rel=1e-9)
+        assert field.eval(
+            t=np.array([0.0]),
+            z=np.array([0.5]),
+            y=np.array([0.5]),
+            x=np.array([0.5]),
+        )[0] == pytest.approx(value, rel=1e-9)
 
     io = StringIO()
     combined.describe(io)
@@ -590,8 +602,9 @@ def test_fieldset_add_4d_base_and_reduced_dims_model(spatial_axes, n_times):
     assert len(combined.models) == 2
     assert set(combined.fields) == {"base_field", "reduced_field"}
     assert combined.fields["reduced_field"].grid.axes == _expected_grid_axes(reduced)
-    assert combined.fields["base_field"].eval(t=0.0, z=0.5, y=0.5, x=0.5)[0] == pytest.approx(1.0, rel=1e-9)
-    assert combined.fields["reduced_field"].eval(t=0.0, z=0.5, y=0.5, x=0.5)[0] == pytest.approx(2.0, rel=1e-9)
+    combined_query = dict(t=np.array([0.0]), z=np.array([0.5]), y=np.array([0.5]), x=np.array([0.5]))
+    assert combined.fields["base_field"].eval(**combined_query)[0] == pytest.approx(1.0, rel=1e-9)
+    assert combined.fields["reduced_field"].eval(**combined_query)[0] == pytest.approx(2.0, rel=1e-9)
 
 
 def test_infer_mesh_from_sgrid_data_missing_node_coordinates_raises():
@@ -692,8 +705,8 @@ def test_fieldset_from_simple_UV_sigma_dataset(n_snapshots):
     ds = simple_UV_sigma_dataset(n_snapshots, nz, ny, nx, np.full((ny, nx), 50.0), eta)
     fieldset = FieldSet.from_sgrid_conventions(ds)
 
-    depth = fieldset.U.grid._ds["depth"]
-    assert depth.dims == ("time", "ZF", "YC", "XC")
-    assert depth.sizes["time"] == n_snapshots
+    z = fieldset.U.grid._ds["ZG"]
+    assert z.dims == ("time", "ZG", "YC", "XC")
+    assert z.sizes["time"] == n_snapshots
     # N nodes define N - 1 searchable intervals along the Z axis
     assert fieldset.U.grid.get_axis_dim("Z") == nz - 1

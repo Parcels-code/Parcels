@@ -1,12 +1,13 @@
+from __future__ import annotations
+
 import datetime  # noqa: ICN001
 import sys
 import types
 import warnings
 from contextlib import nullcontext
-from typing import Literal
+from typing import TYPE_CHECKING, Any, Literal, Self, cast
 
 import numpy as np
-import xarray as xr
 from tqdm import tqdm
 
 from parcels._core.kernel import Kernel
@@ -23,6 +24,11 @@ from parcels._core.warnings import ParticleSetWarning
 from parcels._core.xgrid import XGrid
 from parcels._logger import logger
 from parcels._repr_utils import particleset_repr
+
+if TYPE_CHECKING:
+    from parcels._core.fieldset import FieldSet
+    from parcels._core.particle import ParticleClass
+    from parcels._core.particlefile import ParticleFile
 
 __all__ = ["ParticleSet"]
 
@@ -60,18 +66,18 @@ class ParticleSet:
 
     def __init__(
         self,
-        fieldset,
-        pclass=Particle,
+        fieldset: FieldSet,
+        pclass: ParticleClass = Particle,
         *,
-        t=None,
-        z=None,
-        y=None,
-        x=None,
-        particle_ids=None,
-        **kwargs,
+        t: Any = None,
+        z: Any = None,
+        y: Any = None,
+        x: Any = None,
+        particle_ids: Any = None,
+        **kwargs: Any,
     ):
-        self._data = None
-        self._kernel = None
+        self._data: dict[str, np.ndarray] = {}
+        self._kernel: Kernel | None = None
 
         self.fieldset = fieldset
         t = np.empty(shape=0) if t is None else np.array(t).flatten()
@@ -85,16 +91,16 @@ class ParticleSet:
             minz = None
             for field in self.fieldset.fields.values():
                 has_time_varying_z = (isinstance(field.grid, UxGrid) and field.grid.z.ndim == 3) or (
-                    isinstance(field.grid, XGrid) and field.grid.depth.ndim == 4
+                    isinstance(field.grid, XGrid) and field.grid.z.ndim == 4
                 )
                 if has_time_varying_z:
                     raise ValueError(
                         f"Field {field.name!r} has a time-varying vertical grid, so there is no default "
                         "particle.z. Pass the particle vertical start locations explicitly with `z`."
                     )
-                for depth in field.grid.depth:
-                    if minz is None or np.abs(depth) < np.abs(minz):
-                        minz = depth
+                for level in np.asarray(field.grid.z):
+                    if minz is None or np.abs(level) < np.abs(minz):
+                        minz = level
             if minz is not None:
                 z = np.ones(x.size) * minz
             else:
@@ -142,23 +148,18 @@ class ParticleSet:
         self._pclass = pclass
         self._kernel = None
 
-    def __del__(self):
-        if self._data is not None and isinstance(self._data, xr.Dataset):
-            del self._data
-        self._data = None
-
-    def __iter__(self):
+    def __iter__(self) -> Self:
         self._index = 0
         return self
 
-    def __next__(self):
+    def __next__(self) -> ParticleSetView:
         if self._index < len(self):
             p = self.__getitem__(self._index)
             self._index += 1
             return p
         raise StopIteration
 
-    def __getattr__(self, name):
+    def __getattr__(self, name: str) -> Any:
         """
         Access a single property of all particles.
 
@@ -169,7 +170,7 @@ class ParticleSet:
         """
         return self._data[name]
 
-    def __getitem__(self, index):
+    def __getitem__(self, index: int | slice | np.ndarray) -> ParticleSetView:
         """Get a single particle by index."""
         return ParticleSetView(self._data, index=index, pclass=self._pclass, pset=self)
 
@@ -188,7 +189,7 @@ class ParticleSet:
     def __repr__(self):
         return particleset_repr(self)
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self._data["particle_id"])
 
     def add(self, particles):
@@ -332,12 +333,12 @@ class ParticleSet:
 
     def execute(
         self,
-        kernels,
+        kernels: Kernel | Iterable[types.FunctionType] | types.FunctionType,
         dt: datetime.timedelta | np.timedelta64 | float,
         endtime: np.timedelta64 | np.datetime64 | None = None,
         runtime: datetime.timedelta | np.timedelta64 | float | None = None,
-        output_file=None,
-        verbose_progress=True,
+        output_file: ParticleFile | None = None,
+        verbose_progress: bool = True,
     ):
         """Execute a given kernel function over the particle set for multiple timesteps.
 
@@ -372,14 +373,19 @@ class ParticleSet:
         if len(self) == 0:
             return
 
-        if isinstance(kernels, types.FunctionType):
+        if isinstance(kernels, Kernel):
+            self._kernel = kernels
+        elif isinstance(kernels, types.FunctionType):
             kernels = [kernels]
-
-        self._kernel = Kernel(kernels, self)
+            self._kernel = Kernel(kernels, self)
+        else:
+            self._kernel = Kernel(list(kernels), self)
 
         if output_file is not None:
             output_file.set_metadata(self.fieldset.gridset[0].mesh)
-            output_file.set_time_interval(self.fieldset.time_interval)
+            time_interval = self.fieldset.time_interval
+            if time_interval is not None:
+                output_file.set_time_interval(time_interval)
             output_file.metadata["parcels_kernels"] = " ".join(f.__name__ for f in self._kernel._kernels)
 
         dt, sign_dt = _convert_dt_to_float(dt)
@@ -395,11 +401,11 @@ class ParticleSet:
         if np.isnan(self._data["t"]).any():
             self._data["t"][:] = start_time
 
-        outputdt = output_file.outputdt if output_file else None
+        outputdt = cast(float | None, output_file.outputdt if output_file else None)
         _warn_outputdt_release_desync(outputdt, start_time, self._data["t"][:])
 
         # Set up pbar
-        if output_file:
+        if output_file and outputdt:
             logger.info(f"Output files are stored in {output_file.path}")
 
         if verbose_progress:
@@ -411,9 +417,19 @@ class ParticleSet:
             pbar.set_description_str(
                 "Integration time: " + str(float_to_datelike(start_time, self.fieldset.time_interval))
             )
+            progress_time = start_time
+
+            def update_progress(current_time):
+                nonlocal progress_time
+                if sign_dt * (current_time - progress_time) > 0:
+                    pbar.set_description_str(
+                        "Integration time: " + str(float_to_datelike(current_time, self.fieldset.time_interval))
+                    )
+                    pbar.update(sign_dt * (current_time - progress_time))
+                    progress_time = current_time
 
         next_output = None
-        if output_file:
+        if output_file and outputdt:
             # Write the initial condition
             output_file.write(self, start_time)
             # Increment the next_output
@@ -429,20 +445,18 @@ class ParticleSet:
                 else:
                     next_time = end_time
 
-                self._kernel.execute(self, endtime=next_time)
+                self._kernel.execute(
+                    self,
+                    endtime=next_time,
+                    progress_callback=update_progress if verbose_progress else None,
+                )
 
-                if next_output is not None:
+                if outputdt and next_output is not None:
                     if np.abs(next_time - next_output) < 0.001:
                         if output_file:
                             output_file.write(self, next_output)
                         if np.isfinite(outputdt):
                             next_output += outputdt * sign_dt
-
-                if verbose_progress:
-                    pbar.set_description_str(
-                        "Integration time: " + str(float_to_datelike(next_time, self.fieldset.time_interval))
-                    )
-                    pbar.update(sign_dt * (next_time - time))
 
                 time = next_time
 
@@ -450,7 +464,7 @@ class ParticleSet:
             pbar.close()
 
 
-def _warn_outputdt_release_desync(outputdt: float, starttime: float, release_times: np.ndarray):
+def _warn_outputdt_release_desync(outputdt: float | None, starttime: float, release_times: Iterable[float]):
     """Gives the user a warning if the release time isn't a multiple of outputdt."""
     if outputdt and np.any(np.isfinite(release_times) & ((release_times - starttime) % outputdt != 0)):
         warnings.warn(
@@ -474,7 +488,7 @@ def _warn_particle_times_outside_fieldset_time_bounds(release_times: np.ndarray,
         )
 
 
-def _convert_dt_to_float(dt):
+def _convert_dt_to_float(dt: datetime.timedelta | np.timedelta64 | float) -> tuple[float, Literal[-1, 1]]:
     try:
         dt = timedelta_to_float(dt)
         assert dt is not None
@@ -486,7 +500,9 @@ def _convert_dt_to_float(dt):
     return dt, sign_dt
 
 
-def _convert_runtime_to_float(runtime):
+def _convert_runtime_to_float(
+    runtime: datetime.timedelta | np.timedelta64 | float | None,
+) -> float | None:
     if runtime is not None:
         try:
             runtime = timedelta_to_float(runtime)
@@ -501,12 +517,12 @@ def _convert_runtime_to_float(runtime):
 
 
 def _get_simulation_start_and_end_times(
-    time_interval: TimeInterval,
+    time_interval: TimeInterval | None,
     particle_release_times: np.ndarray,
-    runtime: np.timedelta64 | None,
-    endtime: np.datetime64 | None,
+    runtime: float | None,
+    endtime: datetime.timedelta | np.timedelta64 | np.datetime64 | None,
     sign_dt: Literal[-1, 1],
-) -> tuple[np.datetime64, np.datetime64]:
+) -> tuple[float, float]:
     if runtime is not None and endtime is not None:
         raise ValueError(
             f"runtime and endtime are mutually exclusive - provide one or the other. Got {runtime=!r}, {endtime=!r}"
@@ -523,6 +539,7 @@ def _get_simulation_start_and_end_times(
     else:
         first_release_time = float(particle_release_times.max())
 
+    endtime_float: float | None = None
     if (time_interval is not None) and (endtime is not None):
         if type(endtime) != type(time_interval.left):  # noqa: E721
             raise ValueError(
@@ -539,21 +556,32 @@ def _get_simulation_start_and_end_times(
             )
             raise ValueError(msg)
 
-        endtime = timedelta_to_float(endtime - time_interval.left)
+        if isinstance(endtime, (np.datetime64, datetime.datetime, datetime.date)):
+            endtime_float = timedelta_to_float(endtime - time_interval.left)
+        elif isinstance(endtime, (datetime.timedelta, np.timedelta64)):
+            endtime_float = timedelta_to_float(endtime)
+        else:
+            raise TypeError(f"Unsupported endtime type: {type(endtime)!r}")
+    elif isinstance(endtime, (datetime.timedelta, np.timedelta64)):
+        endtime_float = timedelta_to_float(endtime)
 
     start_time = _get_start_time(first_release_time, time_interval, sign_dt, runtime)
 
-    if isinstance(runtime, np.timedelta64):
-        runtime = timedelta_to_float(runtime)
+    if endtime_float is None:
+        assert runtime is not None
+        endtime_float = start_time + sign_dt * runtime
 
-    if endtime is None:
-        endtime = start_time + sign_dt * runtime
-
-    return start_time, endtime
+    return start_time, endtime_float
 
 
-def _get_start_time(first_release_time, time_interval, sign_dt, runtime):
+def _get_start_time(
+    first_release_time: float,
+    time_interval: TimeInterval | None,
+    sign_dt: Literal[-1, 1],
+    runtime: float | None,
+) -> float:
     if time_interval is None:
+        assert runtime is not None
         time_interval = TimeInterval(np.timedelta64(0, "s"), right=np.timedelta64(int(runtime * 1e9), "ns"))
 
     if sign_dt == 1:

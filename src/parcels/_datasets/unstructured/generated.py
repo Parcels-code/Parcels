@@ -18,8 +18,8 @@ def simple_small_delaunay(nx=10, ny=10):
     lon, lat = np.meshgrid(np.linspace(0, 1.0, nx, dtype=np.float32), np.linspace(0, 1.0, ny, dtype=np.float32))
     lon_flat = lon.ravel()
     lat_flat = lat.ravel()
-    zf = np.linspace(0.0, 1000.0, 2, endpoint=True, dtype=np.float32)  # Vertical element faces
-    zc = 0.5 * (zf[:-1] + zf[1:])  # Vertical element centers
+    ZG = np.linspace(0.0, 1000.0, 2, endpoint=True, dtype=np.float32)  # Vertical element faces
+    ZC = 0.5 * (ZG[:-1] + ZG[1:])  # Vertical element centers
 
     # mask any point on one of the boundaries
     mask = np.isclose(lon_flat, 0.0) | np.isclose(lon_flat, 1.0) | np.isclose(lat_flat, 0.0) | np.isclose(lat_flat, 1.0)
@@ -34,12 +34,12 @@ def simple_small_delaunay(nx=10, ny=10):
     uxgrid.attrs["Conventions"] = "UGRID-1.0"
 
     # Define arrays U (zonal), V (meridional), W (vertical), and P (sea surface height)
-    U = np.zeros((1, zc.size, uxgrid.n_face), dtype=np.float64)
-    V = np.zeros((1, zc.size, uxgrid.n_face), dtype=np.float64)
-    W = np.zeros((1, zf.size, uxgrid.n_node), dtype=np.float64)
-    P = np.zeros((1, zc.size, uxgrid.n_face), dtype=np.float64)
+    U = np.zeros((1, ZC.size, uxgrid.n_face), dtype=np.float64)
+    V = np.zeros((1, ZC.size, uxgrid.n_face), dtype=np.float64)
+    W = np.zeros((1, ZG.size, uxgrid.n_node), dtype=np.float64)
+    P = np.zeros((1, ZC.size, uxgrid.n_face), dtype=np.float64)
     # Define Tface, a ficticious tracer field on the face centroids
-    Tface = np.zeros((1, zc.size, uxgrid.n_face), dtype=np.float64)
+    Tface = np.zeros((1, ZC.size, uxgrid.n_face), dtype=np.float64)
 
     for i, (x, y) in enumerate(zip(uxgrid.face_lon, uxgrid.face_lat, strict=False)):
         P[0, :, i] = -vmax * delta * (1 - x) * (math.exp(-x / delta) - 1) * np.sin(math.pi * y)
@@ -48,7 +48,7 @@ def simple_small_delaunay(nx=10, ny=10):
         Tface[0, :, i] = np.sin(math.pi * y) * np.cos(math.pi * x)
 
     # Define Tnode, the same ficticious tracer field as above but on the face corner vertices
-    Tnode = np.zeros((1, zc.size, uxgrid.n_node), dtype=np.float64)
+    Tnode = np.zeros((1, ZC.size, uxgrid.n_node), dtype=np.float64)
     for i, (x, y) in enumerate(zip(uxgrid.node_lon, uxgrid.node_lat, strict=False)):
         Tnode[0, :, i] = np.sin(math.pi * y) * np.cos(math.pi * x)
 
@@ -56,10 +56,10 @@ def simple_small_delaunay(nx=10, ny=10):
         data=U,
         name="U",
         uxgrid=uxgrid,
-        dims=["time", "zc", "n_face"],
+        dims=["time", "ZC", "n_face"],
         coords=dict(
             time=(["time"], [TIME[0]]),
-            zc=(["zc"], zc, {"axis": "Z", "positive": "down"}),
+            ZC=(["ZC"], ZC, {"axis": "Z", "positive": "down"}),
         ),
         attrs=dict(
             description="zonal velocity", units="m/s", location="face", mesh="delaunay", Conventions="UGRID-1.0"
@@ -69,10 +69,10 @@ def simple_small_delaunay(nx=10, ny=10):
         data=V,
         name="V",
         uxgrid=uxgrid,
-        dims=["time", "zc", "n_face"],
+        dims=["time", "ZC", "n_face"],
         coords=dict(
             time=(["time"], [TIME[0]]),
-            zc=(["zc"], zc, {"axis": "Z", "positive": "down"}),
+            ZC=(["ZC"], ZC, {"axis": "Z", "positive": "down"}),
         ),
         attrs=dict(
             description="meridional velocity", units="m/s", location="face", mesh="delaunay", Conventions="UGRID-1.0"
@@ -82,10 +82,10 @@ def simple_small_delaunay(nx=10, ny=10):
         data=W,
         name="W",
         uxgrid=uxgrid,
-        dims=["time", "zf", "n_node"],
+        dims=["time", "ZG", "n_node"],
         coords=dict(
             time=(["time"], [TIME[0]]),
-            zf=(["zf"], zf, {"axis": "Z", "positive": "down"}),
+            ZG=(["ZG"], ZG, {"axis": "Z", "positive": "down"}),
         ),
         attrs=dict(
             description="meridional velocity", units="m/s", location="node", mesh="delaunay", Conventions="UGRID-1.0"
@@ -95,10 +95,10 @@ def simple_small_delaunay(nx=10, ny=10):
         data=P,
         name="p",
         uxgrid=uxgrid,
-        dims=["time", "zc", "n_face"],
+        dims=["time", "ZC", "n_face"],
         coords=dict(
             time=(["time"], [TIME[0]]),
-            zc=(["zc"], zc, {"axis": "Z", "positive": "down"}),
+            ZC=(["ZC"], ZC, {"axis": "Z", "positive": "down"}),
         ),
         attrs=dict(description="pressure", units="N/m^2", location="face", mesh="delaunay", Conventions="UGRID-1.0"),
     )
@@ -107,10 +107,10 @@ def simple_small_delaunay(nx=10, ny=10):
         data=Tface,
         name="T_face",
         uxgrid=uxgrid,
-        dims=["time", "zc", "n_face"],
+        dims=["time", "ZC", "n_face"],
         coords=dict(
             time=(["time"], [TIME[0]]),
-            zc=(["zc"], zc, {"axis": "Z", "positive": "down"}),
+            ZC=(["ZC"], ZC, {"axis": "Z", "positive": "down"}),
         ),
         attrs=dict(
             description="Tracer field sampled on face centers",
@@ -124,10 +124,10 @@ def simple_small_delaunay(nx=10, ny=10):
         data=Tnode,
         name="T_node",
         uxgrid=uxgrid,
-        dims=["time", "zc", "n_node"],
+        dims=["time", "ZC", "n_node"],
         coords=dict(
             time=(["time"], [TIME[0]]),
-            zc=(["zc"], zc, {"axis": "Z", "positive": "down"}),
+            ZC=(["ZC"], ZC, {"axis": "Z", "positive": "down"}),
         ),
         attrs=dict(
             description="Tracer field sampled on face vertices",
@@ -188,18 +188,18 @@ def _build_triangulated_lattice_grid(nx, x_range, y_range):
     return uxgrid
 
 
-def _wrap_uvw_dataset(uxgrid, u, v, w, zc, zf, time, uv_dim, uv_location, description):
+def _wrap_uvw_dataset(uxgrid, u, v, w, zc, zg, time, uv_dim, uv_location, description):
     """Wrap (u, v, w) numpy arrays into a UxDataset following Parcels' UGRID conventions.
 
-    u, v are placed on ``uv_dim`` (``"n_face"`` or ``"n_node"``) at vertical centres ``zc``.
-    w is always on ``n_node`` at vertical interfaces ``zf``.
+    u, v are placed on ``uv_dim`` (``"n_face"`` or ``"n_node"``) at vertical centres ``ZC``.
+    w is always on ``n_node`` at vertical interfaces ``ZG``.
     """
     u_da = ux.UxDataArray(
         data=u,
         name="U",
         uxgrid=uxgrid,
-        dims=["time", "zc", uv_dim],
-        coords=dict(time=(["time"], time), zc=(["zc"], zc, {"axis": "Z", "positive": "down"})),
+        dims=["time", "ZC", uv_dim],
+        coords=dict(time=(["time"], time), ZC=(["ZC"], zc, {"axis": "Z", "positive": "down"})),
         attrs=dict(
             description=f"zonal velocity ({description})",
             units="degrees/s",
@@ -212,8 +212,8 @@ def _wrap_uvw_dataset(uxgrid, u, v, w, zc, zf, time, uv_dim, uv_location, descri
         data=v,
         name="V",
         uxgrid=uxgrid,
-        dims=["time", "zc", uv_dim],
-        coords=dict(time=(["time"], time), zc=(["zc"], zc, {"axis": "Z", "positive": "down"})),
+        dims=["time", "ZC", uv_dim],
+        coords=dict(time=(["time"], time), ZC=(["ZC"], zc, {"axis": "Z", "positive": "down"})),
         attrs=dict(
             description=f"meridional velocity ({description})",
             units="degrees/s",
@@ -226,8 +226,8 @@ def _wrap_uvw_dataset(uxgrid, u, v, w, zc, zf, time, uv_dim, uv_location, descri
         data=w,
         name="W",
         uxgrid=uxgrid,
-        dims=["time", "zf", "n_node"],
-        coords=dict(time=(["time"], time), zf=(["zf"], zf, {"axis": "Z", "positive": "down"})),
+        dims=["time", "ZG", "n_node"],
+        coords=dict(time=(["time"], time), ZG=(["ZG"], zg, {"axis": "Z", "positive": "down"})),
         attrs=dict(
             description=f"vertical velocity ({description})",
             units="degrees/s",
@@ -248,15 +248,15 @@ def uniform_translation_face_centered(nx=20, u0=0.001, v0=0.0005):
     """
     uxgrid = _build_delaunay_grid(nx, (0.0, 10.0), (0.0, 10.0))
 
-    zf = np.array([0.0, 1.0], dtype=np.float64)
-    zc = np.array([0.5], dtype=np.float64)
+    ZG = np.array([0.0, 1.0], dtype=np.float64)
+    ZC = np.array([0.5], dtype=np.float64)
     time = xr.date_range("2000-01-01", periods=1, freq="2h")
 
-    u = np.full((1, zc.size, uxgrid.n_face), u0, dtype=np.float64)
-    v = np.full((1, zc.size, uxgrid.n_face), v0, dtype=np.float64)
-    w = np.zeros((1, zf.size, uxgrid.n_node), dtype=np.float64)
+    u = np.full((1, ZC.size, uxgrid.n_face), u0, dtype=np.float64)
+    v = np.full((1, ZC.size, uxgrid.n_face), v0, dtype=np.float64)
+    w = np.zeros((1, ZG.size, uxgrid.n_node), dtype=np.float64)
 
-    return _wrap_uvw_dataset(uxgrid, u, v, w, zc, zf, time, "n_face", "face", "uniform translation")
+    return _wrap_uvw_dataset(uxgrid, u, v, w, ZC, ZG, time, "n_face", "face", "uniform translation")
 
 
 def uniform_translation_node_centered(nx=20, u0=0.001, v0=0.0005):
@@ -267,15 +267,15 @@ def uniform_translation_node_centered(nx=20, u0=0.001, v0=0.0005):
     """
     uxgrid = _build_delaunay_grid(nx, (0.0, 10.0), (0.0, 10.0))
 
-    zf = np.array([0.0, 1.0], dtype=np.float64)
-    zc = np.array([0.5], dtype=np.float64)
+    ZG = np.array([0.0, 1.0], dtype=np.float64)
+    ZC = np.array([0.5], dtype=np.float64)
     time = xr.date_range("2000-01-01", periods=1, freq="2h")
 
-    u = np.full((1, zc.size, uxgrid.n_node), u0, dtype=np.float64)
-    v = np.full((1, zc.size, uxgrid.n_node), v0, dtype=np.float64)
-    w = np.zeros((1, zf.size, uxgrid.n_node), dtype=np.float64)
+    u = np.full((1, ZC.size, uxgrid.n_node), u0, dtype=np.float64)
+    v = np.full((1, ZC.size, uxgrid.n_node), v0, dtype=np.float64)
+    w = np.zeros((1, ZG.size, uxgrid.n_node), dtype=np.float64)
 
-    return _wrap_uvw_dataset(uxgrid, u, v, w, zc, zf, time, "n_node", "node", "uniform translation")
+    return _wrap_uvw_dataset(uxgrid, u, v, w, ZC, ZG, time, "n_node", "node", "uniform translation")
 
 
 def solid_body_rotation_face_centered(nx=40, omega=2.0 * math.pi / 3600.0):
@@ -287,17 +287,17 @@ def solid_body_rotation_face_centered(nx=40, omega=2.0 * math.pi / 3600.0):
     """
     uxgrid = _build_delaunay_grid(nx, (-5.0, 5.0), (-5.0, 5.0))
 
-    zf = np.array([0.0, 1.0], dtype=np.float64)
-    zc = np.array([0.5], dtype=np.float64)
+    ZG = np.array([0.0, 1.0], dtype=np.float64)
+    ZC = np.array([0.5], dtype=np.float64)
     time = xr.date_range("2000-01-01", periods=1, freq="2h")
 
     u_vals = -omega * uxgrid.face_lat.values
     v_vals = omega * uxgrid.face_lon.values
-    u = np.broadcast_to(u_vals[np.newaxis, np.newaxis, :], (1, zc.size, uxgrid.n_face)).copy()
-    v = np.broadcast_to(v_vals[np.newaxis, np.newaxis, :], (1, zc.size, uxgrid.n_face)).copy()
-    w = np.zeros((1, zf.size, uxgrid.n_node), dtype=np.float64)
+    u = np.broadcast_to(u_vals[np.newaxis, np.newaxis, :], (1, ZC.size, uxgrid.n_face)).copy()
+    v = np.broadcast_to(v_vals[np.newaxis, np.newaxis, :], (1, ZC.size, uxgrid.n_face)).copy()
+    w = np.zeros((1, ZG.size, uxgrid.n_node), dtype=np.float64)
 
-    return _wrap_uvw_dataset(uxgrid, u, v, w, zc, zf, time, "n_face", "face", "solid-body rotation")
+    return _wrap_uvw_dataset(uxgrid, u, v, w, ZC, ZG, time, "n_face", "face", "solid-body rotation")
 
 
 def solid_body_rotation_node_centered(nx=40, omega=2.0 * math.pi / 3600.0):
@@ -309,17 +309,17 @@ def solid_body_rotation_node_centered(nx=40, omega=2.0 * math.pi / 3600.0):
     """
     uxgrid = _build_delaunay_grid(nx, (-5.0, 5.0), (-5.0, 5.0))
 
-    zf = np.array([0.0, 1.0], dtype=np.float64)
-    zc = np.array([0.5], dtype=np.float64)
+    ZG = np.array([0.0, 1.0], dtype=np.float64)
+    ZC = np.array([0.5], dtype=np.float64)
     time = xr.date_range("2000-01-01", periods=1, freq="2h")
 
     u_vals = -omega * uxgrid.node_lat.values
     v_vals = omega * uxgrid.node_lon.values
-    u = np.broadcast_to(u_vals[np.newaxis, np.newaxis, :], (1, zc.size, uxgrid.n_node)).copy()
-    v = np.broadcast_to(v_vals[np.newaxis, np.newaxis, :], (1, zc.size, uxgrid.n_node)).copy()
-    w = np.zeros((1, zf.size, uxgrid.n_node), dtype=np.float64)
+    u = np.broadcast_to(u_vals[np.newaxis, np.newaxis, :], (1, ZC.size, uxgrid.n_node)).copy()
+    v = np.broadcast_to(v_vals[np.newaxis, np.newaxis, :], (1, ZC.size, uxgrid.n_node)).copy()
+    w = np.zeros((1, ZG.size, uxgrid.n_node), dtype=np.float64)
 
-    return _wrap_uvw_dataset(uxgrid, u, v, w, zc, zf, time, "n_node", "node", "solid-body rotation")
+    return _wrap_uvw_dataset(uxgrid, u, v, w, ZC, ZG, time, "n_node", "node", "solid-body rotation")
 
 
 def solid_body_rotation_3d_face_centered(nx=40, nz=10, omega=2.0 * math.pi / 3600.0, w0=0.005):
@@ -332,17 +332,17 @@ def solid_body_rotation_3d_face_centered(nx=40, nz=10, omega=2.0 * math.pi / 360
     """
     uxgrid = _build_delaunay_grid(nx, (-5.0, 5.0), (-5.0, 5.0))
 
-    zf = np.linspace(0.0, 100.0, nz + 1, dtype=np.float64)
-    zc = 0.5 * (zf[:-1] + zf[1:])
+    ZG = np.linspace(0.0, 100.0, nz + 1, dtype=np.float64)
+    ZC = 0.5 * (ZG[:-1] + ZG[1:])
     time = xr.date_range("2000-01-01", periods=1, freq="2h")
 
     u_vals = -omega * uxgrid.face_lat.values
     v_vals = omega * uxgrid.face_lon.values
-    u = np.broadcast_to(u_vals[np.newaxis, np.newaxis, :], (1, zc.size, uxgrid.n_face)).copy()
-    v = np.broadcast_to(v_vals[np.newaxis, np.newaxis, :], (1, zc.size, uxgrid.n_face)).copy()
-    w = np.full((1, zf.size, uxgrid.n_node), w0, dtype=np.float64)
+    u = np.broadcast_to(u_vals[np.newaxis, np.newaxis, :], (1, ZC.size, uxgrid.n_face)).copy()
+    v = np.broadcast_to(v_vals[np.newaxis, np.newaxis, :], (1, ZC.size, uxgrid.n_face)).copy()
+    w = np.full((1, ZG.size, uxgrid.n_node), w0, dtype=np.float64)
 
-    return _wrap_uvw_dataset(uxgrid, u, v, w, zc, zf, time, "n_face", "face", "3D solid-body rotation")
+    return _wrap_uvw_dataset(uxgrid, u, v, w, ZC, ZG, time, "n_face", "face", "3D solid-body rotation")
 
 
 def solid_body_rotation_3d_node_centered(nx=40, nz=10, omega=2.0 * math.pi / 3600.0, w0=0.005):
@@ -354,17 +354,17 @@ def solid_body_rotation_3d_node_centered(nx=40, nz=10, omega=2.0 * math.pi / 360
     """
     uxgrid = _build_delaunay_grid(nx, (-5.0, 5.0), (-5.0, 5.0))
 
-    zf = np.linspace(0.0, 100.0, nz + 1, dtype=np.float64)
-    zc = 0.5 * (zf[:-1] + zf[1:])
+    ZG = np.linspace(0.0, 100.0, nz + 1, dtype=np.float64)
+    ZC = 0.5 * (ZG[:-1] + ZG[1:])
     time = xr.date_range("2000-01-01", periods=1, freq="2h")
 
     u_vals = -omega * uxgrid.node_lat.values
     v_vals = omega * uxgrid.node_lon.values
-    u = np.broadcast_to(u_vals[np.newaxis, np.newaxis, :], (1, zc.size, uxgrid.n_node)).copy()
-    v = np.broadcast_to(v_vals[np.newaxis, np.newaxis, :], (1, zc.size, uxgrid.n_node)).copy()
-    w = np.full((1, zf.size, uxgrid.n_node), w0, dtype=np.float64)
+    u = np.broadcast_to(u_vals[np.newaxis, np.newaxis, :], (1, ZC.size, uxgrid.n_node)).copy()
+    v = np.broadcast_to(v_vals[np.newaxis, np.newaxis, :], (1, ZC.size, uxgrid.n_node)).copy()
+    w = np.full((1, ZG.size, uxgrid.n_node), w0, dtype=np.float64)
 
-    return _wrap_uvw_dataset(uxgrid, u, v, w, zc, zf, time, "n_node", "node", "3D solid-body rotation")
+    return _wrap_uvw_dataset(uxgrid, u, v, w, ZC, ZG, time, "n_node", "node", "3D solid-body rotation")
 
 
 def sigma_coordinate_lattice_dataset(nx, x_range, y_range, nz, bottom_depth, eta=None, start_time="2000-01-01"):
@@ -378,25 +378,25 @@ def sigma_coordinate_lattice_dataset(nx, x_range, y_range, nz, bottom_depth, eta
 
     if eta is None:
         if np.ndim(bottom_depth) == 0:
-            zf = sigma * bottom_depth  # (nz,)
+            ZG = sigma * bottom_depth  # (nz,)
         elif np.ndim(bottom_depth) == 2:
-            zf = (sigma * (bottom_depth.T.ravel()[:, np.newaxis])).T  # (nz, n_node)
-            zf = zf[np.newaxis, :, :]  # (1, nz, n_node)
+            ZG = (sigma * (bottom_depth.T.ravel()[:, np.newaxis])).T  # (nz, n_node)
+            ZG = ZG[np.newaxis, :, :]  # (1, nz, n_node)
     else:
         total_depth = np.swapaxes(bottom_depth + eta, 1, 2).reshape(eta.shape[0], -1)
         eta_nodes = np.swapaxes(eta, 1, 2).reshape(eta.shape[0], -1)
-        zf = sigma[np.newaxis, :, np.newaxis] * total_depth[:, np.newaxis, :] - eta_nodes[:, np.newaxis, :]
+        ZG = sigma[np.newaxis, :, np.newaxis] * total_depth[:, np.newaxis, :] - eta_nodes[:, np.newaxis, :]
 
     n_times = 1 if eta is None else eta.shape[0]
     time = xr.date_range(start_time, periods=n_times, freq="1h")
-    zc = 0.5 * (zf[:-1] + zf[1:]) if zf.ndim == 1 else 0.5 * (zf[:, :-1] + zf[:, 1:])
+    ZC = 0.5 * (ZG[:-1] + ZG[1:]) if ZG.ndim == 1 else 0.5 * (ZG[:, :-1] + ZG[:, 1:])
 
-    if zf.ndim == 1:
-        vertical_coords: dict[str, tuple] = {"zf": ("zf", zf), "zc": ("zc", zc)}
+    if ZG.ndim == 1:
+        vertical_coords: dict[str, tuple] = {"ZG": ("ZG", ZG), "ZC": ("ZC", ZC)}
     else:
-        vertical_coords = {"zf": (("time", "zf", "n_node"), zf), "zc": (("time", "zc", "n_node"), zc)}
+        vertical_coords = {"ZG": (("time", "ZG", "n_node"), ZG), "ZC": (("time", "ZC", "n_node"), ZC)}
 
-    velocity_dims = ("time", "zf", "n_node")
+    velocity_dims = ("time", "ZG", "n_node")
     velocity_shape = (n_times, nz, uxgrid.n_node)
     velocity_attrs = dict(units="m/s", location="node", mesh="triangulated_lattice", Conventions="UGRID-1.0")
     velocities = {name: (velocity_dims, np.zeros(velocity_shape), velocity_attrs) for name in ("U", "V", "W")}
@@ -404,8 +404,8 @@ def sigma_coordinate_lattice_dataset(nx, x_range, y_range, nz, bottom_depth, eta
     ds = ux.UxDataset(xr.Dataset(velocities, coords={"time": time, **vertical_coords}), uxgrid=uxgrid)
     ds.uxgrid.node_lon.attrs["units"] = "m"
     ds.uxgrid.node_lat.attrs["units"] = "m"
-    ds.variables["zf"].attrs["axis"] = "Z"
-    ds.variables["zc"].attrs["axis"] = "Z"
-    ds.variables["zf"].attrs["positive"] = "down"
-    ds.variables["zc"].attrs["positive"] = "down"
+    ds.variables["ZG"].attrs["axis"] = "Z"
+    ds.variables["ZC"].attrs["axis"] = "Z"
+    ds.variables["ZG"].attrs["positive"] = "down"
+    ds.variables["ZC"].attrs["positive"] = "down"
     return ds
