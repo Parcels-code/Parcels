@@ -245,3 +245,17 @@ def test_memory_released_only_when_new_blocks_arrive(monkeypatch):
     cca._raw_vindex(np.array([0]), np.array([0]))  # downloads a block
     cca._raw_vindex(np.array([0]), np.array([0]))  # cache hit
     assert calls == [1]
+
+
+# --- warnings ---
+
+def test_warns_when_cache_cannot_hold_two_time_chunks():
+    ds = xr.Dataset({"U": (("time", "lat", "lon"), da.zeros((10, 100, 100), chunks=(5, 100, 100), dtype="float32"))})
+    with pytest.warns(FieldSetWarning, match="chunk cache holds"):
+        wrap_dataset(ds, max_cache_bytes=100_000)  # two time chunks = 400 kB
+
+
+def test_no_cache_warning_when_it_fits(recwarn):
+    ds = xr.Dataset({"U": (("time", "lat", "lon"), da.zeros((10, 100, 100), chunks=(5, 100, 100), dtype="float32"))})
+    wrap_dataset(ds, max_cache_bytes=10**9)
+    assert not [w for w in recwarn if issubclass(w.category, FieldSetWarning)]
