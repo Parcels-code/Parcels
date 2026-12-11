@@ -144,7 +144,7 @@ class StructuredModelData(ModelData):
             data = validate_field_data(data)
         grid = XGrid(data, mesh)
         if "Z" in grid.axes:
-            _assert_has_positive_attribute(data["depth"])
+            _assert_has_positive_attribute(grid.z)
 
         self.data = data
         self.grid = grid
@@ -286,14 +286,12 @@ def assert_vertical_dimensionality(ds: xr.Dataset, allowed_dimensionality: list[
     return
 
 
-def _assert_has_positive_attribute(depth: xr.DataArray) -> None:
-    if "positive" not in depth.attrs:
+def _assert_has_positive_attribute(z: xr.DataArray) -> None:
+    if "positive" not in z.attrs:
+        raise ValueError(f"Vertical coordinate {z.name!r} must have a 'positive' attribute specifying 'up' or 'down'.")
+    if z.attrs["positive"] not in ("up", "down"):
         raise ValueError(
-            f"Vertical coordinate {depth.name!r} must have a 'positive' attribute specifying 'up' or 'down'."
-        )
-    if depth.attrs["positive"] not in ("up", "down"):
-        raise ValueError(
-            f"Vertical coordinate 'positive' attribute must be 'up' or 'down', got {depth.attrs['positive']!r}"
+            f"Vertical coordinate 'positive' attribute must be 'up' or 'down', got {z.attrs['positive']!r}"
         )
 
 
@@ -316,7 +314,7 @@ def create_empty_constant_field_model(mesh: SphericalMesh | FlatMesh) -> Structu
             coords={
                 "lat": (["lat"], [0], {"axis": "Y", "units": unit}),
                 "lon": (["lon"], [0], {"axis": "X", "units": unit}),
-                "depth": (["depth"], [0], {"axis": "Z", "positive": "up"}),
+                "ZG": (["ZG"], [0], {"axis": "Z", "positive": "up"}),
                 "time": (["time"], [0], {"axis": "T"}),
             },
         ).pipe(
@@ -393,9 +391,9 @@ class UnstructuredModelData(ModelData):
     ):
         ds = ds.copy()
         ds_dims = list(ds.dims)
-        if not all(dim in ds_dims for dim in ["time", "zf", "zc"]):
+        if not all(dim in ds_dims for dim in ["time", "ZG", "ZC"]):
             raise ValueError(
-                f"Dataset missing one of the required dimensions 'time', 'zf', or 'zc' for uxDataset. Found dimensions {ds_dims}"
+                f"Dataset missing one of the required dimensions 'time', 'ZG', or 'ZC' for uxDataset. Found dimensions {ds_dims}"
             )
 
         if mesh is None:
@@ -403,7 +401,7 @@ class UnstructuredModelData(ModelData):
 
         assert_vertical_dimensionality(ds, allowed_dimensionality=[1, 3])
 
-        grid = UxGrid(ds.uxgrid, z=ds.coords["zf"], mesh=mesh)
+        grid = UxGrid(ds.uxgrid, z=ds.coords["ZG"], mesh=mesh)
         ds = _discover_ux_U_and_V(ds)
 
         vector_fields = resolve_vector_fields(ds, vector_fields)
@@ -499,24 +497,24 @@ def _discover_ux_U_and_V(ds: ux.UxDataset) -> ux.UxDataset:
 def _select_uxinterpolator(da: ux.UxDataArray):
     """Selects the appropriate uxarray interpolator for a given uxarray UxDataArray"""
     supported_uxinterp_mapping = {
-        # (zc,n_face): face-center laterally, layer centers vertically — piecewise constant
-        "zc,n_face": UxConstantFaceConstantZC,
-        # (zc,n_node): node/corner laterally, layer centers vertically — barycentric lateral & piecewise constant vertical
-        "zc,n_node": UxLinearNodeConstantZC,
-        # (zc,n_edge): edge-center laterally, layer centres vertically — piecewise constant
-        "zc,n_edge": UxConstantEdgeConstantZC,
-        # (zf,n_node): node/corner laterally, layer interfaces vertically — barycentric lateral & linear vertical
-        "zf,n_node": UxLinearNodeLinearZF,
-        # (zf,n_face): face-center laterally, layer interfaces vertically — piecewise constant lateral & linear vertical
-        "zf,n_face": UxConstantFaceLinearZF,
-        # (zf,n_edge): edge-center laterally, layer interfaces vertically — piecewise constant lateral & linear vertical
-        "zf,n_edge": UxConstantEdgeLinearZF,
+        # (ZC,n_face): face-center laterally, layer centers vertically — piecewise constant
+        "ZC,n_face": UxConstantFaceConstantZC,
+        # (ZC,n_node): node/corner laterally, layer centers vertically — barycentric lateral & piecewise constant vertical
+        "ZC,n_node": UxLinearNodeConstantZC,
+        # (ZC,n_edge): edge-center laterally, layer centres vertically — piecewise constant
+        "ZC,n_edge": UxConstantEdgeConstantZC,
+        # (ZG,n_node): node/corner laterally, layer interfaces vertically — barycentric lateral & linear vertical
+        "ZG,n_node": UxLinearNodeLinearZF,
+        # (ZG,n_face): face-center laterally, layer interfaces vertically — piecewise constant lateral & linear vertical
+        "ZG,n_face": UxConstantFaceLinearZF,
+        # (ZG,n_edge): edge-center laterally, layer interfaces vertically — piecewise constant lateral & linear vertical
+        "ZG,n_edge": UxConstantEdgeLinearZF,
     }
     # Extract only spatial dimensions, neglecting time
     da_spatial_dims = tuple(d for d in da.dims if d not in ("time",))
     if len(da_spatial_dims) != 2:
         raise ValueError(
-            "Fields on unstructured grids must have two spatial dimensions, one vertical (zf or zc) and one lateral (n_face, n_edge, or n_node)"
+            "Fields on unstructured grids must have two spatial dimensions, one vertical (ZG or ZC) and one lateral (n_face, n_edge, or n_node)"
         )
 
     # Construct key (string) for mapping to interpolator
@@ -524,7 +522,7 @@ def _select_uxinterpolator(da: ux.UxDataArray):
     vdim = None
     ldim = None
     for d in da_spatial_dims:
-        if d in ("zf", "zc"):
+        if d in ("ZG", "ZC"):
             vdim = d
         if d in ("n_face", "n_node", "n_edge"):
             ldim = d
@@ -589,9 +587,9 @@ def _assert_valid_uxdataarray(data: ux.UxDataArray):
     uxarray.UxDataArray object.
     """
     # Validate dimensions
-    if not ("zf" in data.dims or "zc" in data.dims):
+    if not ("ZG" in data.dims or "ZC" in data.dims):
         raise ValueError(
-            "Field is missing a 'zf' or 'zc' dimension in the field's metadata. "
+            "Field is missing a 'ZG' or 'ZC' dimension in the field's metadata. "
             "This attribute is required for xarray.DataArray objects."
         )
 

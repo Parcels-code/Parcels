@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 
 class UxConstantFaceConstantZC(ScalarInterpolator):
-    """Piecewise constant interpolation kernel for face registered data that is vertically centered (on zc points)"""
+    """Piecewise constant interpolation kernel for face registered data that is vertically centered (on ZC points)"""
 
     def interp(
         self,
@@ -54,7 +54,7 @@ class UxConstantFaceConstantZC(ScalarInterpolator):
 class UxConstantFaceLinearZF(ScalarInterpolator):
     """
     Piecewise constant interpolation (lateral) with linear vertical interpolation kernel for face registered data
-    that is located at vertical interface levels (on zf points)
+    that is located at vertical interface levels (on ZG points)
     """
 
     def interp(
@@ -104,7 +104,7 @@ class UxConstantFaceLinearZF(ScalarInterpolator):
 
 
 class UxLinearNodeConstantZC(ScalarInterpolator):
-    """Piecewise linear interpolation kernel for node registered data that is vertically centered (zc points)."""
+    """Piecewise linear interpolation kernel for node registered data that is vertically centered (ZC points)."""
 
     def interp(
         self,
@@ -113,7 +113,7 @@ class UxLinearNodeConstantZC(ScalarInterpolator):
         field: Field,
     ):
         """
-        Piecewise linear interpolation kernel for node registered data that is vertically centered (zc points).
+        Piecewise linear interpolation kernel for node registered data that is vertically centered (ZC points).
         Effectively, it applies barycentric interpolation in the lateral direction
         and piecewise constant interpolation in the vertical direction.
         """
@@ -147,7 +147,7 @@ class UxLinearNodeConstantZC(ScalarInterpolator):
 
 
 class UxLinearNodeLinearZF(ScalarInterpolator):
-    """Piecewise linear interpolation kernel for node registered data located at vertical interface levels (zf points)."""
+    """Piecewise linear interpolation kernel for node registered data located at vertical interface levels (ZG points)."""
 
     def interp(
         self,
@@ -156,7 +156,7 @@ class UxLinearNodeLinearZF(ScalarInterpolator):
         field: Field,
     ):
         """
-        Piecewise linear interpolation kernel for node registered data located at vertical interface levels (zf points).
+        Piecewise linear interpolation kernel for node registered data located at vertical interface levels (ZG points).
         Effectively, it applies barycentric interpolation in the lateral direction
         and piecewise linear interpolation in the vertical direction.
         """
@@ -206,7 +206,7 @@ class UxLinearNodeLinearZF(ScalarInterpolator):
 
 class UxConstantEdgeConstantZC(ScalarInterpolator):
     """
-    Piecewise constant interpolation kernel for edge registered data that is vertically centered (on zc points).
+    Piecewise constant interpolation kernel for edge registered data that is vertically centered (on ZC points).
     Face values are taken to be the mean of the surrounding edges.
     """
 
@@ -248,7 +248,7 @@ class UxConstantEdgeConstantZC(ScalarInterpolator):
 class UxConstantEdgeLinearZF(ScalarInterpolator):
     """
     Piecewise constant interpolation (lateral) with linear vertical interpolation kernel for edge registered data
-    that is located at vertical interface levels (on zf points).
+    that is located at vertical interface levels (on ZG points).
     Face values are taken to be the mean of the surrounding edges.
     """
 

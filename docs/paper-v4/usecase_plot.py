@@ -36,7 +36,7 @@ trajectory_to_color = {
 # Load flow, waves and wind data
 
 ds_flow = xr.open_dataset(f"{DIR}/dcsm_fm100m_harmonie_202511010000.nc").isel(
-    time=0, zc=0
+    time=0, ZC=0
 )
 zero_faces = (ds_flow["U"] == 0) & (ds_flow["V"] == 0)
 ds_flow = ds_flow.isel(n_face=(~zero_faces).values)

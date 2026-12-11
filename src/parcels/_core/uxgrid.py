@@ -23,7 +23,7 @@ _UXGRID_AXES = Literal["Z", "FACE"]
 
 def _transpose_uxfield_data(da: ux.UxDataArray) -> ux.UxDataArray:
     """Transpose a DataArray on a UxGrid to the order (time, vertical, lateral) that the Ux interpolators assume."""
-    dim_to_position = {"time": 0, "zf": 1, "zc": 1, "n_node": 2, "n_face": 2, "n_edge": 2}
+    dim_to_position = {"time": 0, "ZG": 1, "ZC": 1, "n_node": 2, "n_face": 2, "n_edge": 2}
 
     dims_not_on_grid = set(da.dims) - set(dim_to_position)
     if dims_not_on_grid:
@@ -51,7 +51,7 @@ class UxGrid(BaseGrid):
         z : ux.UxDataArray
             Vertical coordinates (depths) of the layer interface heights (not the mid-layer depths). Either a 1D array,
             constant in time and space (flat bottom topography, no moving vertical grid), or a 3D array with dims
-            ("time", "zf", "n_node") or ("time", "zf", "n_face") in any order, varying in time and across the mesh nodes
+            ("time", "ZG", "n_node") or ("time", "ZG", "n_face") in any order, varying in time and across the mesh nodes
             or faces.
         mesh : FlatMesh or SphericalMesh
             The mesh of the grid, e.g. ``FlatMesh()`` or ``SphericalMesh(radius=...)``.
@@ -68,7 +68,7 @@ class UxGrid(BaseGrid):
         if z.ndim not in (1, 3):
             raise ValueError(f"z must be a 1D or 3D array of vertical coordinates, got {z.ndim}D")
 
-        self.z = z
+        self._z_coord = z
         self.mesh = mesh
         self._spatialhash = None
         self._z_interp_method = None
@@ -81,29 +81,28 @@ class UxGrid(BaseGrid):
         """Checks the dims of a time-varying (3D) z and assigns its default z_interp_method."""
         z = self.z
 
-        if set(z.dims) not in ({"time", "zf", "n_node"}, {"time", "zf", "n_face"}):
+        if set(z.dims) not in ({"time", "ZG", "n_node"}, {"time", "ZG", "n_face"}):
             raise ValueError(
-                f"A 3D z must have dims ('time', 'zf', 'n_node') or ('time', 'zf', 'n_face'), in any order, "
+                f"A 3D z must have dims ('time', 'ZG', 'n_node') or ('time', 'ZG', 'n_face'), in any order, "
                 f"got {z.dims}"
             )
 
-        self.z = _transpose_uxfield_data(z)
-        z = self.z
+        self._z_coord = _transpose_uxfield_data(self._z_coord)
 
-        if is_dask_collection(z.data):
-            z.variable._data = ChunkCachedArray(z.data, max_cache_bytes=600_000_000)
+        if is_dask_collection(self.z.data):
+            self.z.variable._data = ChunkCachedArray(self.z.data, max_cache_bytes=600_000_000)
 
-        if z.dims[-1] == "n_node":
+        if self.z.dims[-1] == "n_node":
             self.z_interp_method = UxVerticalCoordinateLinearNode()
         else:
             self.z_interp_method = UxVerticalCoordinateConstantFace()
 
     @property
-    def depth(self):
-        # Load time varying z lazily
-        if self.z.ndim == 3:
-            return self.z
-        return self.z.values
+    def z(self):
+        # Only load 1D z for dask-backed datasets
+        if self._z_coord.ndim == 1 and is_dask_collection(self._z_coord.data):
+            self._z_coord.load()
+        return self._z_coord
 
     @property
     def depth_positive_direction(self) -> str:
@@ -125,7 +124,7 @@ class UxGrid(BaseGrid):
     def z_interp_method(self, value: VerticalCoordinateInterpolator):
         if not isinstance(value, VerticalCoordinateInterpolator):
             raise ValueError(f"z_interp_method must be a `VerticalCoordinateInterpolator` object. Got {type(value)=!r}")
-        if self.depth.ndim != 3:
+        if self.z.ndim != 3:
             raise ValueError("z_interp_method can only be set on a grid with a time-varying (3D) z")
         if isinstance(value, UxVerticalCoordinateLinearNode) and self.z.dims[-1] != "n_node":
             raise ValueError(f"UxVerticalCoordinateLinearNode needs z on the mesh nodes, got dims {self.z.dims}")
@@ -139,7 +138,7 @@ class UxGrid(BaseGrid):
 
         if axis == "Z":
             if self.z.ndim == 3:
-                return self.z.sizes["zf"]
+                return self.z.sizes["ZG"]
             return len(self.z.values)
         elif axis == "FACE":
             return self.uxgrid.n_face
@@ -218,7 +217,7 @@ class UxGrid(BaseGrid):
         }
 
         # Particles outside the mesh are given a NaN z column for vertical searching
-        columns = np.full((fi.size, self.z.sizes["zf"]), np.nan)
+        columns = np.full((fi.size, self.z.sizes["ZG"]), np.nan)
         columns[found] = self.z_interp_method.columns(grid_positions, self)
         zi, zeta = _search_1d_columns(columns, z)
 

@@ -186,8 +186,8 @@ def create_uxgrid_from_triangulation(node_lon, node_lat, faces, mesh="spherical"
         node_lat=np.asarray(node_lat, dtype=np.float64),
         face_node_connectivity=np.asarray(faces, dtype=np.int64),
     )
-    zc = ux.UxDataArray(np.asarray(z, dtype=np.float64), dims="zf", uxgrid=uxgrid)
-    return UxGrid(uxgrid, zc, mesh=mesh_from_name(mesh))
+    ZC = ux.UxDataArray(np.asarray(z, dtype=np.float64), dims="ZG", uxgrid=uxgrid)
+    return UxGrid(uxgrid, ZC, mesh=mesh_from_name(mesh))
 
 
 def create_lonlat_grid(grid_type, face_deg, centre=(0.0, 0.0), n=8, mesh="spherical"):
