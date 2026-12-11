@@ -692,7 +692,7 @@ def mom5_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.Da
         )
 
     ds = xr.merge(list(field_das.values()), join="exact", compat="override")
-    if depth is not None and "depth" not in ds.dims:
+    if depth is not None and "ZG" not in ds.dims:
         ds = ds.assign_coords(ZG=depth)
     ds.attrs.clear()  # Clear global attributes from the merging
 
