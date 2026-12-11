@@ -13,6 +13,17 @@ def _expected_vindex(cca: ChunkCachedArray, indexer: VectorizedIndexer) -> np.nd
     """Reference result for vectorized indexing, using xarray's numpy backend."""
     return NumpyIndexingAdapter(cca.array.compute()).vindex[indexer]
 
+def _counting_array(data, chunks, reads):
+    """A dask array that counts how often a source block is read."""
+    src = da.from_array(data, chunks=chunks)
+
+    def count(block):
+        reads["n"] += 1
+        return block
+
+    # meta= stops dask calling `count` once up front to infer the output type (that would add 1)
+    return src.map_blocks(count, meta=np.array((), dtype=src.dtype))
+
 
 @st.composite
 def cca_and_vectorized_indexer(draw, **kwargs) -> tuple[ChunkCachedArray, VectorizedIndexer]:
@@ -128,3 +139,27 @@ def test_vindex_out_of_bounds_raises_index_error(args):
     cca, indexer = args
     with pytest.raises(IndexError):
         cca.vindex[indexer]
+
+# --- Parallelization ---
+
+@pytest.mark.parametrize("parallel", [True, False])
+def test_vindex_when_cache_holds_part_of_one_lookup(parallel):
+    """A cached block must survive this lookup's own new blocks (crashed the prototype with a too-small cache)."""
+    data = np.random.default_rng(0).random((4, 40, 60)).astype("float32")
+    arr = da.from_array(data, chunks=(2, 20, 30))
+    block_bytes = 2 * 20 * 30 * 4
+    cca = ChunkCachedArray(arr, 2 * block_bytes, time_axis=0, parallel=parallel, prefetch=False)
+    t, y, x = np.zeros(4, int), np.array([0, 0, 25, 25]), np.array([0, 35, 0, 35])  # 4 blocks, cache holds 2
+    cca._raw_vindex(t[:2], y[:2], x[:2])  # two of them are now cached
+    np.testing.assert_array_equal(cca._raw_vindex(t, y, x), data[t, y, x])
+
+
+def test_parallel_fetch_runs_shared_reads_once():
+    """Two blocks built from the same source read (like the global wrap column) download it once."""
+    data = np.random.default_rng(0).random((2, 20, 30)).astype("float32")
+    reads = {"n": 0}
+    src = _counting_array(data, (2, 20, 30), reads)
+    wrapped = da.concatenate([src, src[..., :1]], axis=-1)  # lon block 0 + a 1-column copy of it
+    cca = ChunkCachedArray(wrapped, 10**9, parallel=True, prefetch=False)
+    cca._raw_vindex(np.array([0, 0]), np.array([0, 0]), np.array([0, 30]))
+    assert reads["n"] == 1
