@@ -11,7 +11,6 @@ import cf_xarray  # noqa: F401
 import numpy as np
 import xarray as xr
 from dask import is_dask_collection
-from xarray.core.indexing import ExplicitlyIndexed
 
 import parcels._sgrid as sgrid
 import parcels._typing as ptyping
@@ -91,12 +90,7 @@ class ModelData(ABC):
             data = self.data[name].variable._data
             if is_dask_collection(data):
                 data = data._meta
-            if isinstance(data, ExplicitlyIndexed):
-                # Field data read lazily from files is held in xarray's lazily indexed arrays (or Parcels'
-                # ChunkCachedArray), which read it into NumPy
-                field_namespace = array_api_compat.numpy
-            else:
-                field_namespace = array_namespace(data)
+            field_namespace = array_namespace(data)
             if namespace is None:
                 namespace, first_field_name = field_namespace, name
             elif field_namespace is not namespace:
