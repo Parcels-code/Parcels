@@ -2,13 +2,14 @@ from __future__ import annotations
 
 from concurrent.futures import Future, ThreadPoolExecutor
 from typing import TYPE_CHECKING
-from ._memory import release_freed_memory
 
 import dask
 import numpy as np
 from xarray.core.indexing import BasicIndexer, ExplicitlyIndexedNDArrayMixin, OuterIndexer, VectorizedIndexer
 from xarray.namedarray.pycompat import is_duck_array
 
+from ._diagnostics import warn_if_cache_too_small
+from ._memory import release_freed_memory
 from .lru_cache import ByteBoundedLRUCache
 
 if TYPE_CHECKING:
@@ -17,12 +18,14 @@ if TYPE_CHECKING:
 
 _PREFETCH_POOL: ThreadPoolExecutor | None = None
 
+
 def _prefetch_pool() -> ThreadPoolExecutor:
     """One small pool for all chunk caches"""
     global _PREFETCH_POOL
     if _PREFETCH_POOL is None:
         _PREFETCH_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="parcels-prefetch")
     return _PREFETCH_POOL
+
 
 def _compute_blocks(
     blocks: dict[tuple[int, ...], dask.array.Array], *, parallel: bool
@@ -73,7 +76,7 @@ def wrap_dataset(ds: xr.Dataset, max_cache_bytes: int, *, parallel: bool = True,
             # everything the source dataset defines (e.g. a whole remote Copernicus product)
             (arr,) = dask.optimize(var._data)
             time_axis = var.dims.index("time") if "time" in var.dims else None
-            # warn_if_cache_too_small(name, arr, max_cache_bytes, time_axis)  # TODO step 5: uncomment
+            warn_if_cache_too_small(name, arr, max_cache_bytes, time_axis)
             # warn_if_time_chunks_misaligned(name, arr, var.dims)  # TODO step 6: uncomment
             var._data = ChunkCachedArray(  # type: ignore[assignment]
                 arr, max_cache_bytes, time_axis=time_axis, parallel=parallel, prefetch=prefetch
@@ -229,7 +232,7 @@ class ChunkCachedArray(ExplicitlyIndexedNDArrayMixin):
         for key, future in list(self._inflight.items()):
             if future.done():
                 del self._inflight[key]
-                if future.exception() is None: # Failed ones are fetched again when needed
+                if future.exception() is None:  # Failed ones are fetched again when needed
                     self.cache.put(key, future.result()[key])
                     n += 1
         return n
@@ -237,24 +240,23 @@ class ChunkCachedArray(ExplicitlyIndexedNDArrayMixin):
     def _prefetch_next(self, keys: list[tuple[int, ...]]) -> None:
         """Start downloading, in the background, the next time block of every block this lookup used"""
         t = self.time_axis
+        assert t is not None  # prefetch is only on when there is a time axis (tells mypy too)
         lo, hi = min(k[t] for k in keys), max(k[t] for k in keys)
-        if self._last_time_blocks is not None: # Infer the direction of time from successive lookups
+        if self._last_time_blocks is not None:  # Infer the direction of time from successive lookups
             if hi > self._last_time_blocks[1]:
                 self._time_direction = 1
             elif lo < self._last_time_blocks[0]:
                 self._time_direction = -1
         self._last_time_blocks = (lo, hi)
-        
-        ahead = {}
+
+        ahead: dict[tuple[int, ...], dask.array.Array] = {}
         for key in keys:
-            nxt = list(key)
-            nxt[t] += self._time_direction
-            nxt = tuple(nxt)
+            nxt = key[:t] + (key[t] + self._time_direction,) + key[t + 1 :]  # same block, one step along time
             if 0 <= nxt[t] < self.array.numblocks[t] and nxt not in self._inflight and nxt not in self.cache:
                 ahead[nxt] = self.array.blocks[nxt]
         if ahead:
             future = _prefetch_pool().submit(_compute_blocks, ahead, parallel=self.parallel)
-            for key in ahead: # One background job for the batch
+            for key in ahead:  # One background job for the batch
                 self._inflight[key] = future
 
     # --- ExplicitlyIndexed protocol ---

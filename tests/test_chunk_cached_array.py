@@ -8,6 +8,7 @@ from xarray.core.indexing import NumpyIndexingAdapter, VectorizedIndexer
 
 import parcels._strategies.chunk_cached_array as ccast
 from parcels._chunk_cached_array import ChunkCachedArray, wrap_dataset
+from parcels._core.warnings import FieldSetWarning
 
 
 def _expected_vindex(cca: ChunkCachedArray, indexer: VectorizedIndexer) -> np.ndarray:
@@ -182,7 +183,9 @@ def test_wrap_dataset_culls_graph_and_keeps_values():
     assert len(arr.__dask_graph__()) < len(ds.U.data.__dask_graph__())  # culled
     np.testing.assert_array_equal(arr.compute(), data[:4])
 
+
 # --- prefetching ---
+
 
 def _time_blocks_held(cca, time_indices):
     """Look up one point per time index; return the time blocks then cached or downloading."""
@@ -227,7 +230,9 @@ def test_failed_prefetch_is_raised_when_block_is_needed():
     with pytest.raises(OSError, match="network down"):
         cca._raw_vindex(np.array([2]), np.array([0]))  # needs block 1: retried in the foreground, raises
 
+
 # --- Memory trimming ---
+
 
 def test_release_freed_memory_is_a_noop_without_glibc(monkeypatch):
     from parcels._chunk_cached_array import _memory
@@ -248,6 +253,7 @@ def test_memory_released_only_when_new_blocks_arrive(monkeypatch):
 
 
 # --- warnings ---
+
 
 def test_warns_when_cache_cannot_hold_two_time_chunks():
     ds = xr.Dataset({"U": (("time", "lat", "lon"), da.zeros((10, 100, 100), chunks=(5, 100, 100), dtype="float32"))})
