@@ -20,13 +20,13 @@ python -c "import cupy; print(cupy.arange(3).sum())"
 Parcels uses CuPy only through NumPy's dispatch protocols, so it has no CUDA or ROCm requirements of its own beyond those of CuPy. It has been tested with:
 
 | GPU         | Platform                    | CuPy Version |
-| ----------- | --------------------------- | ---- |
-| NVIDIA V100 | CUDA 12.0, 12.2, 12.4, 12.9 | 14.2 |
-| NVIDIA V100 | CUDA 12.6                   | 14.1 |
-| AMD MI210   | ROCm 7.0, 7.2               | 14.2 |
-| AMD MI210   | ROCm 7.1                    | 14.1 |
-| AMD MI300A  | ROCm 7.0, 7.2               | 14.2 |
-| AMD MI300A  | ROCm 7.1                    | 14.1 |
+| ----------- | --------------------------- | ------------ |
+| NVIDIA V100 | CUDA 12.0, 12.2, 12.4, 12.9 | 14.2         |
+| NVIDIA V100 | CUDA 12.6                   | 14.1         |
+| AMD MI210   | ROCm 7.0, 7.2               | 14.2         |
+| AMD MI210   | ROCm 7.1                    | 14.1         |
+| AMD MI300A  | ROCm 7.0, 7.2               | 14.2         |
+| AMD MI300A  | ROCm 7.1                    | 14.1         |
 
 Parcels needs CuPy 14.1 or newer. Other GPUs and versions of CUDA and ROCm that CuPy supports are expected to work, but have not been tested.
 

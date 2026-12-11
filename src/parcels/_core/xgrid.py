@@ -12,8 +12,8 @@ import parcels._typing as ptyping
 from parcels._chunk_cached_array import ChunkCachedArray
 from parcels._core.basegrid import BaseGrid
 from parcels._core.index_search import _search_1d_array, _search_1d_columns, _search_indices_curvilinear_2d
-from parcels._core.utils.array_backend import array_namespace
 from parcels._core.mesh import BaseMesh, is_spherical
+from parcels._core.utils.array_backend import array_namespace
 from parcels._sgrid.accessor import _get_dim_to_axis_mapping, get_dim_position
 from parcels.interpolators import VerticalCoordinateInterpolator, XVerticalCoordinateConstant, XVerticalCoordinateLinear
 

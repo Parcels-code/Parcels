@@ -16,11 +16,10 @@ from __future__ import annotations
 from types import ModuleType
 from typing import Any
 
-from xarray.core.indexing import ExplicitlyIndexed
-
 import array_api_compat
 import array_api_compat.numpy
 import numpy as np
+from xarray.core.indexing import ExplicitlyIndexed
 
 
 def is_array(value: Any) -> bool:
@@ -65,7 +64,6 @@ def _supported_array_namespace(array: Any) -> ModuleType:
 
     Arrays of libraries other than NumPy, CuPy and dask raise ``TypeError``.
     """
-
     if isinstance(array, ExplicitlyIndexed):
         # Field data read lazily from files is held in xarray's lazily indexed arrays (or Parcels'
         # ChunkCachedArray), which read it into NumPy
@@ -103,6 +101,4 @@ def to_numpy(array: Any) -> np.ndarray:
     elif array_namespace(array) is array_api_compat.cupy:
         return np.from_dlpack(array, device="cpu")
     else:
-        raise TypeError(
-                f"array must be either a NumPy, CuPy, or Dask array, got {type(array)}"
-                )
+        raise TypeError(f"array must be either a NumPy, CuPy, or Dask array, got {type(array)}")
