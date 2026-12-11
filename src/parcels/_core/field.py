@@ -151,10 +151,8 @@ class Field:
 
         Parameters
         ----------
-        t : np.ndarray
-            Time(s) at which to sample the field.
-        z, y, x : np.ndarray
-            Vertical (z), latitudinal (y) and longitudinal (x) positions to sample.
+        t, z, y, x : np.ndarray
+            Time(s), vertical (z), latitudinal (y) and longitudinal (x) positions to sample.
         particles : ParticleSet, optional
             If provided, used to associate results with particle indices and to
             update particle state and element indices. Defaults to None.
@@ -274,10 +272,8 @@ class VectorField:
 
         Parameters
         ----------
-        t : np.ndarray
-            Time(s) at which to sample the field.
-        z, y, x : np.ndarray
-            Vertical (z), latitudinal (y) and longitudinal (x) positions to sample.
+        t, z, y, x : np.ndarray
+            Time(s), vertical (z), latitudinal (y) and longitudinal (x) positions to sample.
         particles : ParticleSet, optional
             If provided, used to associate results with particle indices and to
             update particle state and element indices. Defaults to None.

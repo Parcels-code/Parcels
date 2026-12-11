@@ -40,8 +40,8 @@ class BaseGrid(ABC):
         y: np.ndarray,
         x: np.ndarray,
         ei: np.ndarray | None = None,
-        ti=None,
-        tau=None,
+        ti: np.ndarray | None = None,
+        tau: np.ndarray | None = None,
     ) -> dict[str, dict[str, np.ndarray]]:
         """
         Perform a spatial (and optionally vertical) search to locate the grid element

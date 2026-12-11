@@ -352,8 +352,8 @@ class XGrid(BaseGrid):
         y: np.ndarray,
         x: np.ndarray,
         ei: np.ndarray | None = None,
-        ti: npt.ArrayLike | None = None,
-        tau: npt.ArrayLike | None = None,
+        ti: np.ndarray | None = None,
+        tau: np.ndarray | None = None,
     ) -> dict[str, dict[str, np.ndarray]]:
         ds = self._ds
         x_coordinates: xr.DataArray | None = None
@@ -409,8 +409,8 @@ class XGrid(BaseGrid):
     def _search_time_varying_z(
         self,
         z: np.ndarray,
-        ti: npt.ArrayLike | None,
-        tau: npt.ArrayLike | None,
+        ti: np.ndarray | None,
+        tau: np.ndarray | None,
         yi: np.ndarray | None,
         eta: np.ndarray,
         xi: np.ndarray | None,
