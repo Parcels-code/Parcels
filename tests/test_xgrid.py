@@ -88,7 +88,7 @@ def test_xgrid_depth_positive_direction(time_varying):
 
 
 def test_xgrid_depth_positive_direction_without_vertical_axis():
-    ds = simple_UV_dataset(n_times=2, nz=3, ny=4, nx=4).isel(z=0, drop=True)
+    ds = simple_UV_dataset(n_times=2, nz=3, ny=4, nx=4).isel(ZG=0, drop=True)
     grid = FieldSet.from_sgrid_conventions(ds).U.grid
 
     assert "Z" not in grid.axes

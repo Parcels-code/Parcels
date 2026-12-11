@@ -696,7 +696,7 @@ def mom5_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.Da
         ds = ds.assign_coords(ZG=depth)
     ds.attrs.clear()  # Clear global attributes from the merging
 
-    for face, node in [("xt_ocean", "xu_ocean"), ("yt_ocean", "yu_ocean"), ("st_ocean", "depth")]:
+    for face, node in [("xt_ocean", "xu_ocean"), ("yt_ocean", "yu_ocean"), ("st_ocean", "ZG")]:
         expected_face_size = ds.sizes.get(node, 0) - 1 if face == "st_ocean" else ds.sizes.get(node, 0)
         if face in ds.dims and node in ds.dims and ds.sizes[face] != expected_face_size:
             raise ValueError(

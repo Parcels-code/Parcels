@@ -15,10 +15,10 @@ def simple_UV_dataset(n_times=360, nz=2, ny=30, nx=4, maxdepth=1, mesh_str="sphe
     shape = (n_times, nz, ny, nx)
 
     return xr.Dataset(
-        {"U": (["time", "z", "YG", "XG"], np.zeros(shape)), "V": (["time", "z", "YG", "XG"], np.zeros(shape))},
+        {"U": (["time", "ZG", "YG", "XG"], np.zeros(shape)), "V": (["time", "ZG", "YG", "XG"], np.zeros(shape))},
         coords={
             "time": (["time"], xr.date_range("2000", "2001", n_times), {"axis": "T"}),
-            "ZG": (["depth"], np.linspace(0, maxdepth, nz), {"axis": "Z", "units": "m", "positive": "down"}),
+            "ZG": (["ZG"], np.linspace(0, maxdepth, nz), {"axis": "Z", "units": "m", "positive": "down"}),
             "YC": (["YC"], np.arange(ny) + 0.5, {"axis": "Y", "units": y_unit}),
             "YG": (["YG"], np.arange(ny), {"axis": "Y", "units": y_unit}),
             "XC": (["XC"], np.arange(nx) + 0.5, {"axis": "X", "units": x_unit}),
@@ -37,7 +37,7 @@ def simple_UV_dataset(n_times=360, nz=2, ny=30, nx=4, maxdepth=1, mesh_str="sphe
                 sgrid.FaceNodePadding("XC", "XG", sgrid.Padding.LOW),
                 sgrid.FaceNodePadding("YC", "YG", sgrid.Padding.LOW),
             ),
-            vertical_dimensions=(sgrid.FaceNodePadding("ZC", "z", sgrid.Padding.BOTH),),
+            vertical_dimensions=(sgrid.FaceNodePadding("ZC", "ZG", sgrid.Padding.BOTH),),
         ),
     )
 
@@ -64,8 +64,6 @@ def simple_UV_sigma_dataset(
     )  # (time, ZG, YC, XC)
 
     ds = simple_UV_dataset(n_times=n_times, nz=nz, ny=ny, nx=nx, mesh_str=mesh_str)
-    # rename original z coordinate to ZG to avoid confusion with 4D depth coordinate
-    ds = ds.rename({"z": "ZG"})
     ds["grid"].attrs["vertical_dimensions"] = "ZC:ZG (padding:both)"
     ds["W"] = (["time", "ZG", "YG", "XG"], np.zeros((n_times, nz, ny, nx)))
     return ds.assign_coords(

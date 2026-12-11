@@ -226,7 +226,7 @@ class FieldSet:
         if self.constant_model is None:
             self.constant_model = create_empty_constant_field_model(self.mesh)
 
-        self.constant_model.data[name] = (["time", "depth", "lat", "lon"], np.full((1, 1, 1, 1), value))
+        self.constant_model.data[name] = (["time", "ZG", "lat", "lon"], np.full((1, 1, 1, 1), value))
 
         self.reconstruct_fields()
         field = getattr(self, name)
