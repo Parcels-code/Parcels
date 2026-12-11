@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from concurrent.futures import Future, ThreadPoolExecutor
 from typing import TYPE_CHECKING
+from ._memory import release_freed_memory
 
 import dask
 import numpy as np
@@ -31,10 +32,6 @@ def _compute_blocks(
         # One compute: dask runs the blocks on its thread pool, and runs any read shared between them once
         return dict(zip(blocks, dask.compute(*blocks.values()), strict=True))
     return {key: block.compute() for key, block in blocks.items()}
-
-
-def release_freed_memory() -> None:  # TODO step 4: replace with `from ._memory import release_freed_memory`
-    pass
 
 
 def wrap_dataset(ds: xr.Dataset, max_cache_bytes: int, *, parallel: bool = True, prefetch: bool = True) -> xr.Dataset:

@@ -226,3 +226,22 @@ def test_failed_prefetch_is_raised_when_block_is_needed():
     cca._raw_vindex(np.array([0]), np.array([0]))  # starts prefetching block 1, which fails
     with pytest.raises(OSError, match="network down"):
         cca._raw_vindex(np.array([2]), np.array([0]))  # needs block 1: retried in the foreground, raises
+
+# --- Memory trimming ---
+
+def test_release_freed_memory_is_a_noop_without_glibc(monkeypatch):
+    from parcels._chunk_cached_array import _memory
+
+    monkeypatch.setattr(_memory, "_MALLOC_TRIM", None)
+    _memory.release_freed_memory()  # must not raise
+
+
+def test_memory_released_only_when_new_blocks_arrive(monkeypatch):
+    from parcels._chunk_cached_array import core
+
+    calls = []
+    monkeypatch.setattr(core, "release_freed_memory", lambda: calls.append(1))
+    cca = ChunkCachedArray(da.zeros((4, 4), chunks=2), 10**9, prefetch=False)
+    cca._raw_vindex(np.array([0]), np.array([0]))  # downloads a block
+    cca._raw_vindex(np.array([0]), np.array([0]))  # cache hit
+    assert calls == [1]
