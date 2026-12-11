@@ -62,19 +62,19 @@ For small particle counts, running purely on the CPU with NumPy is likely faster
 run on your own setup is the most reliable way to understand whether GPU acceleration makes a difference for your simulation.
 
 ```{figure} ../_static/simulation_gpu_compute_time.png
-:alt: Compute time against the number of particles, for NumPy on one CPU core and for CuPy on an NVIDIA V100 and an AMD MI300A
+:alt: Compute time against the number of particles, for NumPy on one CPU core and for CuPy on an NVIDIA V100, an NVIDIA A100 and an AMD MI300A
 :width: 80%
 
 Figure 1: Compute time of a one-day simulation with {py:obj}`parcels.kernels.AdvectionRK2_3D` (96 time steps of 15 minutes) on a curvilinear C-grid ocean model with 768 × 424 cells and 50 depth levels, against the number of particles. Compute time leaves out the time spent reading field data from disk. NumPy ran on one core of an AMD EPYC (Zen 4) CPU.
 ```
 
-| Particles | NumPy, 1 CPU core | CuPy, NVIDIA V100 | CuPy, AMD MI300A |
-| --------- | ----------------- | ----------------- | ---------------- |
-| 10³       | 2.84 s            | 6.31 s (0.45×)    | 4.56 s (0.62×)   |
-| 10⁴       | 6.19 s            | 6.51 s (0.95×)    | 4.60 s (1.3×)    |
-| 10⁵       | 36.7 s            | 6.54 s (5.6×)     | 5.02 s (7.3×)    |
-| 10⁶       | 430 s             | 11.8 s (37×)      | 10.9 s (39×)     |
-| 10⁷       | 6,184 s           | –                 | 78.4 s (79×)     |
+| Particles | NumPy, 1 CPU core | CuPy, NVIDIA V100 | CuPy, NVIDIA A100 | CuPy, AMD MI300A |
+| --------- | ----------------- | ----------------- | ----------------- | ---------------- |
+| 10³       | 2.84 s            | 6.31 s (0.45×)    | 6.08 s (0.47×)    | 4.56 s (0.62×)   |
+| 10⁴       | 6.19 s            | 6.51 s (0.95×)    | 6.20 s (1.0×)     | 4.60 s (1.3×)    |
+| 10⁵       | 36.7 s            | 6.54 s (5.6×)     | 6.23 s (5.9×)     | 5.02 s (7.3×)    |
+| 10⁶       | 430 s             | 11.8 s (37×)      | 9.06 s (48×)      | 10.9 s (39×)     |
+| 10⁷       | 6,184 s           | –                 | 52.4 s (118×)     | 78.4 s (79×)     |
 
 The NVIDIA V100 only has 16 GB of GPU memory so it cannot fit the 10⁷ simulation.
 
