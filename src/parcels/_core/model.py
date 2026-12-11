@@ -105,7 +105,7 @@ class ModelData(ABC):
         """The time axis, in seconds since the start of the time interval, in the array library of the field data."""
         time_interval = self.time_interval
         if self._xp is None or time_interval is None:
-            raise ValueError("This model does not have one of fields, or a time axis.")
+            raise ValueError("This model does not have fields or a time axis.")
         return self._xp.asarray(timedelta_to_float(self.data.time.data - time_interval.left))
 
     def to_chunk_cached_arrays(self, *, max_cache_bytes: int = 600_000_000) -> Self:
