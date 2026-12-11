@@ -186,7 +186,7 @@ def create_particle_data(
     nparticles: int,
     ngrids: int,
     initial: dict[str, np.ndarray] | None = None,
-):
+) -> dict[str, np.ndarray]:
     if initial is None:
         initial = {}
 

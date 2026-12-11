@@ -88,7 +88,7 @@ class Kernel:
         pset: ParticleSet | None = None,
         *,
         fieldset: FieldSet | None = None,
-        pclass: type[Any] | None = None,
+        pclass: Any = None,
     ):
         if pset is not None:
             fieldset = pset.fieldset
