@@ -85,16 +85,16 @@ class ParticleSet:
             minz = None
             for field in self.fieldset.fields.values():
                 has_time_varying_z = (isinstance(field.grid, UxGrid) and field.grid.z.ndim == 3) or (
-                    isinstance(field.grid, XGrid) and field.grid.depth.ndim == 4
+                    isinstance(field.grid, XGrid) and field.grid.z.ndim == 4
                 )
                 if has_time_varying_z:
                     raise ValueError(
                         f"Field {field.name!r} has a time-varying vertical grid, so there is no default "
                         "particle.z. Pass the particle vertical start locations explicitly with `z`."
                     )
-                for depth in field.grid.depth:
-                    if minz is None or np.abs(depth) < np.abs(minz):
-                        minz = depth
+                for level in np.asarray(field.grid.z):
+                    if minz is None or np.abs(level) < np.abs(minz):
+                        minz = level
             if minz is not None:
                 z = np.ones(x.size) * minz
             else:
@@ -409,6 +409,16 @@ class ParticleSet:
             pbar.set_description_str(
                 "Integration time: " + str(float_to_datelike(start_time, self.fieldset.time_interval))
             )
+            progress_time = start_time
+
+            def update_progress(current_time):
+                nonlocal progress_time
+                if sign_dt * (current_time - progress_time) > 0:
+                    pbar.set_description_str(
+                        "Integration time: " + str(float_to_datelike(current_time, self.fieldset.time_interval))
+                    )
+                    pbar.update(sign_dt * (current_time - progress_time))
+                    progress_time = current_time
 
         next_output = None
         if output_file:
@@ -427,7 +437,11 @@ class ParticleSet:
                 else:
                     next_time = end_time
 
-                self._kernel.execute(self, endtime=next_time)
+                self._kernel.execute(
+                    self,
+                    endtime=next_time,
+                    progress_callback=update_progress if verbose_progress else None,
+                )
 
                 if next_output is not None:
                     if np.abs(next_time - next_output) < 0.001:
@@ -435,12 +449,6 @@ class ParticleSet:
                             output_file.write(self, next_output)
                         if np.isfinite(outputdt):
                             next_output += outputdt * sign_dt
-
-                if verbose_progress:
-                    pbar.set_description_str(
-                        "Integration time: " + str(float_to_datelike(next_time, self.fieldset.time_interval))
-                    )
-                    pbar.update(sign_dt * (next_time - time))
 
                 time = next_time
 
