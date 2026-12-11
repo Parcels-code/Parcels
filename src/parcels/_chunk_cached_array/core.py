@@ -8,7 +8,7 @@ import numpy as np
 from xarray.core.indexing import BasicIndexer, ExplicitlyIndexedNDArrayMixin, OuterIndexer, VectorizedIndexer
 from xarray.namedarray.pycompat import is_duck_array
 
-from ._diagnostics import warn_if_cache_too_small
+from ._diagnostics import warn_if_cache_too_small, warn_if_time_chunks_misaligned
 from ._memory import release_freed_memory
 from .lru_cache import ByteBoundedLRUCache
 
@@ -77,7 +77,7 @@ def wrap_dataset(ds: xr.Dataset, max_cache_bytes: int, *, parallel: bool = True,
             (arr,) = dask.optimize(var._data)
             time_axis = var.dims.index("time") if "time" in var.dims else None
             warn_if_cache_too_small(name, arr, max_cache_bytes, time_axis)
-            # warn_if_time_chunks_misaligned(name, arr, var.dims)  # TODO step 6: uncomment
+            warn_if_time_chunks_misaligned(name, arr, var.dims)
             var._data = ChunkCachedArray(  # type: ignore[assignment]
                 arr, max_cache_bytes, time_axis=time_axis, parallel=parallel, prefetch=prefetch
             )

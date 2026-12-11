@@ -8,7 +8,7 @@ from xarray.core.indexing import NumpyIndexingAdapter, VectorizedIndexer
 
 import parcels._strategies.chunk_cached_array as ccast
 from parcels._chunk_cached_array import ChunkCachedArray, wrap_dataset
-from parcels._core.warnings import FieldSetWarning
+from parcels._core.warnings import FieldSetWarning, FileWarning
 
 
 def _expected_vindex(cca: ChunkCachedArray, indexer: VectorizedIndexer) -> np.ndarray:
@@ -265,3 +265,33 @@ def test_no_cache_warning_when_it_fits(recwarn):
     ds = xr.Dataset({"U": (("time", "lat", "lon"), da.zeros((10, 100, 100), chunks=(5, 100, 100), dtype="float32"))})
     wrap_dataset(ds, max_cache_bytes=10**9)
     assert not [w for w in recwarn if issubclass(w.category, FieldSetWarning)]
+
+@pytest.fixture
+def stored_daily(tmp_path):
+    """20 'days' stored one day per chunk, like the Copernicus ARCO store."""
+    ds = xr.Dataset(
+        {"U": (("time", "lat", "lon"), np.random.default_rng(0).random((20, 8, 12)).astype("float32"))},
+        coords={"time": np.arange(20), "lat": np.arange(8), "lon": np.arange(12)},
+    )
+    path = tmp_path / "store.zarr"
+    ds.to_zarr(path, encoding={"U": {"chunks": (1, 4, 6)}}, consolidated=False)
+    # Read in 2-day pieces counted from day 0, like copernicusmarine with chunk_size_limit=5
+    return xr.open_zarr(path, chunks={"time": 2, "lat": 4, "lon": 6}, consolidated=False)
+
+
+def test_warns_on_misaligned_time_chunks(stored_daily):
+    ds = stored_daily.isel(time=slice(1, 13)).chunk(time=2)  # starts mid-piece
+    with pytest.warns(FileWarning, match="don't line up"):
+        wrap_dataset(ds, max_cache_bytes=10**9)
+
+
+def test_no_warning_on_aligned_time_chunks(stored_daily, recwarn):
+    wrap_dataset(stored_daily.isel(time=slice(0, 12)).chunk(time=2), max_cache_bytes=10**9)
+    assert not [w for w in recwarn if issubclass(w.category, FileWarning)]
+
+
+def test_no_warning_for_global_wrap_column(stored_daily, recwarn):
+    ds = stored_daily.isel(time=slice(0, 12))
+    wrapped = xr.concat([ds, ds.isel(lon=slice(0, 1))], dim="lon")  # shares reads along longitude only
+    wrap_dataset(wrapped, max_cache_bytes=10**9)
+    assert not [w for w in recwarn if issubclass(w.category, FileWarning)]
