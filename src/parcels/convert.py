@@ -327,14 +327,6 @@ def _maybe_swap_z_direction(ds: xr.Dataset) -> xr.Dataset:
     return ds
 
 
-def _maybe_expand_z_dimension(ds: xr.Dataset) -> xr.Dataset:
-    if "ZG" not in ds.dims:
-        logger.info("No ZG dimension found in dataset. Assuming surface data and adding a singleton ZG dimension.")
-        ds = ds.expand_dims(ZG=[0]).transpose("time", "ZG", ..., missing_dims="ignore")
-        ds["ZG"].attrs["positive"] = "up"
-    return ds
-
-
 def _normalize_fields(fields: dict[str, xr.Dataset | xr.DataArray]) -> dict[str, xr.DataArray]:
     """Return each field as a DataArray named after its key in ``fields``."""
     normalized = {}
@@ -885,9 +877,6 @@ def copernicusmarine_to_sgrid(
     ds.attrs.clear()  # Clear global attributes from the merging
 
     ds = _maybe_rename_variables(ds, _COPERNICUS_MARINE.varnames_mapping)
-    ds = _maybe_expand_z_dimension(
-        ds
-    )  # TODO this is not necessary anymore, as Parcels now supports fields without depth dimension
     ds = _maybe_flip_w_to_positive_z_direction(ds)
 
     # use dummy *_center dimensions - this is A grid data (all defined on nodes)
