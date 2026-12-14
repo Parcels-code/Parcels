@@ -27,6 +27,8 @@ import xarray as xr
 import parcels._sgrid as sgrid
 from parcels._logger import logger
 
+T_Dataset = typing.TypeVar("T_Dataset", bound=xr.Dataset)
+
 if typing.TYPE_CHECKING:
     import uxarray as ux
 
@@ -133,7 +135,7 @@ def _normalize_fields(fields: dict[str, xr.Dataset | xr.DataArray]) -> dict[str,
     return normalized
 
 
-def _maybe_flip_w_to_positive_z_direction(ds: xr.Dataset) -> xr.Dataset:
+def _maybe_flip_w_to_positive_z_direction(ds: T_Dataset) -> T_Dataset:
     """Negate W when its standard name and the ZG coordinate have opposite positive directions."""
     if "W" not in ds.data_vars:
         return ds

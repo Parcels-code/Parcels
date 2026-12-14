@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from parcels._core.statuscodes import _raise_outside_time_interval_error
-from parcels._core.utils.time import timedelta_to_float
+from parcels._core.utils.array_backend import array_namespace
 
 if TYPE_CHECKING:
     from parcels._core.field import Field
@@ -41,8 +41,9 @@ def _search_1d_array(
     array of float
         Barycentric coordinate.
     """
+    xp = array_namespace(x)
     if len(arr) < 2:
-        return np.zeros(shape=x.shape, dtype=np.int32), np.zeros_like(x)
+        return xp.zeros(shape=x.shape, dtype=np.int32), np.zeros_like(x)
     index = np.clip(np.searchsorted(arr, x, side="left") - 1, 0, len(arr) - 2)
     # Use broadcasting to avoid repeated array access
     arr_index = arr[index]
@@ -113,18 +114,18 @@ def _search_time_index(field: Field, time: np.ndarray):
     if the sampled value is outside the time value range.
     """
     if field.time_interval is None:
+        xp = array_namespace(time)
         return {
             "T": {
-                "index": np.zeros(shape=np.atleast_1d(time).shape, dtype=np.int32),
-                "bcoord": np.zeros(shape=np.atleast_1d(time).shape, dtype=np.float32),
+                "index": xp.zeros(shape=np.atleast_1d(time).shape, dtype=np.int32),
+                "bcoord": xp.zeros(shape=np.atleast_1d(time).shape, dtype=np.float32),
             }
         }
 
     if not field.time_interval.is_all_time_in_interval(time):
         _raise_outside_time_interval_error(time, field=None)
 
-    time_flt = timedelta_to_float(field.data.time.data - field.time_interval.left)
-    ti, tau = _search_1d_array(time_flt, time)
+    ti, tau = _search_1d_array(field.model._xp_time_since_start_s, time)
 
     return {"T": {"index": np.atleast_1d(ti), "bcoord": np.atleast_1d(tau)}}
 
@@ -138,14 +139,10 @@ def curvilinear_point_in_cell(grid, y: np.ndarray, x: np.ndarray, yi: np.ndarray
     bilinear weights in the space the inverse was solved in; downstream interpolators
     must agree on that same space.
     """
-    clon = np.asarray(
-        [grid.lon[yi, xi], grid.lon[yi, xi + 1], grid.lon[yi + 1, xi + 1], grid.lon[yi + 1, xi]],
-        dtype=float,
-    )
-    clat = np.asarray(
-        [grid.lat[yi, xi], grid.lat[yi, xi + 1], grid.lat[yi + 1, xi + 1], grid.lat[yi + 1, xi]],
-        dtype=float,
-    )
+    xp = array_namespace(x)
+    lon, lat = grid._xp_lon, grid._xp_lat
+    clon = xp.stack([lon[yi, xi], lon[yi, xi + 1], lon[yi + 1, xi + 1], lon[yi + 1, xi]]).astype(float, copy=False)
+    clat = xp.stack([lat[yi, xi], lat[yi, xi + 1], lat[yi + 1, xi + 1], lat[yi + 1, xi]]).astype(float, copy=False)
 
     if grid.mesh.is_spherical():
         xsi, eta = _bilinear_inverse_tangent_plane(clon, clat, x, y)
@@ -169,8 +166,10 @@ _inv_a = np.array(
 
 def _bilinear_inverse(px, py, xq, yq):
     """Solve for (xsi, eta) s.t. bilinear blend of (px, py) corners equals (xq, yq)."""
-    eta_init = -1.0 * np.ones(len(xq), dtype=float)
-    a, b = np.dot(_inv_a, px), np.dot(_inv_a, py)
+    xp = array_namespace(px, xq)
+    inv_a = xp.asarray(_inv_a)
+    eta_init = -1.0 * xp.ones(len(xq), dtype=float)
+    a, b = np.dot(inv_a, px), np.dot(inv_a, py)
     aa = a[3] * b[2] - a[2] * b[3]
     bb = a[3] * b[0] - a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + xq * b[3] - yq * a[3]
     cc = a[1] * b[0] - a[0] * b[1] + xq * b[1] - yq * a[1]
@@ -189,8 +188,9 @@ def _bilinear_inverse(px, py, xq, yq):
 
 def _bilinear_inverse_latlon(clon, clat, x, y, apply_antimeridian_shift=True):
     """Bilinear inverse in raw lat/lon, with antimeridian corner shifting."""
+    xp = array_namespace(x)
     px = clon.copy()
-    xq = np.asarray(x, dtype=float).copy()
+    xq = xp.asarray(x, dtype=float).copy()
     if apply_antimeridian_shift:
         px = ((px + 180.0) % 360.0) - 180.0
         xq = ((xq + 180.0) % 360.0) - 180.0
@@ -202,7 +202,7 @@ def _bilinear_inverse_latlon(clon, clat, x, y, apply_antimeridian_shift=True):
             mask = (px > 0.0) & antimeridian_cell[np.newaxis, :] & (xq[np.newaxis, :] < 0.0)
             px[mask] -= 360.0
     py = clat
-    yq = np.asarray(y, dtype=float)
+    yq = xp.asarray(y, dtype=float)
     return _bilinear_inverse(px, py, xq, yq)
 
 
@@ -244,8 +244,9 @@ def _spherical_project_cell_and_query(clon, clat, x, y):
     (u, v). Only the hemisphere facing the plane is kept, which makes the map
     one-to-one; points behind it project to NaN and fail the bilinear gate.
     """
+    xp = array_namespace(x)
     cX, cY, cZ = _latlon_rad_to_xyz(np.deg2rad(clat), np.deg2rad(clon))  # (4, N) each
-    qX, qY, qZ = _latlon_rad_to_xyz(np.deg2rad(np.asarray(y, dtype=float)), np.deg2rad(np.asarray(x, dtype=float)))
+    qX, qY, qZ = _latlon_rad_to_xyz(np.deg2rad(xp.asarray(y, dtype=float)), np.deg2rad(xp.asarray(x, dtype=float)))
 
     # Cell-intrinsic tangent basis from edge-midpoint difference vectors.
     # Corner order is CCW: c0=(yi,xi), c1=(yi,xi+1), c2=(yi+1,xi+1), c3=(yi+1,xi).
@@ -322,6 +323,7 @@ def _search_indices_curvilinear_2d(
         - xi (np.ndarray): Array of found i-indices corresponding to the input cooordinates.
         - xsi (np.ndarray): Array of barycentric coordinates in the i-direction within the found grid cells.
     """
+    xp = array_namespace(x)
     if (xi is not None) and (yi is not None):
         # If an initial guess is provided, we first perform a point in cell check for all guessed indices
         is_in_cell, coords = curvilinear_point_in_cell(grid, y, x, yi, xi)
@@ -330,12 +332,12 @@ def _search_indices_curvilinear_2d(
         zero_indices = np.where(is_in_cell == 0)[0]
     else:
         # Otherwise, we need to check all points
-        yi = np.full(len(y), GRID_SEARCH_ERROR, dtype=np.int32)
-        xi = np.full(len(x), GRID_SEARCH_ERROR, dtype=np.int32)
+        yi = xp.full(len(y), GRID_SEARCH_ERROR, dtype=np.int32)
+        xi = xp.full(len(x), GRID_SEARCH_ERROR, dtype=np.int32)
         y_check = y
         x_check = x
-        coords = -1.0 * np.ones((len(y), 2), dtype=np.float32)
-        zero_indices = np.arange(len(y))
+        coords = -1.0 * xp.ones((len(y), 2), dtype=np.float32)
+        zero_indices = xp.arange(len(y))
 
     # If there are any points that were not found in the first step, we query the spatial hash for those points
     if len(zero_indices) > 0:
@@ -381,12 +383,12 @@ def uxgrid_point_in_cell(grid, y: np.ndarray, x: np.ndarray, yi: np.ndarray, xi:
         points = np.column_stack((x_cart.flatten(), y_cart.flatten(), z_cart.flatten()))  # (M,3)
 
         # Get the vertex indices for each face
-        nids = grid.uxgrid.face_node_connectivity[xi].values
+        nids = grid._xp_face_node_connectivity[xi]
         face_vertices = np.stack(
             (
-                grid.uxgrid.node_x[nids.ravel()].values.reshape(nids.shape),
-                grid.uxgrid.node_y[nids.ravel()].values.reshape(nids.shape),
-                grid.uxgrid.node_z[nids.ravel()].values.reshape(nids.shape),
+                grid._xp_node_x[nids.ravel()].reshape(nids.shape),
+                grid._xp_node_y[nids.ravel()].reshape(nids.shape),
+                grid._xp_node_z[nids.ravel()].reshape(nids.shape),
             ),
             axis=-1,
         )
@@ -417,11 +419,11 @@ def uxgrid_point_in_cell(grid, y: np.ndarray, x: np.ndarray, yi: np.ndarray, xi:
         coords = weights / safe_weight_sum
 
     else:
-        nids = grid.uxgrid.face_node_connectivity[xi, :].values
+        nids = grid._xp_face_node_connectivity[xi, :]
         face_vertices = np.stack(
             (
-                grid.uxgrid.node_lon[nids.ravel()].values.reshape(nids.shape),
-                grid.uxgrid.node_lat[nids.ravel()].values.reshape(nids.shape),
+                grid._xp_node_lon[nids.ravel()].reshape(nids.shape),
+                grid._xp_node_lat[nids.ravel()].reshape(nids.shape),
             ),
             axis=-1,
         )
@@ -491,7 +493,7 @@ def _barycentric_coordinates(nodes, points, min_area=1e-8):
     a1 = _triangle_area(P, vi2, vi0)
     a2 = _triangle_area(P, vi0, vi1)
 
-    bcoords = np.zeros((M, K))
+    bcoords = array_namespace(nodes).zeros((M, K))
     bcoords[:, 0] = a0 / a
     bcoords[:, 1] = a1 / a
     bcoords[:, 2] = a2 / a
