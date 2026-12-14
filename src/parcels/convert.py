@@ -29,8 +29,6 @@ from parcels._logger import logger
 
 T_Dataset = typing.TypeVar("T_Dataset", bound=xr.Dataset)
 
-_TS = r"_(\d{6})_(\d{3})$"  ## For SWASH converter
-
 if typing.TYPE_CHECKING:
     import uxarray as ux
 
@@ -55,6 +53,127 @@ class _ModelConventions:
     # CF axis of each dimension coordinate (set as its 'axis' attribute)
     axis_varnames: dict[str, XgcmAxisDirection] = dataclasses.field(default_factory=dict)
 
+
+# ---------------------------------------------------------------------------
+# Structured Grid general functions section
+# ---------------------------------------------------------------------------
+
+
+def _pick_expected_coords(coords: xr.Dataset, expected_coord_names: list[tuple[str, _Status]]) -> xr.Dataset:
+    coords_to_use = {}
+    for name, status in expected_coord_names:
+        if name in coords:
+            coords_to_use[name] = coords[name]
+        else:
+            if status == _Status.REQUIRED:
+                raise ValueError(f"Expected coordinate '{name}' not found in provided coords dataset.")
+    return xr.Dataset(coords_to_use)
+
+
+def _maybe_rename_variables(ds: xr.Dataset, names_mapping: dict[str, str]) -> xr.Dataset:
+    rename_dict = {old: new for old, new in names_mapping.items() if old in ds.variables}
+    if rename_dict:
+        ds = ds.rename(rename_dict)
+    return ds
+
+
+def _assign_dims_as_coords(ds: xr.Dataset, dimension_names: list[str]):
+    for axis in dimension_names:
+        if axis in ds.dims and axis not in ds.coords:
+            ds = ds.assign_coords({axis: np.arange(ds.sizes[axis])})
+    return ds
+
+
+def _drop_unused_dimensions_and_coords(ds: xr.Dataset, dimension_and_coord_names: list[str]):
+    for dim in ds.dims:
+        if dim not in dimension_and_coord_names:
+            dim = cast(str, dim)
+            ds = ds.isel({dim: 0})
+    for coord in ds.coords:
+        coord = cast(str, coord)
+        if coord not in dimension_and_coord_names:
+            ds = ds.drop_vars(coord, errors="ignore")
+    return ds
+
+
+def _set_coords(ds: xr.Dataset, dimension_names):
+    for varname in dimension_names:
+        if varname in ds and varname not in ds.coords:
+            ds = ds.set_coords([varname])
+    return ds
+
+
+def _set_axis_attrs(ds: xr.Dataset, dim_axis: dict[str, XgcmAxisDirection]):
+    for dim, axis in dim_axis.items():
+        if dim in ds:
+            ds[dim].attrs["axis"] = axis
+    return ds
+
+
+def _normalize_fields(fields: dict[str, xr.Dataset | xr.DataArray]) -> dict[str, xr.DataArray]:
+    """Return each field as a DataArray named after its key in ``fields``."""
+    normalized = {}
+    for name, field in fields.items():
+        if isinstance(field, xr.Dataset):
+            # Convenience for model output with one dataset per grid (e.g., NEMO's U and V files) where the
+            # variable already has the Parcels name: {"U": ds_u} selects ds_u["U"]. Other variables are dropped.
+            if name not in field.data_vars:
+                raise ValueError(
+                    f"fields[{name!r}] is a Dataset without a variable named {name!r} (it has variables "
+                    f"{list(field.data_vars)}). Either rename the variable in the Dataset to {name!r}, or pass "
+                    f"the DataArray instead (e.g., fields={{{name!r}: ds['<variable name>']}})."
+                )
+            normalized[name] = field[name]
+            ignored = [var for var in field.data_vars if var != name]
+            if ignored:
+                logger.warning(
+                    f"fields[{name!r}] selects only {name!r} from the Dataset; "
+                    f"other data variables are ignored for this entry: {ignored}."
+                )
+        else:
+            normalized[name] = field.rename(name)
+    return normalized
+
+
+def _maybe_flip_w_to_positive_z_direction(ds: T_Dataset) -> T_Dataset:
+    """Negate W when its standard name and the ZG coordinate have opposite positive directions."""
+    if "W" not in ds.data_vars:
+        return ds
+
+    positive = None
+    for name in ("ZG", "ZC"):
+        if name in ds and "positive" in ds[name].attrs:
+            positive = ds[name].attrs["positive"]
+            break
+    positive = positive.lower() if isinstance(positive, str) else None
+
+    standard_name = ds["W"].attrs.get("standard_name", "")
+    standard_name = standard_name.lower() if isinstance(standard_name, str) else ""
+    upward = "upward" in standard_name
+    downward = "downward" in standard_name
+    if (upward == downward) and (positive not in ["up"]):
+        logger.warning(
+            "Cannot determine the positive direction of W from its standard_name. "
+            "Since the positive direction of the ZG coordinate is not 'up', it could be that W is in the opposite direction as expected. "
+            "Be careful to confirm that positive W is in the same direction as positive ZG."
+        )
+        return ds
+
+    if positive not in ("up", "down"):
+        logger.warning(
+            "Cannot determine the positive direction of the ZG coordinate from its positive attribute. "
+            "Be careful to confirm that positive W is in the same direction as positive ZG."
+        )
+        return ds
+
+    if (upward and positive == "down") or (downward and positive == "up"):
+        ds["W"] = ds["W"].copy(data=-ds["W"].data)  # new array, so that the caller's data is left untouched
+    return ds
+
+
+# ---------------------------------------------------------------------------
+# NEMO convert section
+# ---------------------------------------------------------------------------
 
 _NEMO = _ModelConventions(
     expected_coords=[
@@ -102,139 +221,6 @@ _NEMO_DEPTH_DIM_RENAMES: dict[str, str] = {
     "depthw": "ZG",
 }
 
-_MOM6 = _ModelConventions(
-    expected_coords=[
-        ("lon", _Status.REQUIRED),
-        ("lat", _Status.REQUIRED),
-    ],
-    varnames_mapping={
-        "geolonb": "lon",
-        "geolatb": "lat",
-        "geolon_c": "lon",
-        "geolat_c": "lat",
-    },
-    axis_varnames={
-        "xq": "X",
-        "xh": "X",
-        "yq": "Y",
-        "yh": "Y",
-        "time": "T",
-    },
-)
-
-# Dimensions and coordinates kept in the MOM6 output (others are dropped)
-_MOM6_DIMENSION_COORD_NAMES: list[str] = [
-    "xq",
-    "yq",
-    "time",
-    "xh",
-    "yh",
-    "lon",
-    "lat",
-]
-
-_MOM5 = _ModelConventions(
-    axis_varnames={
-        "xu_ocean": "X",
-        "xt_ocean": "X",
-        "yu_ocean": "Y",
-        "yt_ocean": "Y",
-        "ZG": "Z",
-        "st_ocean": "Z",
-        "time": "T",
-    },
-)
-
-# Dimensions and coordinates kept in the MOM5 output (others are dropped)
-_MOM5_DIMENSION_COORD_NAMES: list[str] = [
-    "time",
-    "xu_ocean",
-    "yu_ocean",
-    "xt_ocean",
-    "yt_ocean",
-    "st_ocean",
-    "ZG",
-]
-
-_MITGCM = _ModelConventions(
-    expected_coords=[(name, _Status.REQUIRED) for name in ["XG", "XC", "YG", "YC", "ZG", "ZC"]],
-    varnames_mapping={
-        "X": "XC",
-        "Xp1": "XG",
-        "Yp1": "YG",
-        "Y": "YC",
-        "Zl": "ZG",
-        "Z": "ZC",
-    },
-    axis_varnames={
-        "XC": "X",
-        "XG": "X",
-        "Xp1": "X",
-        "lon": "X",
-        "YC": "Y",
-        "YG": "Y",
-        "Yp1": "Y",
-        "lat": "Y",
-        "Zu": "Z",
-        "Zl": "Z",
-        "Zp1": "Z",
-        "time": "T",
-        "T": "T",
-    },
-)
-
-_CROCO = _ModelConventions(
-    expected_coords=[(name, _Status.REQUIRED) for name in ["x_rho", "y_rho", "s_w", "time"]]
-    + [("z_w_psi", _Status.OPTIONAL)],
-    varnames_mapping={
-        "x_rho": "lon",
-        "y_rho": "lat",
-        "z_w_psi": "ZG",
-    },
-)
-
-# Copernicus Marine data is CF compliant, so coordinates are found by their CF axis and renamed
-_COPERNICUS_MARINE = _ModelConventions(
-    varnames_mapping={"depth": "ZG", "longitude": "lon", "latitude": "lat"},
-    axis_varnames={
-        "lon": "X",
-        "lat": "Y",
-        "ZG": "Z",
-        "time": "T",
-    },
-)
-
-_DELFT3D_X = _ModelConventions(
-    expected_coords=[(name, _Status.REQUIRED) for name in ["XZETA", "YZETA"]],
-    varnames_mapping={
-        "XZETA": "lon",
-        "YZETA": "lat",
-        "SIGMA_C": "ZG",
-        "TIME": "time",
-    },
-    axis_varnames={
-        "M": "X",
-        "N": "Y",
-        "LAYER": "Z",
-        "time": "T",
-    },
-)
-
-# Known vertical dimension names of UGRID models, as {"interface": ..., "center": ...}
-_FESOM2_VERTICAL_DIMS = {"interface": "nz", "center": "nz1"}
-_ICON_VERTICAL_DIMS = {"interface": "depth_2", "center": "depth"}
-
-
-def _pick_expected_coords(coords: xr.Dataset, expected_coord_names: list[tuple[str, _Status]]) -> xr.Dataset:
-    coords_to_use = {}
-    for name, status in expected_coord_names:
-        if name in coords:
-            coords_to_use[name] = coords[name]
-        else:
-            if status == _Status.REQUIRED:
-                raise ValueError(f"Expected coordinate '{name}' not found in provided coords dataset.")
-    return xr.Dataset(coords_to_use)
-
 
 def _rename_nemo_depth_dims(ds: xr.Dataset) -> xr.Dataset:
     for var in ds.data_vars:
@@ -247,211 +233,6 @@ def _rename_nemo_depth_dims(ds: xr.Dataset) -> xr.Dataset:
             "The z levels of the W points are needed for the vertical grid. Either pass the W field "
             "(e.g., fields={..., 'W': ds_w['wo']}) or add 'depthw' from the W files to coords."
         )
-    return ds
-
-
-def _maybe_rename_variables(ds: xr.Dataset, names_mapping: dict[str, str]) -> xr.Dataset:
-    rename_dict = {old: new for old, new in names_mapping.items() if old in ds.variables}
-    if rename_dict:
-        ds = ds.rename(rename_dict)
-    return ds
-
-
-def _assign_dims_as_coords(ds: xr.Dataset, dimension_names: list[str]):
-    for axis in dimension_names:
-        if axis in ds.dims and axis not in ds.coords:
-            ds = ds.assign_coords({axis: np.arange(ds.sizes[axis])})
-    return ds
-
-
-def _drop_unused_dimensions_and_coords(ds: xr.Dataset, dimension_and_coord_names: list[str]):
-    for dim in ds.dims:
-        if dim not in dimension_and_coord_names:
-            dim = cast(str, dim)
-            ds = ds.isel({dim: 0})
-    for coord in ds.coords:
-        coord = cast(str, coord)
-        if coord not in dimension_and_coord_names:
-            ds = ds.drop_vars(coord, errors="ignore")
-    return ds
-
-
-def _set_coords(ds: xr.Dataset, dimension_names):
-    for varname in dimension_names:
-        if varname in ds and varname not in ds.coords:
-            ds = ds.set_coords([varname])
-    return ds
-
-
-def _set_axis_attrs(ds: xr.Dataset, dim_axis: dict[str, XgcmAxisDirection]):
-    for dim, axis in dim_axis.items():
-        if dim in ds:
-            ds[dim].attrs["axis"] = axis
-    return ds
-
-
-def _maybe_convert_time_from_float_to_timedelta(ds: xr.Dataset) -> xr.Dataset:
-    if "time" in ds.coords:
-        if np.issubdtype(ds["time"].data.dtype, np.floating):
-            time_units = ds["time"].attrs.get("units", "").lower()
-            if "hour" in time_units:
-                factor = 3600.0 * 1e9
-            elif "day" in time_units:
-                factor = 86400.0 * 1e9
-            elif "minute" in time_units:
-                factor = 60.0 * 1e9
-            else:
-                # default to seconds if unspecified
-                factor = 1.0 * 1e9
-
-            ns_int = np.rint(ds["time"].values * factor).astype("int64")
-            try:
-                ds["time"] = ns_int.astype("timedelta64[ns]")
-                logger.info("Converted time coordinate from float to timedelta based on units.")
-            except Exception as e:
-                logger.warning(f"Failed to convert time coordinate to timedelta: {e}")
-    return ds
-
-
-def _maybe_swap_z_direction(ds: xr.Dataset) -> xr.Dataset:
-    if ds["ZG"].size > 1:
-        if ds["ZG"][0] > ds["ZG"][-1]:
-            logger.info(
-                "ZG dimension appears to be decreasing upward (i.e., from positive to negative values). Swapping ZG dimension to be increasing upward for Parcels simulation."
-            )
-            ds = ds.reindex(ZG=ds["ZG"][::-1])
-        if "ZC" in ds and ds["ZC"].size > 1:
-            if ds["ZC"][0] > ds["ZC"][-1]:
-                ds = ds.reindex(ZC=ds["ZC"][::-1])
-    return ds
-
-
-def _normalize_fields(fields: dict[str, xr.Dataset | xr.DataArray]) -> dict[str, xr.DataArray]:
-    """Return each field as a DataArray named after its key in ``fields``."""
-    normalized = {}
-    for name, field in fields.items():
-        if isinstance(field, xr.Dataset):
-            # Convenience for model output with one dataset per grid (e.g., NEMO's U and V files) where the
-            # variable already has the Parcels name: {"U": ds_u} selects ds_u["U"]. Other variables are dropped.
-            if name not in field.data_vars:
-                raise ValueError(
-                    f"fields[{name!r}] is a Dataset without a variable named {name!r} (it has variables "
-                    f"{list(field.data_vars)}). Either rename the variable in the Dataset to {name!r}, or pass "
-                    f"the DataArray instead (e.g., fields={{{name!r}: ds['<variable name>']}})."
-                )
-            normalized[name] = field[name]
-            ignored = [var for var in field.data_vars if var != name]
-            if ignored:
-                logger.warning(
-                    f"fields[{name!r}] selects only {name!r} from the Dataset; "
-                    f"other data variables are ignored for this entry: {ignored}."
-                )
-        else:
-            normalized[name] = field.rename(name)
-    return normalized
-
-
-def _add_mom5_surface_node(
-    field_das: dict[str, xr.DataArray], coords: xr.Dataset | None
-) -> tuple[dict[str, xr.DataArray], xr.DataArray | None]:
-    """Make the vertical nodes of MOM5 output: the sea surface followed by the bottoms of the cells (``sw_ocean``).
-
-    MOM5 saves the vertical velocity ``wt`` at the bottom of each tracer cell (``sw_ocean``), so the top of the
-    first cell (the sea surface) is not in the output. Parcels needs it as the first vertical node to find particles
-    in the top half of the first cell. The vertical velocity there is zero. Fields on ``sw_ocean`` get a zero
-    added at the surface, and ``sw_ocean`` is renamed to ``ZG``.
-    """
-    sources = list(field_das.values()) + ([coords] if coords is not None else [])
-    sw_ocean = next((source["sw_ocean"] for source in sources if "sw_ocean" in source.coords), None)
-    if sw_ocean is None:
-        return field_das, None
-    if (sw_ocean <= 0).any():
-        raise ValueError(
-            "Expected 'sw_ocean' to be the depths of the bottoms of the cells, which are all positive, but it has "
-            f"values <= 0: {sw_ocean.values[sw_ocean.values <= 0]}. The sea surface (depth 0) is added by Parcels."
-        )
-
-    depth = xr.DataArray(
-        np.concatenate([[0.0], sw_ocean.values]),
-        dims="ZG",
-        attrs={"units": sw_ocean.attrs.get("units", "m"), "positive": "down"},
-    )
-    for name, field_da in field_das.items():
-        if "sw_ocean" in field_da.dims:
-            field_da = field_da.pad(sw_ocean=(1, 0), constant_values=0.0).drop_vars("sw_ocean")
-            field_das[name] = field_da.rename(sw_ocean="ZG").assign_coords(ZG=depth)
-    return field_das, depth
-
-
-def _assert_mom5_grid_is_regular(field_das: dict[str, xr.DataArray], coords: xr.Dataset | None) -> None:
-    """Raise a NotImplementedError if the corners of the cells are not on a regular latitude-longitude grid.
-
-    Parcels uses the one-dimensional ``xu_ocean`` and ``yu_ocean`` as the longitudes and latitudes of the corners. On a
-    regular grid, these are the same as the two-dimensional ``geolon_c`` and ``geolat_c``, but not, e.g., in the
-    tripolar region of a global grid. ``geolon_c`` and ``geolat_c`` are taken from the fields or from ``coords``, and
-    only the rows (``yu_ocean``) of the fields are checked. Without ``geolon_c`` and ``geolat_c``, nothing is checked.
-    """
-    sources = [*field_das.values(), *([coords] if coords is not None else [])]
-    source = next(
-        (src for src in sources if {"geolon_c", "geolat_c"} <= set(src.coords) | set(getattr(src, "data_vars", ()))),
-        None,
-    )
-    yu_ocean = [da["yu_ocean"] for da in field_das.values() if "yu_ocean" in da.dims]
-    if source is None or not yu_ocean:
-        return
-
-    lon_c, lat_c = source["geolon_c"], source["geolat_c"]
-    if not {"xu_ocean", "yu_ocean"} <= set(lat_c.dims) or not {"xu_ocean", "yu_ocean"} <= set(lon_c.dims):
-        raise ValueError(
-            f"Expected geolon_c and geolat_c on (yu_ocean, xu_ocean), but they are on {lon_c.dims} and {lat_c.dims}."
-        )
-    rows = slice(min(float(y.min()) for y in yu_ocean), max(float(y.max()) for y in yu_ocean))
-    lon_c, lat_c = lon_c.sel(yu_ocean=rows), lat_c.sel(yu_ocean=rows)
-    dlon = abs((lon_c - lon_c["xu_ocean"] + 180) % 360 - 180).max()  # NaNs (e.g., land-masked tiles) are skipped
-    dlat = abs(lat_c - lat_c["yu_ocean"]).max()
-    max_difference = max(float(dlon), float(dlat))
-    if max_difference > 1e-3:
-        raise NotImplementedError(
-            f"The corners of the cells (geolon_c, geolat_c) differ from xu_ocean and yu_ocean by up to "
-            f"{max_difference:.3g} degrees in the rows of the fields, so the grid is not a regular latitude-longitude "
-            "grid there (e.g., in the tripolar region of a global grid). This isn't supported yet. Select a region "
-            "where the grid is regular."
-        )
-
-
-def _maybe_flip_w_to_positive_z_direction(ds: T_Dataset) -> T_Dataset:
-    """Negate W when its standard name and the ZG coordinate have opposite positive directions."""
-    if "W" not in ds.data_vars:
-        return ds
-
-    positive = None
-    for name in ("ZG", "ZC"):
-        if name in ds and "positive" in ds[name].attrs:
-            positive = ds[name].attrs["positive"]
-            break
-    positive = positive.lower() if isinstance(positive, str) else None
-
-    standard_name = ds["W"].attrs.get("standard_name", "")
-    standard_name = standard_name.lower() if isinstance(standard_name, str) else ""
-    upward = "upward" in standard_name
-    downward = "downward" in standard_name
-    if (upward == downward) and (positive not in ["up"]):
-        logger.warning(
-            "Cannot determine the positive direction of W from its standard_name. "
-            "Since the positive direction of the ZG coordinate is not 'up', it could be that W is in the opposite direction as expected. "
-            "Be careful to confirm that positive W is in the same direction as positive ZG."
-        )
-        return ds
-
-    if positive not in ("up", "down"):
-        logger.warning(
-            "Cannot determine the positive direction of the ZG coordinate from its positive attribute. "
-            "Be careful to confirm that positive W is in the same direction as positive ZG."
-        )
-        return ds
-
-    if (upward and positive == "down") or (downward and positive == "up"):
-        ds["W"] = ds["W"].copy(data=-ds["W"].data)  # new array, so that the caller's data is left untouched
     return ds
 
 
@@ -550,6 +331,42 @@ def nemo_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.Da
     return ds
 
 
+# ---------------------------------------------------------------------------
+# MOM6 convert section
+# ---------------------------------------------------------------------------
+
+_MOM6 = _ModelConventions(
+    expected_coords=[
+        ("lon", _Status.REQUIRED),
+        ("lat", _Status.REQUIRED),
+    ],
+    varnames_mapping={
+        "geolonb": "lon",
+        "geolatb": "lat",
+        "geolon_c": "lon",
+        "geolat_c": "lat",
+    },
+    axis_varnames={
+        "xq": "X",
+        "xh": "X",
+        "yq": "Y",
+        "yh": "Y",
+        "time": "T",
+    },
+)
+
+# Dimensions and coordinates kept in the MOM6 output (others are dropped)
+_MOM6_DIMENSION_COORD_NAMES: list[str] = [
+    "xq",
+    "yq",
+    "time",
+    "xh",
+    "yh",
+    "lon",
+    "lat",
+]
+
+
 def mom6_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.Dataset) -> xr.Dataset:
     """Create an sgrid-compliant xarray.Dataset from a dataset of MOM6 netcdf files.
 
@@ -622,6 +439,101 @@ def mom6_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.Da
         ),
     )
     return ds
+
+
+# ---------------------------------------------------------------------------
+# MOM5 convert section
+# ---------------------------------------------------------------------------
+_MOM5 = _ModelConventions(
+    axis_varnames={
+        "xu_ocean": "X",
+        "xt_ocean": "X",
+        "yu_ocean": "Y",
+        "yt_ocean": "Y",
+        "ZG": "Z",
+        "st_ocean": "Z",
+        "time": "T",
+    },
+)
+
+# Dimensions and coordinates kept in the MOM5 output (others are dropped)
+_MOM5_DIMENSION_COORD_NAMES: list[str] = [
+    "time",
+    "xu_ocean",
+    "yu_ocean",
+    "xt_ocean",
+    "yt_ocean",
+    "st_ocean",
+    "ZG",
+]
+
+
+def _add_mom5_surface_node(
+    field_das: dict[str, xr.DataArray], coords: xr.Dataset | None
+) -> tuple[dict[str, xr.DataArray], xr.DataArray | None]:
+    """Make the vertical nodes of MOM5 output: the sea surface followed by the bottoms of the cells (``sw_ocean``).
+
+    MOM5 saves the vertical velocity ``wt`` at the bottom of each tracer cell (``sw_ocean``), so the top of the
+    first cell (the sea surface) is not in the output. Parcels needs it as the first vertical node to find particles
+    in the top half of the first cell. The vertical velocity there is zero. Fields on ``sw_ocean`` get a zero
+    added at the surface, and ``sw_ocean`` is renamed to ``ZG``.
+    """
+    sources = list(field_das.values()) + ([coords] if coords is not None else [])
+    sw_ocean = next((source["sw_ocean"] for source in sources if "sw_ocean" in source.coords), None)
+    if sw_ocean is None:
+        return field_das, None
+    if (sw_ocean <= 0).any():
+        raise ValueError(
+            "Expected 'sw_ocean' to be the depths of the bottoms of the cells, which are all positive, but it has "
+            f"values <= 0: {sw_ocean.values[sw_ocean.values <= 0]}. The sea surface (depth 0) is added by Parcels."
+        )
+
+    depth = xr.DataArray(
+        np.concatenate([[0.0], sw_ocean.values]),
+        dims="ZG",
+        attrs={"units": sw_ocean.attrs.get("units", "m"), "positive": "down"},
+    )
+    for name, field_da in field_das.items():
+        if "sw_ocean" in field_da.dims:
+            field_da = field_da.pad(sw_ocean=(1, 0), constant_values=0.0).drop_vars("sw_ocean")
+            field_das[name] = field_da.rename(sw_ocean="ZG").assign_coords(ZG=depth)
+    return field_das, depth
+
+
+def _assert_mom5_grid_is_regular(field_das: dict[str, xr.DataArray], coords: xr.Dataset | None) -> None:
+    """Raise a NotImplementedError if the corners of the cells are not on a regular latitude-longitude grid.
+
+    Parcels uses the one-dimensional ``xu_ocean`` and ``yu_ocean`` as the longitudes and latitudes of the corners. On a
+    regular grid, these are the same as the two-dimensional ``geolon_c`` and ``geolat_c``, but not, e.g., in the
+    tripolar region of a global grid. ``geolon_c`` and ``geolat_c`` are taken from the fields or from ``coords``, and
+    only the rows (``yu_ocean``) of the fields are checked. Without ``geolon_c`` and ``geolat_c``, nothing is checked.
+    """
+    sources = [*field_das.values(), *([coords] if coords is not None else [])]
+    source = next(
+        (src for src in sources if {"geolon_c", "geolat_c"} <= set(src.coords) | set(getattr(src, "data_vars", ()))),
+        None,
+    )
+    yu_ocean = [da["yu_ocean"] for da in field_das.values() if "yu_ocean" in da.dims]
+    if source is None or not yu_ocean:
+        return
+
+    lon_c, lat_c = source["geolon_c"], source["geolat_c"]
+    if not {"xu_ocean", "yu_ocean"} <= set(lat_c.dims) or not {"xu_ocean", "yu_ocean"} <= set(lon_c.dims):
+        raise ValueError(
+            f"Expected geolon_c and geolat_c on (yu_ocean, xu_ocean), but they are on {lon_c.dims} and {lat_c.dims}."
+        )
+    rows = slice(min(float(y.min()) for y in yu_ocean), max(float(y.max()) for y in yu_ocean))
+    lon_c, lat_c = lon_c.sel(yu_ocean=rows), lat_c.sel(yu_ocean=rows)
+    dlon = abs((lon_c - lon_c["xu_ocean"] + 180) % 360 - 180).max()  # NaNs (e.g., land-masked tiles) are skipped
+    dlat = abs(lat_c - lat_c["yu_ocean"]).max()
+    max_difference = max(float(dlon), float(dlat))
+    if max_difference > 1e-3:
+        raise NotImplementedError(
+            f"The corners of the cells (geolon_c, geolat_c) differ from xu_ocean and yu_ocean by up to "
+            f"{max_difference:.3g} degrees in the rows of the fields, so the grid is not a regular latitude-longitude "
+            "grid there (e.g., in the tripolar region of a global grid). This isn't supported yet. Select a region "
+            "where the grid is regular."
+        )
 
 
 def mom5_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.Dataset | None = None) -> xr.Dataset:
@@ -736,6 +648,50 @@ def mom5_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.Da
     return ds
 
 
+# ---------------------------------------------------------------------------
+# MITgcm convert section
+# ---------------------------------------------------------------------------
+_MITGCM = _ModelConventions(
+    expected_coords=[(name, _Status.REQUIRED) for name in ["XG", "XC", "YG", "YC", "ZG", "ZC"]],
+    varnames_mapping={
+        "X": "XC",
+        "Xp1": "XG",
+        "Yp1": "YG",
+        "Y": "YC",
+        "Zl": "ZG",
+        "Z": "ZC",
+    },
+    axis_varnames={
+        "XC": "X",
+        "XG": "X",
+        "Xp1": "X",
+        "lon": "X",
+        "YC": "Y",
+        "YG": "Y",
+        "Yp1": "Y",
+        "lat": "Y",
+        "Zu": "Z",
+        "Zl": "Z",
+        "Zp1": "Z",
+        "time": "T",
+        "T": "T",
+    },
+)
+
+
+def _maybe_swap_z_direction(ds: xr.Dataset) -> xr.Dataset:
+    if ds["ZG"].size > 1:
+        if ds["ZG"][0] > ds["ZG"][-1]:
+            logger.info(
+                "ZG dimension appears to be decreasing upward (i.e., from positive to negative values). Swapping ZG dimension to be increasing upward for Parcels simulation."
+            )
+            ds = ds.reindex(ZG=ds["ZG"][::-1])
+        if "ZC" in ds and ds["ZC"].size > 1:
+            if ds["ZC"][0] > ds["ZC"][-1]:
+                ds = ds.reindex(ZC=ds["ZC"][::-1])
+    return ds
+
+
 def mitgcm_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.Dataset) -> xr.Dataset:
     """Create an sgrid-compliant xarray.Dataset from a dataset of MITgcm netcdf files.
 
@@ -790,7 +746,43 @@ def mitgcm_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.
             vertical_dimensions=vertical_dimensions,
         ),
     )
+    return ds
 
+
+# ---------------------------------------------------------------------------
+# CROCO convert section
+# ---------------------------------------------------------------------------
+_CROCO = _ModelConventions(
+    expected_coords=[(name, _Status.REQUIRED) for name in ["x_rho", "y_rho", "s_w", "time"]]
+    + [("z_w_psi", _Status.OPTIONAL)],
+    varnames_mapping={
+        "x_rho": "lon",
+        "y_rho": "lat",
+        "z_w_psi": "ZG",
+    },
+)
+
+
+def _maybe_convert_time_from_float_to_timedelta(ds: xr.Dataset) -> xr.Dataset:
+    if "time" in ds.coords:
+        if np.issubdtype(ds["time"].data.dtype, np.floating):
+            time_units = ds["time"].attrs.get("units", "").lower()
+            if "hour" in time_units:
+                factor = 3600.0 * 1e9
+            elif "day" in time_units:
+                factor = 86400.0 * 1e9
+            elif "minute" in time_units:
+                factor = 60.0 * 1e9
+            else:
+                # default to seconds if unspecified
+                factor = 1.0 * 1e9
+
+            ns_int = np.rint(ds["time"].values * factor).astype("int64")
+            try:
+                ds["time"] = ns_int.astype("timedelta64[ns]")
+                logger.info("Converted time coordinate from float to timedelta based on units.")
+            except Exception as e:
+                logger.warning(f"Failed to convert time coordinate to timedelta: {e}")
     return ds
 
 
@@ -842,8 +834,22 @@ def croco_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.D
             vertical_dimensions=(sgrid.FaceNodePadding("s_rho", "s_w", sgrid.Padding.NONE),),
         ),
     )
-
     return ds
+
+
+# ---------------------------------------------------------------------------
+# Copernicus Marine convert section
+# ---------------------------------------------------------------------------
+
+_COPERNICUS_MARINE = _ModelConventions(
+    varnames_mapping={"depth": "ZG", "longitude": "lon", "latitude": "lat"},
+    axis_varnames={
+        "lon": "X",
+        "lat": "Y",
+        "ZG": "Z",
+        "time": "T",
+    },
+)
 
 
 def copernicusmarine_to_sgrid(
@@ -900,6 +906,27 @@ def copernicusmarine_to_sgrid(
     )
 
     return ds
+
+
+# ---------------------------------------------------------------------------
+# Delft3D convert section
+# ---------------------------------------------------------------------------
+
+_DELFT3D_X = _ModelConventions(
+    expected_coords=[(name, _Status.REQUIRED) for name in ["XZETA", "YZETA"]],
+    varnames_mapping={
+        "XZETA": "lon",
+        "YZETA": "lat",
+        "SIGMA_C": "ZG",
+        "TIME": "time",
+    },
+    axis_varnames={
+        "M": "X",
+        "N": "Y",
+        "LAYER": "Z",
+        "time": "T",
+    },
+)
 
 
 def delft3d_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.Dataset) -> xr.Dataset:
@@ -959,6 +986,11 @@ def delft3d_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr
     return ds
 
 
+# ---------------------------------------------------------------------------
+# SWASH convert section
+# ---------------------------------------------------------------------------
+
+
 def _decode_time_ms(t0, t1):  ## for SWASH converter
     hh = t0 // 10000
     mm = (t0 // 100) % 100
@@ -989,6 +1021,9 @@ def _index_keys(keys, prefix):  ## to identify the keys or parameters inside SWA
                 None if layer is None else int(layer)
             ] = key
     return out
+
+
+_TS = r"_(\d{6})_(\d{3})$"  ## For SWASH converter
 
 
 def swash_to_sgrid(field_files: dict, dt: int | None = None) -> xr.Dataset:
@@ -1109,7 +1144,12 @@ def swash_to_sgrid(field_files: dict, dt: int | None = None) -> xr.Dataset:
     return ds
 
 
-def _detect_vertical_coordinates(
+# ---------------------------------------------------------------------------
+# Unstructured Grid general functions section
+# ---------------------------------------------------------------------------
+
+
+def _detect_ux_vertical_coordinates(
     ds: ux.UxDataset,
     known_mappings: dict[str, str] | None = None,
 ) -> tuple[str, str]:
@@ -1196,7 +1236,7 @@ def _detect_vertical_coordinates(
     )
 
 
-def _rename_vertical_dims(
+def _rename_ux_vertical_dims(
     ds: ux.UxDataset,
     interface_dim: str,
     center_dim: str,
@@ -1229,6 +1269,13 @@ def _rename_vertical_dims(
 
     ds = ds.set_index(ZG="ZG", ZC="ZC")
     return ds
+
+
+# ---------------------------------------------------------------------------
+# FESOM2 convert section
+# ---------------------------------------------------------------------------
+
+_FESOM2_VERTICAL_DIMS = {"interface": "nz", "center": "nz1"}
 
 
 def fesom_to_ugrid(ds: ux.UxDataset) -> ux.UxDataset:
@@ -1265,10 +1312,17 @@ def fesom_to_ugrid(ds: ux.UxDataset) -> ux.UxDataset:
         if try_dim in ds.dims:
             ds = ds.rename_dims({try_dim: target})
 
-    interface_dim, center_dim = _detect_vertical_coordinates(ds, _FESOM2_VERTICAL_DIMS)
-    ds = _rename_vertical_dims(ds, interface_dim, center_dim)
+    interface_dim, center_dim = _detect_ux_vertical_coordinates(ds, _FESOM2_VERTICAL_DIMS)
+    ds = _rename_ux_vertical_dims(ds, interface_dim, center_dim)
     ds = _maybe_flip_w_to_positive_z_direction(ds)
     return ds
+
+
+# ---------------------------------------------------------------------------
+# ICON convert section
+# ---------------------------------------------------------------------------
+
+_ICON_VERTICAL_DIMS = {"interface": "depth_2", "center": "depth"}
 
 
 def icon_to_ugrid(ds: ux.UxDataset) -> ux.UxDataset:
@@ -1298,7 +1352,7 @@ def icon_to_ugrid(ds: ux.UxDataset) -> ux.UxDataset:
     >>> fieldset = FieldSet.from_ugrid_conventions(ds_ugrid)
     """
     ds = ds.copy()
-    interface_dim, center_dim = _detect_vertical_coordinates(ds, _ICON_VERTICAL_DIMS)
-    ds = _rename_vertical_dims(ds, interface_dim, center_dim)
+    interface_dim, center_dim = _detect_ux_vertical_coordinates(ds, _ICON_VERTICAL_DIMS)
+    ds = _rename_ux_vertical_dims(ds, interface_dim, center_dim)
     ds = _maybe_flip_w_to_positive_z_direction(ds)
     return ds
