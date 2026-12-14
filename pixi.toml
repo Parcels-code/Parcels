@@ -21,6 +21,7 @@ setuptools_scm = ">=8"
 
 [package.run-dependencies] # keep section in sync with pyproject.toml dependencies
 python = ">=3.11"
+array-api-compat = ">=1.16"
 cf_xarray = ">=0.10.0"
 cftime = ">=1.6.3"
 dask = ">=2025.7.0"
@@ -42,6 +43,7 @@ parcels = { path = "." }
 
 [feature.min-versions.dependencies]
 python = "3.11.*"
+array-api-compat = "1.16.*"
 cf_xarray = "0.10.*"
 cftime = "1.6.*"
 dask = "2025.7.*"
