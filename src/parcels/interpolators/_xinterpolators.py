@@ -11,7 +11,7 @@ from dask import is_dask_collection
 import parcels._core.utils.interpolation as i_u
 import parcels._sgrid as sgrid
 import parcels._typing as ptyping
-from parcels._core.utils.array_backend import array_namespace, asarray_like
+from parcels._core.utils.array_backend import array_namespace
 from parcels._sgrid.accessor import get_dim_position
 from parcels.interpolators._base import ScalarInterpolator, VectorInterpolator, VerticalCoordinateInterpolator
 
@@ -165,10 +165,7 @@ class XConstantField(ScalarInterpolator):
         field: Field,
     ):
         """Returning the single value of a Constant Field (with a size=(1,1,1,1) array)"""
-        x = particle_positions["x"]
-        value = field.data[0, 0, 0, 0].data
-        value = value.compute() if is_dask_collection(value) else value
-        return asarray_like(value, x) * np.ones_like(x)
+        return field.data[0, 0, 0, 0].data * np.ones_like(particle_positions["x"])
 
 
 class XLinear_Velocity(VectorInterpolator):  # noqa:  N801

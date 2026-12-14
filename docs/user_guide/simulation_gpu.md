@@ -23,6 +23,7 @@ Parcels uses CuPy only through NumPy's dispatch protocols, so it has no CUDA or 
 | ----------- | --------------------------- | ------------ |
 | NVIDIA V100 | CUDA 12.0, 12.2, 12.4, 12.9 | 14.2         |
 | NVIDIA V100 | CUDA 12.6                   | 14.1         |
+| NVIDIA A100 | CUDA 12.9                   | 14.2         |
 | AMD MI210   | ROCm 7.0, 7.2               | 14.2         |
 | AMD MI210   | ROCm 7.1                    | 14.1         |
 | AMD MI300A  | ROCm 7.0, 7.2               | 14.2         |
