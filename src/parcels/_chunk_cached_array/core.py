@@ -52,6 +52,31 @@ def wrap_dataset(ds: xr.Dataset, max_cache_bytes: int) -> xr.Dataset:
     return ds
 
 
+def unwrap_dataset(ds: xr.Dataset) -> xr.Dataset:
+    """Replace all ChunkCachedArray-backed data variables with the dask arrays they wrap.
+
+    Inverse of :func:`wrap_dataset` for the data variables. Returns a shallow
+    copy of the dataset; the cached chunks are dropped. Coordinates that
+    ``wrap_dataset`` loaded into memory stay loaded.
+
+    Parameters
+    ----------
+    ds : xr.Dataset
+        Source dataset (not modified).
+
+    Returns
+    -------
+    xr.Dataset
+        Copy with ChunkCachedArray-backed data variables restored to dask arrays.
+    """
+    ds = ds.copy()
+    for name in ds.data_vars:
+        var = ds.variables[name]
+        if isinstance(var._data, ChunkCachedArray):
+            var._data = var._data.array  # type: ignore[assignment]
+    return ds
+
+
 class ChunkCachedArray(ExplicitlyIndexedNDArrayMixin):
     """Chunk-level LRU cache on top of a dask array for vectorized indexing.
 

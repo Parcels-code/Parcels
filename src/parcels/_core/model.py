@@ -14,7 +14,7 @@ from dask import is_dask_collection
 
 import parcels._sgrid as sgrid
 import parcels._typing as ptyping
-from parcels._chunk_cached_array import wrap_dataset
+from parcels._chunk_cached_array import unwrap_dataset, wrap_dataset
 from parcels._core.basegrid import BaseGrid
 from parcels._core.field import Field, VectorField
 from parcels._core.mesh import FlatMesh, SphericalMesh, _infer_mesh_from_coordinates
@@ -130,6 +130,16 @@ class ModelData(ABC):
             Maximum cache size in bytes, per variable. Defaults to 600 MB.
         """
         self.data = wrap_dataset(self.data, max_cache_bytes=max_cache_bytes)
+        return self
+
+    def to_dask_arrays(self) -> Self:
+        """Restore ChunkCachedArray-backed field data to the dask arrays they wrap.
+
+        Inverse of :meth:`to_chunk_cached_arrays`. Field data that is not a
+        ``ChunkCachedArray`` is left unchanged, so re-invoking is safe.
+        Coordinates that were loaded into memory stay loaded.
+        """
+        self.data = unwrap_dataset(self.data)
         return self
 
     @property

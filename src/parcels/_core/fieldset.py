@@ -226,6 +226,24 @@ class FieldSet:
             model.to_chunk_cached_arrays(max_cache_bytes=max_cache_bytes)
         return self
 
+    def to_dask_arrays(self):
+        """Restore dask-backed field data that was wrapped in chunk-level LRU caches.
+
+        Inverse of :meth:`to_chunk_cached_arrays`, which is applied by default
+        when a FieldSet is created. Use this to run with plain dask arrays,
+        e.g. with a ``dask.distributed`` Client. Delegates to each underlying
+        model; field data that is not a ``ChunkCachedArray`` is left unchanged,
+        so re-invoking is safe.
+
+        Returns
+        -------
+        FieldSet
+            ``self``, to allow chaining.
+        """
+        for model in self.models:
+            model.to_dask_arrays()
+        return self
+
     def add_constant_field(self, name: str, value):
         """Wrapper function to add a Field that is constant in space,
            useful e.g. when using constant horizontal diffusivity

@@ -57,6 +57,8 @@ def run_simulation(ds: xr.Dataset, output_path: Path, backend: BackendT) -> Path
 
     if backend == "ChunkCachedArray":
         fset.to_chunk_cached_arrays()
+    elif backend == "Dask":
+        fset.to_dask_arrays()
 
     assert fieldset_uses_backend(fset, backend)
 
@@ -135,6 +137,8 @@ def test_field_without_depth_identical_across_backends(backend: BackendT):
         assert "mockZ" in fset.U.data.dims
         if backend == "ChunkCachedArray":
             fset.to_chunk_cached_arrays()
+        elif backend == "Dask":
+            fset.to_dask_arrays()
         assert fieldset_uses_backend(fset, backend)
 
         pset = parcels.ParticleSet(fset, x=np.linspace(2, 6, 10), y=np.linspace(2, 6, 10))
@@ -162,6 +166,8 @@ def test_fieldset_describe_backend(nemo_dataset, backend: BackendT):
 
     if backend == "ChunkCachedArray":
         fieldset.to_chunk_cached_arrays()
+    elif backend == "Dask":
+        fieldset.to_dask_arrays()
 
     assert fieldset_uses_backend(fieldset, backend)
 
@@ -191,6 +197,8 @@ def test_lazy_advection_matches_numpy_on_structured_grids(backend: BackendT, mes
         fs = parcels.FieldSet.from_sgrid_conventions(ds if backend == "NumPy" else ds.chunk({"time": 1}))
         if backend == "ChunkCachedArray":
             fs.to_chunk_cached_arrays()
+        elif backend == "Dask":
+            fs.to_dask_arrays()
         assert fieldset_uses_backend(fs, backend)
         pset = parcels.ParticleSet(fs, x=np.zeros(10), y=np.linspace(-10, 10, 10))
         pset.execute(AdvectionRK2, runtime=7200, dt=np.timedelta64(dt_minutes, "m"))
@@ -216,6 +224,9 @@ def test_lazy_advection_matches_numpy_on_unstructured_grids(backend: BackendT, m
         fs = parcels.FieldSet.from_ugrid_conventions(ds if backend == "NumPy" else ds.chunk({"time": 1}), mesh=mesh)
         if backend == "ChunkCachedArray":
             fs.to_chunk_cached_arrays()
+        elif backend == "Dask":
+            fs.to_dask_arrays()
+        assert fieldset_uses_backend(fs, backend)
         pset = parcels.ParticleSet(fs, x=10 * np.ones(10), y=np.linspace(5, 15, 10))
         pset.execute(AdvectionRK2, runtime=3600, dt=np.timedelta64(dt_minutes, "m"))
         return np.array(pset.x), np.array(pset.y)
