@@ -31,7 +31,6 @@ def run_global_copernicusmarine():
         end_datetime="2024-12-31",
         minimum_depth=0.5,
         maximum_depth=0.5,
-        service="arco-geo-series",
         chunk_size_limit=1,
     )
 
