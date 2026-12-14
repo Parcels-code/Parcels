@@ -34,7 +34,7 @@ def _transpose_uxfield_data(da: ux.UxDataArray) -> ux.UxDataArray:
             f"DataArray {da.name!r} with dims {da.dims} has dimensions {dims_not_on_grid} that are not on a UxGrid."
         )
 
-    return da.transpose(*sorted(da.dims, key=dim_to_position.__getitem__))
+    return da.transpose(*sorted(da.dims, key=lambda dim: dim_to_position[str(dim)]))
 
 
 class UxGrid(BaseGrid):

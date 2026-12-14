@@ -27,6 +27,8 @@ import xarray as xr
 import parcels._sgrid as sgrid
 from parcels._logger import logger
 
+T_Dataset = typing.TypeVar("T_Dataset", bound=xr.Dataset)
+
 _TS = r"_(\d{6})_(\d{3})$"  ## For SWASH converter
 
 if typing.TYPE_CHECKING:
@@ -417,7 +419,7 @@ def _assert_mom5_grid_is_regular(field_das: dict[str, xr.DataArray], coords: xr.
         )
 
 
-def _maybe_flip_w_to_positive_z_direction(ds: xr.Dataset) -> xr.Dataset:
+def _maybe_flip_w_to_positive_z_direction(ds: T_Dataset) -> T_Dataset:
     """Negate W when its standard name and the ZG coordinate have opposite positive directions."""
     if "W" not in ds.data_vars:
         return ds

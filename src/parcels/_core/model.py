@@ -4,7 +4,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Hashable, Sequence
 from functools import cached_property
 from types import ModuleType
-from typing import TYPE_CHECKING, Any, Self
+from typing import TYPE_CHECKING, Any, Self, cast
 
 import array_api_compat.numpy
 import cf_xarray  # noqa: F401
@@ -451,7 +451,7 @@ class UnstructuredModelData(ModelData):
 
         assert_vertical_dimensionality(ds, allowed_dimensionality=[1, 3])
 
-        grid = UxGrid(ds.uxgrid, z=ds.coords["ZG"], mesh=mesh)
+        grid = UxGrid(ds.uxgrid, z=cast("ux.UxDataArray", ds.coords["ZG"]), mesh=mesh)
         ds = _discover_ux_U_and_V(ds)
 
         vector_fields = resolve_vector_fields(ds, vector_fields)
