@@ -8,6 +8,7 @@ import numpy as np
 import xarray as xr
 from dask import is_dask_collection
 
+from parcels._core.utils.array_backend import array_namespace
 from parcels.interpolators._base import ScalarInterpolator, VectorInterpolator, VerticalCoordinateInterpolator
 
 if TYPE_CHECKING:
@@ -38,16 +39,16 @@ class UxConstantFaceConstantZC(ScalarInterpolator):
             t_levels = np.stack([ti, np.clip(ti + 1, 0, field.data.sizes[tdim] - 1)])
             t_weights = np.stack([1 - tau, tau])
         else:
-            t_levels, t_weights = ti[np.newaxis], np.ones((1, ti.size))
+            t_levels, t_weights = ti[np.newaxis], array_namespace(ti).ones((1, ti.size))
         selection_dict = {
-            tdim: xr.DataArray(t_levels, dims=("tlevels", "points")),
-            zdim: xr.DataArray(zi, dims="points"),
-            fdim: xr.DataArray(fi, dims="points"),
+            tdim: xr.Variable(("tlevels", "points"), t_levels),
+            zdim: xr.Variable("points", zi),
+            fdim: xr.Variable("points", fi),
         }
-        face_data = field.data.isel(selection_dict, ignore_grid=True)
+        face_data = field.data.variable.isel(selection_dict)
 
         # Linear interpolation in time between the snapshots ti and ti + 1
-        value = (face_data * xr.DataArray(t_weights, dims=("tlevels", "points"))).sum("tlevels").data
+        value = (face_data * xr.Variable(("tlevels", "points"), t_weights)).sum("tlevels").data
         return value.compute() if is_dask_collection(value) else value
 
 
@@ -77,19 +78,19 @@ class UxConstantFaceLinearZF(ScalarInterpolator):
             t_levels = np.stack([ti, np.clip(ti + 1, 0, field.data.sizes[tdim] - 1)])
             t_weights = np.stack([1 - tau, tau])
         else:
-            t_levels, t_weights = ti[np.newaxis], np.ones((1, ti.size))
-        time_weights = xr.DataArray(t_weights, dims=("tlevels", "points"))
+            t_levels, t_weights = ti[np.newaxis], array_namespace(ti).ones((1, ti.size))
+        time_weights = xr.Variable(("tlevels", "points"), t_weights)
 
         def _z_and_t_sample(z_index):
             """Pointwise ``isel`` of the face values at a single vertical interface level, linear in time between the
             snapshots ti and ti + 1.
             """
             selection_dict = {
-                tdim: xr.DataArray(t_levels, dims=("tlevels", "points")),
-                zdim: xr.DataArray(z_index, dims="points"),
-                fdim: xr.DataArray(fi, dims="points"),
+                tdim: xr.Variable(("tlevels", "points"), t_levels),
+                zdim: xr.Variable("points", z_index),
+                fdim: xr.Variable("points", fi),
             }
-            face_data = field.data.isel(selection_dict, ignore_grid=True)
+            face_data = field.data.variable.isel(selection_dict)
             value = (face_data * time_weights).sum("tlevels").data
             return value.compute() if is_dask_collection(value) else value
 
@@ -123,8 +124,8 @@ class UxLinearNodeConstantZC(ScalarInterpolator):
             grid_positions["Z"]["index"],
             grid_positions["FACE"]["index"],
         )
-        bcoords = xr.DataArray(grid_positions["FACE"]["bcoord"], dims=("points", "nodes"))
-        node_ids = field.grid.uxgrid.face_node_connectivity[fi, :].values
+        bcoords = xr.Variable(("points", "nodes"), grid_positions["FACE"]["bcoord"])
+        node_ids = field.grid._xp_face_node_connectivity[fi, :]
 
         tdim, zdim, ndim = field.data.dims
 
@@ -132,16 +133,16 @@ class UxLinearNodeConstantZC(ScalarInterpolator):
             t_levels = np.stack([ti, np.clip(ti + 1, 0, field.data.sizes[tdim] - 1)])
             t_weights = np.stack([1 - tau, tau])
         else:
-            t_levels, t_weights = ti[np.newaxis], np.ones((1, ti.size))
+            t_levels, t_weights = ti[np.newaxis], array_namespace(ti).ones((1, ti.size))
         selection_dict = {
-            tdim: xr.DataArray(t_levels, dims=("tlevels", "points")),
-            zdim: xr.DataArray(zi, dims="points"),
-            ndim: xr.DataArray(node_ids, dims=("points", "nodes")),
+            tdim: xr.Variable(("tlevels", "points"), t_levels),
+            zdim: xr.Variable("points", zi),
+            ndim: xr.Variable(("points", "nodes"), node_ids),
         }
 
-        node_data = field.data.isel(selection_dict, ignore_grid=True)
+        node_data = field.data.variable.isel(selection_dict)
         # Barycentric interpolation in the lateral direction and linear interpolation in time
-        weights = bcoords * xr.DataArray(t_weights, dims=("tlevels", "points"))
+        weights = bcoords * xr.Variable(("tlevels", "points"), t_weights)
         value = (node_data * weights).sum(("nodes", "tlevels")).data
         return value.compute() if is_dask_collection(value) else value
 
@@ -167,8 +168,8 @@ class UxLinearNodeLinearZF(ScalarInterpolator):
             grid_positions["FACE"]["index"],
         )
         zeta = grid_positions["Z"]["bcoord"]
-        bcoords = xr.DataArray(grid_positions["FACE"]["bcoord"], dims=("points", "nodes"))
-        node_ids = field.grid.uxgrid.face_node_connectivity[fi, :].values
+        bcoords = xr.Variable(("points", "nodes"), grid_positions["FACE"]["bcoord"])
+        node_ids = field.grid._xp_face_node_connectivity[fi, :]
 
         tdim, zdim, ndim = field.data.dims
 
@@ -176,21 +177,21 @@ class UxLinearNodeLinearZF(ScalarInterpolator):
             t_levels = np.stack([ti, np.clip(ti + 1, 0, field.data.sizes[tdim] - 1)])
             t_weights = np.stack([1 - tau, tau])
         else:
-            t_levels, t_weights = ti[np.newaxis], np.ones((1, ti.size))
+            t_levels, t_weights = ti[np.newaxis], array_namespace(ti).ones((1, ti.size))
         # Barycentric weights in the lateral direction combined with linear weights in time
-        weights = bcoords * xr.DataArray(t_weights, dims=("tlevels", "points"))
+        weights = bcoords * xr.Variable(("tlevels", "points"), t_weights)
 
         def _z_and_t_sample(z_index):
             """Barycentric (lateral) interpolation of the node values at a single vertical interface level, linear in
             time between the snapshots ti and ti + 1.
             """
             selection_dict = {
-                tdim: xr.DataArray(t_levels, dims=("tlevels", "points")),
-                zdim: xr.DataArray(z_index, dims="points"),
-                ndim: xr.DataArray(node_ids, dims=("points", "nodes")),
+                tdim: xr.Variable(("tlevels", "points"), t_levels),
+                zdim: xr.Variable("points", z_index),
+                ndim: xr.Variable(("points", "nodes"), node_ids),
             }
             # Reduce over the "nodes" and "tlevels" dimensions by name so the result is independent of ``isel`` dim order.
-            node_data = field.data.isel(selection_dict, ignore_grid=True)
+            node_data = field.data.variable.isel(selection_dict)
             return (node_data * weights).sum(("nodes", "tlevels")).data
 
         # The zi refers to the vertical layer index. The field in this routine are assumed to be defined at the vertical interface levels.
@@ -223,7 +224,7 @@ class UxConstantEdgeConstantZC(ScalarInterpolator):
             grid_positions["Z"]["index"],
             grid_positions["FACE"]["index"],
         )
-        edge_ids = field.grid.uxgrid.face_edge_connectivity[fi, :].values
+        edge_ids = field.grid._xp_face_edge_connectivity[fi, :]
 
         tdim, zdim, edim = field.data.dims
 
@@ -231,17 +232,17 @@ class UxConstantEdgeConstantZC(ScalarInterpolator):
             t_levels = np.stack([ti, np.clip(ti + 1, 0, field.data.sizes[tdim] - 1)])
             t_weights = np.stack([1 - tau, tau])
         else:
-            t_levels, t_weights = ti[np.newaxis], np.ones((1, ti.size))
+            t_levels, t_weights = ti[np.newaxis], array_namespace(ti).ones((1, ti.size))
         selection_dict = {
-            tdim: xr.DataArray(t_levels, dims=("tlevels", "points")),
-            zdim: xr.DataArray(zi, dims="points"),
-            edim: xr.DataArray(edge_ids, dims=("points", "edges")),
+            tdim: xr.Variable(("tlevels", "points"), t_levels),
+            zdim: xr.Variable("points", zi),
+            edim: xr.Variable(("points", "edges"), edge_ids),
         }
-        edge_data = field.data.isel(selection_dict, ignore_grid=True)
+        edge_data = field.data.variable.isel(selection_dict)
         face_data = edge_data.mean("edges")  # Face value is the mean of its surrounding edges
 
         # Linear interpolation in time between the snapshots ti and ti + 1
-        value = (face_data * xr.DataArray(t_weights, dims=("tlevels", "points"))).sum("tlevels").data
+        value = (face_data * xr.Variable(("tlevels", "points"), t_weights)).sum("tlevels").data
         return value.compute() if is_dask_collection(value) else value
 
 
@@ -266,7 +267,7 @@ class UxConstantEdgeLinearZF(ScalarInterpolator):
             grid_positions["FACE"]["index"],
         )
         zeta = grid_positions["Z"]["bcoord"]
-        edge_ids = field.grid.uxgrid.face_edge_connectivity[fi, :].values
+        edge_ids = field.grid._xp_face_edge_connectivity[fi, :]
 
         tdim, zdim, edim = field.data.dims
 
@@ -274,19 +275,19 @@ class UxConstantEdgeLinearZF(ScalarInterpolator):
             t_levels = np.stack([ti, np.clip(ti + 1, 0, field.data.sizes[tdim] - 1)])
             t_weights = np.stack([1 - tau, tau])
         else:
-            t_levels, t_weights = ti[np.newaxis], np.ones((1, ti.size))
-        time_weights = xr.DataArray(t_weights, dims=("tlevels", "points"))
+            t_levels, t_weights = ti[np.newaxis], array_namespace(ti).ones((1, ti.size))
+        time_weights = xr.Variable(("tlevels", "points"), t_weights)
 
         def _z_and_t_sample(z_index):
             """Mean of the edge values surrounding each face at a single vertical interface level, linear in time
             between the snapshots ti and ti + 1.
             """
             selection_dict = {
-                tdim: xr.DataArray(t_levels, dims=("tlevels", "points")),
-                zdim: xr.DataArray(z_index, dims="points"),
-                edim: xr.DataArray(edge_ids, dims=("points", "edges")),
+                tdim: xr.Variable(("tlevels", "points"), t_levels),
+                zdim: xr.Variable("points", z_index),
+                edim: xr.Variable(("points", "edges"), edge_ids),
             }
-            edge_data = field.data.isel(selection_dict, ignore_grid=True)
+            edge_data = field.data.variable.isel(selection_dict)
             return (edge_data.mean("edges") * time_weights).sum("tlevels").data
 
         # zi is the vertical layer index, bounded by the interface levels zi and zi + 1
