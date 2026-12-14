@@ -35,6 +35,7 @@ def warn_if_cache_too_small(name: Hashable, arr, max_cache_bytes: int, time_axis
         stacklevel=_STACKLEVEL,
     )
 
+
 def _shared_source_reads(arr) -> tuple[dict, int]:
     """Find the source reads that more than one output chunk depends on.
 
@@ -49,32 +50,33 @@ def _shared_source_reads(arr) -> tuple[dict, int]:
     """
     dsk = dict(arr.__dask_graph__())
     deps = {k: get_dependencies(dsk, k) for k in dsk}
-    reads_of: dict = {} # key -> frozenset of the source reads it depends on
-    
+    reads_of: dict = {}  # key -> frozenset of the source reads it depends on
+
     def collect(key):
         stack, order = [key], []
-        while stack: # iterative walk, so deep graphs don't hit python's recursion limit
+        while stack:  # iterative walk, so deep graphs don't hit python's recursion limit
             k = stack.pop()
             if k not in reads_of:
                 order.append(k)
                 stack.extend(d for d in deps[k] if d not in reads_of)
-        for k in reversed(order): # dependencies before the tasks that use them
+        for k in reversed(order):  # dependencies before the tasks that use them
             if k in reads_of:
                 continue
             if not deps[k]:
-                reads_of[k] = frozenset() # a leaf: data, not a read
+                reads_of[k] = frozenset()  # a leaf: data, not a read
             elif all(not deps[d] for d in deps[k]):
-                reads_of[k] = frozenset({k}) # a source read
+                reads_of[k] = frozenset({k})  # a source read
             else:
                 reads_of[k] = frozenset().union(*(reads_of[d] for d in deps[k]))
         return reads_of[key]
-    
+
     users = defaultdict(set)
     for key in dsk:
-        if isinstance(key, tuple) and key[0] == arr.name: # an output chunk of this array
+        if isinstance(key, tuple) and key[0] == arr.name:  # an output chunk of this array
             for read in collect(key):
                 users[read].add(key[1:])
     return {read: chunks for read, chunks in users.items() if len(chunks) > 1}, len(users)
+
 
 def warn_if_time_chunks_misaligned(name: Hashable, arr, dims: tuple[Hashable, ...]) -> None:
     if "time" not in dims:
@@ -83,8 +85,8 @@ def warn_if_time_chunks_misaligned(name: Hashable, arr, dims: tuple[Hashable, ..
     shared, n_reads = _shared_source_reads(arr)
     shared_in_time = [chunks for chunks in shared.values() if len({c[t] for c in chunks}) > 1]
     if not shared_in_time:
-        return # nothing shared, or only along longitude
-    factor = 1 + sum(len(c) -1 for c in shared_in_time) / n_reads
+        return  # nothing shared, or only along longitude
+    factor = 1 + sum(len(c) - 1 for c in shared_in_time) / n_reads
     warnings.warn(
         f"Variable {name!r}: its time chunks don't line up with the source's chunks, so up to {factor:.1f}x "
         "the data may be downloaded. With copernicusmarine, start the time range on a chunk boundary "

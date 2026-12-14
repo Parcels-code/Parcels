@@ -266,6 +266,7 @@ def test_no_cache_warning_when_it_fits(recwarn):
     wrap_dataset(ds, max_cache_bytes=10**9)
     assert not [w for w in recwarn if issubclass(w.category, FieldSetWarning)]
 
+
 @pytest.fixture
 def stored_daily(tmp_path):
     """20 'days' stored one day per chunk, like the Copernicus ARCO store."""
