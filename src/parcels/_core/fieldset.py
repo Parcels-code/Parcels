@@ -92,6 +92,7 @@ class FieldSet:
         assert_compatible_calendars(self.fields.values())
         self.context: dict[str, float] = {}
         assert_models_have_same_mesh(self.models)
+        self.to_chunk_cached_arrays()
 
     @property
     def mesh(self) -> FlatMesh | SphericalMesh:
