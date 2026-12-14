@@ -40,8 +40,8 @@ uxds = ux.UxDataset(
     xr.Dataset(
         {"U": ds["U"], "V": ds["V"]},
         coords={
-            "zf": ("zf", ds["zf"].data),
-            "zc": ("zc", ds["zc"].data),
+            "ZG": ("ZG", ds["ZG"].data),
+            "ZC": ("ZC", ds["ZC"].data),
             "time": ds["time"],
         },
     ),
@@ -61,7 +61,7 @@ Us = 2 * np.pi**3 * ds["wave_height_hm0"] ** 2 / (ds["wave_period_tm10"] ** 3 * 
 ds["Us"] = Us * np.cos(ds["wave_dir_th0"] * np.pi / 180)
 ds["Vs"] = Us * np.sin(ds["wave_dir_th0"] * np.pi / 180)
 
-ds = ds[["lon", "lat", "Us", "Vs"]].expand_dims(dim={"depth": [0]})
+ds = ds[["lon", "lat", "Us", "Vs"]].expand_dims(dim={"ZG": [0]})
 
 for var in ["lon", "lat"]:
     ds[var] = ds[var].transpose("col", "row")
@@ -78,7 +78,7 @@ ds["grid"] = xr.DataArray(
             parcels._sgrid.FaceNodePadding("Y", "col", parcels._sgrid.Padding.LOW),
         ),
         vertical_dimensions=(
-            parcels._sgrid.FaceNodePadding("Z", "depth", parcels._sgrid.Padding.HIGH),
+            parcels._sgrid.FaceNodePadding("Z", "ZG", parcels._sgrid.Padding.HIGH),
         ),
     ).to_attrs(),
 )

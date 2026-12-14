@@ -221,6 +221,14 @@ Use <code>FieldSet.add_context</code> to add a context variable to the FieldSet
 </div>
 <hr class="migration-divider" />
 
+<div class="migration-bubble migration-change">
+<code>Field.grid.depth</code> has been renamed to <code>Field.grid.z</code>
+</div>
+<div class="migration-bubble migration-how">
+Access the vertical coordinate using <code>Field.grid.z</code> instead of <code>Field.grid.depth</code>
+</div>
+<hr class="migration-divider" />
+
 </div>
 
 ## Particle

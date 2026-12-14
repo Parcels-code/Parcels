@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import types
 import warnings
-from typing import TYPE_CHECKING
+from collections.abc import Callable, Sequence
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -24,10 +25,12 @@ from parcels.kernels import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from parcels._core.particleset import ParticleSet
+
+KernelFunction = Callable[[Any, Any], Any]
 
 
-ErrorsToThrow = {
+ErrorsToThrow: dict[int, Callable[..., Any]] = {
     StatusCode.ErrorOutsideTimeInterval: _raise_outside_time_interval_error,
     StatusCode.ErrorOutOfBounds: _raise_field_out_of_bound_error,
     StatusCode.ErrorThroughSurface: _raise_field_out_of_bound_surface_error,
@@ -80,8 +83,8 @@ class Kernel:
 
     def __init__(
         self,
-        kernels: list[types.FunctionType],
-        pset,
+        kernels: Sequence[KernelFunction],
+        pset: ParticleSet,
     ):
         if not isinstance(kernels, list):
             raise ValueError(f"kernels must be a list. Got {kernels=!r}")
@@ -96,11 +99,12 @@ class Kernel:
 
         self._fieldset = pset.fieldset
         self._pclass = pset._pclass
+        self._pset = pset
 
         for f in kernels:
             self.assert_is_compatible(f)
 
-        self._kernels: list[Callable] = kernels
+        self._kernels: list[KernelFunction] = list(kernels)
 
     @property
     def pclass(self):
@@ -161,7 +165,7 @@ class Kernel:
                     )
                     self.fieldset.add_context("RK45_max_dt", 60 * 60 * 24)
 
-    def merge(self, kernel):
+    def merge(self, kernel: Kernel) -> Kernel:
         if not isinstance(kernel, type(self)):
             raise TypeError(f"Cannot merge {type(kernel)} with {type(self)}. Both should be of type {type(self)}.")
 
@@ -170,11 +174,10 @@ class Kernel:
 
         return type(self)(
             self._kernels + kernel._kernels,
-            self.fieldset,
-            self.pclass,
+            self._pset,
         )
 
-    def execute(self, pset, endtime):
+    def execute(self, pset, endtime, progress_callback: Callable[[float], None] | None = None):
         """Execute this Kernel over a ParticleSet for several timesteps.
 
         Parameters
@@ -183,6 +186,8 @@ class Kernel:
             object of (sub-)type ParticleSet
         endtime :
             endtime of this overall kernel evaluation step
+        progress_callback :
+            Optional callback to report the current integration time as particles advance.
         """
         if len(pset) == 0:
             return StatusCode.StopAllExecution
@@ -231,6 +236,10 @@ class Kernel:
                 dt_to_restore.extend(newly_clipped)
                 particles_to_update = pset if np.all(update_particles) else pset[update_particles]
                 self._position_update(particles_to_update, self._fieldset)
+
+            if progress_callback is not None:
+                current_time = np.min(pset.t) if sign_dt > 0 else np.max(pset.t)
+                progress_callback(float(current_time))
 
             # Set particle state for particles that reached endtime
             particles_endofloop = (pset.state == StatusCode.Success) & (pset.t == endtime)

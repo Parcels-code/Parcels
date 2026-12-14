@@ -495,6 +495,39 @@ def test_changing_dt_in_kernel(fieldset):
     assert pset.t == 5
 
 
+def test_progress_updates_inside_kernel_loop(fieldset, monkeypatch):
+    class FakeProgressBar:
+        def __init__(self, **kwargs):
+            self.updates = []
+            self.description = None
+            self.closed = False
+
+        def set_description_str(self, description):
+            self.description = description
+
+        def update(self, amount):
+            self.updates.append(amount)
+
+        def close(self):
+            self.closed = True
+
+    progress_bars = []
+
+    def fake_tqdm(*args, **kwargs):
+        progress_bar = FakeProgressBar(**kwargs)
+        progress_bars.append(progress_bar)
+        return progress_bar
+
+    monkeypatch.setattr("parcels._core.particleset.tqdm", fake_tqdm)
+
+    pset = ParticleSet(fieldset, x=np.zeros(1), y=np.zeros(1))
+    pset.execute(DoNothing, dt=np.timedelta64(1, "s"), runtime=np.timedelta64(5, "s"))
+
+    assert len(progress_bars) == 1
+    assert progress_bars[0].updates == [1.0] * 5
+    assert progress_bars[0].closed
+
+
 @pytest.mark.parametrize("npart", [1, 100])
 def test_execution_fail_python_exception(fieldset, npart):
     pset = ParticleSet(fieldset, x=np.linspace(0, 1, npart), y=np.linspace(1, 0, npart))

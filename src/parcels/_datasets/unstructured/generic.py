@@ -24,8 +24,8 @@ def _stommel_gyre_delaunay():
     lon, lat = np.meshgrid(np.linspace(0, 60.0, Nx, dtype=np.float32), np.linspace(0, 60.0, Nx, dtype=np.float32))
     lon_flat = lon.ravel()
     lat_flat = lat.ravel()
-    zf = np.linspace(0.0, 1000.0, 2, endpoint=True, dtype=np.float32)  # Vertical element faces
-    zc = 0.5 * (zf[:-1] + zf[1:])  # Vertical element centers
+    ZG = np.linspace(0.0, 1000.0, 2, endpoint=True, dtype=np.float32)  # Vertical element faces
+    ZC = 0.5 * (ZG[:-1] + ZG[1:])  # Vertical element centers
 
     # mask any point on one of the boundaries
     mask = (
@@ -42,10 +42,10 @@ def _stommel_gyre_delaunay():
     uxgrid.attrs["Conventions"] = "UGRID-1.0"
 
     # Define arrays U (zonal), V (meridional) and P (sea surface height)
-    U = np.zeros((1, zc.size, uxgrid.n_face), dtype=np.float64)
-    V = np.zeros((1, zc.size, uxgrid.n_face), dtype=np.float64)
-    W = np.zeros((1, zf.size, lat.size), dtype=np.float64)
-    P = np.zeros((1, zc.size, uxgrid.n_face), dtype=np.float64)
+    U = np.zeros((1, ZC.size, uxgrid.n_face), dtype=np.float64)
+    V = np.zeros((1, ZC.size, uxgrid.n_face), dtype=np.float64)
+    W = np.zeros((1, ZG.size, lat.size), dtype=np.float64)
+    P = np.zeros((1, ZC.size, uxgrid.n_face), dtype=np.float64)
 
     for i, (x, y) in enumerate(zip(uxgrid.face_lon, uxgrid.face_lat, strict=False)):
         xi = x / 60.0
@@ -59,10 +59,10 @@ def _stommel_gyre_delaunay():
         data=U,
         name="U",
         uxgrid=uxgrid,
-        dims=["time", "zc", "n_face"],
+        dims=["time", "ZC", "n_face"],
         coords=dict(
             time=(["time"], [TIME[0]]),
-            zc=(["zc"], zc, {"axis": "Z", "positive": "up"}),
+            ZC=(["ZC"], ZC, {"axis": "Z", "positive": "up"}),
         ),
         attrs=dict(
             description="zonal velocity", units="m/s", location="node", mesh="delaunay", Conventions="UGRID-1.0"
@@ -72,10 +72,10 @@ def _stommel_gyre_delaunay():
         data=V,
         name="V",
         uxgrid=uxgrid,
-        dims=["time", "zc", "n_face"],
+        dims=["time", "ZC", "n_face"],
         coords=dict(
             time=(["time"], [TIME[0]]),
-            zc=(["zc"], zc, {"axis": "Z", "positive": "up"}),
+            ZC=(["ZC"], ZC, {"axis": "Z", "positive": "up"}),
         ),
         attrs=dict(
             description="meridional velocity", units="m/s", location="node", mesh="delaunay", Conventions="UGRID-1.0"
@@ -85,10 +85,10 @@ def _stommel_gyre_delaunay():
         data=W,
         name="W",
         uxgrid=uxgrid,
-        dims=["time", "zf", "n_node"],
+        dims=["time", "ZG", "n_node"],
         coords=dict(
             time=(["time"], [TIME[0]]),
-            zf=(["zf"], zf, {"axis": "Z", "positive": "up"}),
+            ZG=(["ZG"], ZG, {"axis": "Z", "positive": "up"}),
         ),
         attrs=dict(
             description="meridional velocity", units="m/s", location="node", mesh="delaunay", Conventions="UGRID-1.0"
@@ -98,10 +98,10 @@ def _stommel_gyre_delaunay():
         data=P,
         name="p",
         uxgrid=uxgrid,
-        dims=["time", "zc", "n_face"],
+        dims=["time", "ZC", "n_face"],
         coords=dict(
             time=(["time"], [TIME[0]]),
-            zc=(["zc"], zc, {"axis": "Z", "positive": "up"}),
+            ZC=(["ZC"], ZC, {"axis": "Z", "positive": "up"}),
         ),
         attrs=dict(description="pressure", units="N/m^2", location="node", mesh="delaunay", Conventions="UGRID-1.0"),
     )
@@ -121,8 +121,8 @@ def _fesom2_square_delaunay_uniform_z_coordinate():
     lon, lat = np.meshgrid(np.linspace(0, 60.0, Nx, dtype=np.float32), np.linspace(0, 60.0, Nx, dtype=np.float32))
     lon_flat = lon.ravel()
     lat_flat = lat.ravel()
-    zf = np.linspace(0.0, 1000.0, 10, endpoint=True, dtype=np.float32)  # Vertical element faces
-    zc = 0.5 * (zf[:-1] + zf[1:])  # Vertical element centers
+    ZG = np.linspace(0.0, 1000.0, 10, endpoint=True, dtype=np.float32)  # Vertical element faces
+    ZC = 0.5 * (ZG[:-1] + ZG[1:])  # Vertical element centers
 
     # mask any point on one of the boundaries
     mask = (
@@ -140,15 +140,15 @@ def _fesom2_square_delaunay_uniform_z_coordinate():
 
     # Define arrays U (zonal), V (meridional) and P (sea surface height)
     U = np.ones(
-        (T, zc.size, uxgrid.n_face), dtype=np.float64
+        (T, ZC.size, uxgrid.n_face), dtype=np.float64
     )  # Lateral velocity is on the element centers and face centers
     V = np.ones(
-        (T, zc.size, uxgrid.n_face), dtype=np.float64
+        (T, ZC.size, uxgrid.n_face), dtype=np.float64
     )  # Lateral velocity is on the element centers and face centers
     W = np.zeros(
-        (T, zf.size, uxgrid.n_node), dtype=np.float64
+        (T, ZG.size, uxgrid.n_node), dtype=np.float64
     )  # Vertical velocity is on the element faces and face vertices
-    P = np.ones((T, zc.size, uxgrid.n_node), dtype=np.float64)  # Pressure is on the element centers and face vertices
+    P = np.ones((T, ZC.size, uxgrid.n_node), dtype=np.float64)  # Pressure is on the element centers and face vertices
 
     u = ux.UxDataArray(
         data=U,
@@ -157,7 +157,7 @@ def _fesom2_square_delaunay_uniform_z_coordinate():
         dims=["time", "nz1", "n_face"],
         coords=dict(
             time=(["time"], TIME),
-            nz1=(["nz1"], zc),
+            nz1=(["nz1"], ZC),
         ),
         attrs=dict(
             description="zonal velocity", units="m/s", location="face", mesh="delaunay", Conventions="UGRID-1.0"
@@ -170,7 +170,7 @@ def _fesom2_square_delaunay_uniform_z_coordinate():
         dims=["time", "nz1", "n_face"],
         coords=dict(
             time=(["time"], TIME),
-            nz1=(["nz1"], zc),
+            nz1=(["nz1"], ZC),
         ),
         attrs=dict(
             description="meridional velocity", units="m/s", location="face", mesh="delaunay", Conventions="UGRID-1.0"
@@ -183,7 +183,7 @@ def _fesom2_square_delaunay_uniform_z_coordinate():
         dims=["time", "nz", "n_node"],
         coords=dict(
             time=(["time"], TIME),
-            nz=(["nz"], zf, {"positive": "down"}),
+            nz=(["nz"], ZG, {"positive": "down"}),
         ),
         attrs=dict(
             description="vertical velocity", units="m/s", location="node", mesh="delaunay", Conventions="UGRID-1.0"
@@ -196,7 +196,7 @@ def _fesom2_square_delaunay_uniform_z_coordinate():
         dims=["time", "nz1", "n_node"],
         coords=dict(
             time=(["time"], TIME),
-            nz1=(["nz1"], zc),
+            nz1=(["nz1"], ZC),
         ),
         attrs=dict(description="pressure", units="N/m^2", location="node", mesh="delaunay", Conventions="UGRID-1.0"),
     )
@@ -219,8 +219,8 @@ def _fesom2_square_delaunay_antimeridian():
     # wrap longitude from [-180,180]
     lon_flat = lon.ravel()
     lat_flat = lat.ravel()
-    zf = np.linspace(0.0, 1000.0, 10, endpoint=True, dtype=np.float32)  # Vertical element faces
-    zc = 0.5 * (zf[:-1] + zf[1:])  # Vertical element centers
+    ZG = np.linspace(0.0, 1000.0, 10, endpoint=True, dtype=np.float32)  # Vertical element faces
+    ZC = 0.5 * (ZG[:-1] + ZG[1:])  # Vertical element centers
 
     # mask any point on one of the boundaries
     mask = (
@@ -241,15 +241,15 @@ def _fesom2_square_delaunay_antimeridian():
 
     # Define arrays U (zonal), V (meridional) and P (sea surface height)
     U = np.ones(
-        (T, zc.size, uxgrid.n_face), dtype=np.float64
+        (T, ZC.size, uxgrid.n_face), dtype=np.float64
     )  # Lateral velocity is on the element centers and face centers
     V = np.ones(
-        (T, zc.size, uxgrid.n_face), dtype=np.float64
+        (T, ZC.size, uxgrid.n_face), dtype=np.float64
     )  # Lateral velocity is on the element centers and face centers
     W = np.zeros(
-        (T, zf.size, uxgrid.n_node), dtype=np.float64
+        (T, ZG.size, uxgrid.n_node), dtype=np.float64
     )  # Vertical velocity is on the element faces and face vertices
-    P = np.ones((T, zc.size, uxgrid.n_node), dtype=np.float64)  # Pressure is on the element centers and face vertices
+    P = np.ones((T, ZC.size, uxgrid.n_node), dtype=np.float64)  # Pressure is on the element centers and face vertices
 
     u = ux.UxDataArray(
         data=U,
@@ -258,7 +258,7 @@ def _fesom2_square_delaunay_antimeridian():
         dims=["time", "nz1", "n_face"],
         coords=dict(
             time=(["time"], TIME),
-            nz1=(["nz1"], zc),
+            nz1=(["nz1"], ZC),
         ),
         attrs=dict(
             description="zonal velocity", units="m/s", location="face", mesh="delaunay", Conventions="UGRID-1.0"
@@ -271,7 +271,7 @@ def _fesom2_square_delaunay_antimeridian():
         dims=["time", "nz1", "n_face"],
         coords=dict(
             time=(["time"], TIME),
-            nz1=(["nz1"], zc),
+            nz1=(["nz1"], ZC),
         ),
         attrs=dict(
             description="meridional velocity", units="m/s", location="face", mesh="delaunay", Conventions="UGRID-1.0"
@@ -284,7 +284,7 @@ def _fesom2_square_delaunay_antimeridian():
         dims=["time", "nz", "n_node"],
         coords=dict(
             time=(["time"], TIME),
-            nz=(["nz"], zf, {"positive": "down"}),
+            nz=(["nz"], ZG, {"positive": "down"}),
         ),
         attrs=dict(
             description="vertical velocity", units="m/s", location="node", mesh="delaunay", Conventions="UGRID-1.0"
@@ -297,7 +297,7 @@ def _fesom2_square_delaunay_antimeridian():
         dims=["time", "nz1", "n_node"],
         coords=dict(
             time=(["time"], TIME),
-            nz1=(["nz1"], zc),
+            nz1=(["nz1"], ZC),
         ),
         attrs=dict(description="pressure", units="N/m^2", location="node", mesh="delaunay", Conventions="UGRID-1.0"),
     )
@@ -318,8 +318,8 @@ def _icon_square_delaunay_uniform_z_coordinate():
     lon, lat = np.meshgrid(np.linspace(0, 60.0, Nx, dtype=np.float64), np.linspace(0, 60.0, Nx, dtype=np.float64))
     lon_flat = lon.ravel()
     lat_flat = lat.ravel()
-    zf = np.linspace(0.0, 1000.0, 10, endpoint=True, dtype=np.float64)  # Vertical element faces
-    zc = 0.5 * (zf[:-1] + zf[1:])  # Vertical element centers
+    ZG = np.linspace(0.0, 1000.0, 10, endpoint=True, dtype=np.float64)  # Vertical element faces
+    ZC = 0.5 * (ZG[:-1] + ZG[1:])  # Vertical element centers
 
     # mask any point on one of the boundaries
     mask = (
@@ -336,20 +336,20 @@ def _icon_square_delaunay_uniform_z_coordinate():
 
     # Define arrays U (zonal), V (meridional) and P (sea surface height)
     U = np.ones(
-        (T, zc.size, uxgrid.n_face), dtype=np.float64
+        (T, ZC.size, uxgrid.n_face), dtype=np.float64
     )  # Lateral velocity is on the element centers and face centers
     V = np.ones(
-        (T, zc.size, uxgrid.n_face), dtype=np.float64
+        (T, ZC.size, uxgrid.n_face), dtype=np.float64
     )  # Lateral velocity is on the element centers and face centers
     W = np.zeros(
-        (T, zf.size, uxgrid.n_face), dtype=np.float64
+        (T, ZG.size, uxgrid.n_face), dtype=np.float64
     )  # Vertical velocity is on the element faces and face vertices
-    P = np.ones((T, zc.size, uxgrid.n_node), dtype=np.float64)  # Pressure is on the element centers and face vertices
+    P = np.ones((T, ZC.size, uxgrid.n_node), dtype=np.float64)  # Pressure is on the element centers and face vertices
 
-    U[0, :, :] = zc[:, None] * uxgrid.face_lon.values[None, :]
-    V[0, :, :] = zc[:, None] * uxgrid.face_lat.values[None, :]
-    W[0, :, :] = zf[:, None] * uxgrid.face_lon.values[None, :] * uxgrid.face_lat.values[None, :]
-    P[0, :, :] = zc[:, None] * (uxgrid.node_lon.values[None, :] + uxgrid.node_lat.values[None, :])
+    U[0, :, :] = ZC[:, None] * uxgrid.face_lon.values[None, :]
+    V[0, :, :] = ZC[:, None] * uxgrid.face_lat.values[None, :]
+    W[0, :, :] = ZG[:, None] * uxgrid.face_lon.values[None, :] * uxgrid.face_lat.values[None, :]
+    P[0, :, :] = ZC[:, None] * (uxgrid.node_lon.values[None, :] + uxgrid.node_lat.values[None, :])
 
     u = ux.UxDataArray(
         data=U,
@@ -358,7 +358,7 @@ def _icon_square_delaunay_uniform_z_coordinate():
         dims=["time", "depth", "n_face"],
         coords=dict(
             time=(["time"], TIME),
-            depth=(["depth"], zc),
+            depth=(["depth"], ZC),
         ),
         attrs=dict(
             description="zonal velocity", units="m/s", location="face", mesh="delaunay", Conventions="UGRID-1.0"
@@ -371,7 +371,7 @@ def _icon_square_delaunay_uniform_z_coordinate():
         dims=["time", "depth", "n_face"],
         coords=dict(
             time=(["time"], TIME),
-            depth=(["depth"], zc),
+            depth=(["depth"], ZC),
         ),
         attrs=dict(
             description="meridional velocity", units="m/s", location="face", mesh="delaunay", Conventions="UGRID-1.0"
@@ -384,7 +384,7 @@ def _icon_square_delaunay_uniform_z_coordinate():
         dims=["time", "depth_2", "n_face"],
         coords=dict(
             time=(["time"], TIME),
-            depth_2=(["depth_2"], zf, {"positive": "down"}),
+            depth_2=(["depth_2"], ZG, {"positive": "down"}),
         ),
         attrs=dict(
             description="vertical velocity", units="m/s", location="node", mesh="delaunay", Conventions="UGRID-1.0"
@@ -397,7 +397,7 @@ def _icon_square_delaunay_uniform_z_coordinate():
         dims=["time", "depth", "n_node"],
         coords=dict(
             time=(["time"], TIME),
-            depth=(["depth"], zc),
+            depth=(["depth"], ZC),
         ),
         attrs=dict(description="pressure", units="N/m^2", location="node", mesh="delaunay", Conventions="UGRID-1.0"),
     )
@@ -425,8 +425,8 @@ def _ux_constant_flow_face_centered_2D():
     U0 = 0.001  # degrees/s
     V0 = 0.0
     TIME = xr.date_range("2000-01-01", periods=NT, freq="1h")
-    zf = np.array([0.0, 1.0])
-    zc = np.array([0.5])
+    ZG = np.array([0.0, 1.0])
+    ZC = np.array([0.5])
 
     U = np.full((NT, 1, uxgrid.n_face), U0)
     V = np.full((NT, 1, uxgrid.n_face), V0)
@@ -437,22 +437,22 @@ def _ux_constant_flow_face_centered_2D():
             "U": ux.UxDataArray(
                 U,
                 uxgrid=uxgrid,
-                dims=["time", "zc", "n_face"],
-                coords=dict(time=(["time"], TIME), zc=(["zc"], zc, {"axis": "Z", "positive": "up"})),
+                dims=["time", "ZC", "n_face"],
+                coords=dict(time=(["time"], TIME), ZC=(["ZC"], ZC, {"axis": "Z", "positive": "up"})),
                 attrs=dict(location="face", mesh="delaunay", Conventions="UGRID-1.0"),
             ),
             "V": ux.UxDataArray(
                 V,
                 uxgrid=uxgrid,
-                dims=["time", "zc", "n_face"],
-                coords=dict(time=(["time"], TIME), zc=(["zc"], zc, {"axis": "Z", "positive": "up"})),
+                dims=["time", "ZC", "n_face"],
+                coords=dict(time=(["time"], TIME), ZC=(["ZC"], ZC, {"axis": "Z", "positive": "up"})),
                 attrs=dict(location="face", mesh="delaunay", Conventions="UGRID-1.0"),
             ),
             "W": ux.UxDataArray(
                 W,
                 uxgrid=uxgrid,
-                dims=["time", "zf", "n_node"],
-                coords=dict(time=(["time"], TIME), zf=(["zf"], zf, {"axis": "Z", "positive": "up"})),
+                dims=["time", "ZG", "n_node"],
+                coords=dict(time=(["time"], TIME), ZG=(["ZG"], ZG, {"axis": "Z", "positive": "up"})),
                 attrs=dict(location="node", mesh="delaunay", Conventions="UGRID-1.0"),
             ),
         },

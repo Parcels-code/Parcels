@@ -51,10 +51,10 @@ def field():
     temporal_data = np.array([spatial_data, spatial_data + 10, spatial_data + 20])  # each t is +10 from the previous
 
     ds = xr.Dataset(
-        {"P": (["time", "depth", "lat", "lon"], temporal_data)},
+        {"P": (["time", "ZG", "lat", "lon"], temporal_data)},
         coords={
             "time": (["time"], [np.timedelta64(t, "s") for t in [0, 2, 4]], {"axis": "T"}),
-            "depth": (["depth"], [0, 1, 2, 3], {"axis": "Z", "units": "m", "positive": "down"}),
+            "ZG": (["ZG"], [0, 1, 2, 3], {"axis": "Z", "units": "m", "positive": "down"}),
             "lat": (["lat"], [0, 1, 2, 3], {"axis": "Y", "units": "m"}),
             "lon": (["lon"], [0, 1, 2, 3], {"axis": "X", "units": "m"}),
             "x": (["x"], [0.5, 1.5, 2.5, 3.5], {"axis": "X", "units": "m"}),
@@ -71,7 +71,7 @@ def field():
                 sgrid.FaceNodePadding("y", "lat", sgrid.Padding.LOW),
             ),
             node_coordinates=("lon", "lat"),
-            vertical_dimensions=(sgrid.FaceNodePadding("ZC", "depth", sgrid.Padding.HIGH),),
+            vertical_dimensions=(sgrid.FaceNodePadding("ZC", "ZG", sgrid.Padding.HIGH),),
         ),
     )
     field = FieldSet.from_sgrid_conventions(ds).P
@@ -140,8 +140,12 @@ def test_raw_2d_interpolation(field, interpolator, t, z, y, x, expected):
     """Test the interpolation functions on the Field."""
     t, z, y, x = (np.atleast_1d(position) for position in (t, z, y, x))
     particle_positions = {"time": t, "z": z, "lat": y, "lon": x}
-    grid_positions = field.grid.search(z, y, x)
-    grid_positions.update(_search_time_index(field, t))
+    grid_positions = field.grid.search(
+        np.atleast_1d(z),
+        np.atleast_1d(y),
+        np.atleast_1d(x),
+    )
+    grid_positions.update(_search_time_index(field, np.atleast_1d(t)))
 
     value = interpolator.interp(particle_positions, grid_positions, field)
     np.testing.assert_equal(value, expected)
@@ -256,7 +260,7 @@ def test_interpolation_mesh_type(mesh, npart=10):
     u_expected = 1.0 / (1852 * 60 * np.cos(np.radians(lat))) if mesh.is_spherical() else 1.0
 
     with pytest.warns(RuntimeWarning, match="Sampling of velocities should normally be done"):
-        assert fieldset.U.eval(time, 0, lat, 0) == 1.0
+        assert fieldset.U.eval(np.atleast_1d(time), np.array([0]), np.array([lat]), np.array([0])) == 1.0
         assert fieldset.V[time, 0, lat, 0] == 0.0
 
     u, v = fieldset.UV[time, 0, lat, 0]
@@ -267,10 +271,10 @@ def test_interpolation_mesh_type(mesh, npart=10):
 @pytest.fixture
 def corner_gather_data() -> xr.DataArray:
     rng = np.random.default_rng(0)
-    return xr.DataArray(rng.random((6, 5, 7, 8)), dims=("time", "depth", "lat", "lon"))
+    return xr.DataArray(rng.random((6, 5, 7, 8)), dims=("time", "ZG", "lat", "lon"))
 
 
-CORNER_GATHER_AXIS_DIM = {"X": "lon", "Y": "lat", "Z": "depth"}
+CORNER_GATHER_AXIS_DIM = {"X": "lon", "Y": "lat", "Z": "ZG"}
 
 
 def _agrid_corners(data, ti, zi, yi, xi, lenT, lenZ, npart):  # noqa: N803
@@ -323,7 +327,7 @@ def test_corner_gather_axes_are_ordered_t_z_y_x(corner_gather_data):
 def test_corner_gather_keeps_axes_missing_from_the_mapping():
     """An axis absent from ``axis_dim`` is not indexed, but still shapes the result."""
     rng = np.random.default_rng(3)
-    data = xr.DataArray(rng.random((6, 1, 7, 8)), dims=("time", "depth", "lat", "lon"))
+    data = xr.DataArray(rng.random((6, 1, 7, 8)), dims=("time", "ZG", "lat", "lon"))
     npart = 3
     ti = np.array([0, 2, 3])
     zi = np.zeros(npart, dtype=int)
@@ -398,13 +402,13 @@ def test_interp_regression_v3(interp_name, interp_method, tmp_zarr, tmp_parquet)
 
     ds = xr.Dataset(
         {
-            "U": (["time", "depth", "YG", "XG"], ds_input["U"].values),
-            "V": (["time", "depth", "YG", "XG"], ds_input["V"].values),
-            "W": (["time", "depth", "YG", "XG"], ds_input["W"].values),
+            "U": (["time", "ZG", "YG", "XG"], ds_input["U"].values),
+            "V": (["time", "ZG", "YG", "XG"], ds_input["V"].values),
+            "W": (["time", "ZG", "YG", "XG"], ds_input["W"].values),
         },
         coords={
             "time": (["time"], time, {"axis": "T"}),
-            "depth": (["depth"], ds_input["depth"].values, {"axis": "Z", "units": "m", "positive": "down"}),
+            "ZG": (["ZG"], ds_input["depth"].values, {"axis": "Z", "units": "m", "positive": "down"}),
             "YC": (["YC"], np.arange(ydim) + 0.5, {"axis": "Y", "units": "m"}),
             "YG": (["YG"], np.arange(ydim), {"axis": "Y", "units": "m"}),
             "XC": (["XC"], np.arange(xdim) + 0.5, {"axis": "X", "units": "m"}),
@@ -423,7 +427,7 @@ def test_interp_regression_v3(interp_name, interp_method, tmp_zarr, tmp_parquet)
                 sgrid.FaceNodePadding("YC", "YG", sgrid.Padding.LOW),
             ),
             node_coordinates=("lon", "lat"),
-            vertical_dimensions=(sgrid.FaceNodePadding("ZC", "depth", sgrid.Padding.HIGH),),
+            vertical_dimensions=(sgrid.FaceNodePadding("ZC", "ZG", sgrid.Padding.HIGH),),
         ),
     )
 

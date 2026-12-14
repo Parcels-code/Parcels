@@ -601,7 +601,7 @@ def _MITgcm_netcdf():
         coords={
             "T": (
                 ["T"],
-                np.arange(0, T, dtype="float64"),
+                TIME,
                 {
                     "long_name": "model_time",
                     "units": "s",

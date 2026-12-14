@@ -124,22 +124,22 @@ def test_icon_evals():
     # within the cell and make for easy exactness checking of constant and linear interpolation
     xc = ds.uxgrid.face_lon.values
     yc = ds.uxgrid.face_lat.values
-    zc = 0.0 * xc + ds.zc.values[1]  # Make zc the same length as xc
+    ZC = 0.0 * xc + ds.ZC.values[1]  # Make ZC the same length as xc
 
     tq = 0.0 * xc
     xq = xc + 0.1
     yq = yc + 0.1
-    zq = zc + 10.0
+    zq = ZC + 10.0
 
     # The exact function for U is U=z*x . The U variable is center registered both laterally and
     # vertically. In this case, piecewise constant interpolation is expected in both directions.
     # The expected value for interpolation is then just computed using the cell center locations
-    assert np.allclose(fieldset.U.eval(t=tq, z=zq, y=yq, x=xq), zc * xc)
+    assert np.allclose(fieldset.U.eval(t=tq, z=zq, y=yq, x=xq), ZC * xc)
 
     # The exact function for V is V=z*y . The V variable is center registered both laterally and
     # vertically. In this case, piecewise constant interpolation is expected in both directions
     # The expected value for interpolation is then just computed using the cell center locations
-    assert np.allclose(fieldset.V.eval(t=tq, z=zq, y=yq, x=xq), zc * yc)
+    assert np.allclose(fieldset.V.eval(t=tq, z=zq, y=yq, x=xq), ZC * yc)
 
     # The exact function for W is W=z*x*y . The W variable is center registered laterally and
     # interface registered vertically. In this case, piecewise constant interpolation is expected
@@ -154,14 +154,14 @@ def test_icon_evals():
     # Since barycentric interpolation is exact for functions f=a*x+b*y laterally, the expected
     # value for interpolation is then just computed using query point locations
     # for the latitude and longitude, and the layer centers vertically.
-    assert np.allclose(fieldset.p.eval(t=tq, z=zq, y=yq, x=xq), zc * (xq + yq))
+    assert np.allclose(fieldset.p.eval(t=tq, z=zq, y=yq, x=xq), ZC * (xq + yq))
 
 
 def test_linear_edge_velocity_evals():
     ds = simple_small_delaunay()
     xe = ds.uxgrid.edge_lon.values
     ye = ds.uxgrid.edge_lat.values
-    for name, zdim, value in (("U", "zc", xe), ("V", "zc", ye), ("W", "zf", xe + ye)):
+    for name, zdim, value in (("U", "ZC", xe), ("V", "ZC", ye), ("W", "ZG", xe + ye)):
         ds[name] = ux.UxDataArray(
             np.full((ds.sizes["time"], ds.sizes[zdim], ds.uxgrid.n_edge), value),
             dims=["time", zdim, "n_edge"],
@@ -184,12 +184,12 @@ def test_from_ugrid_conventions_selects_correct_interpolator():
     """Fields get the default interpolator that matches their vertical and lateral registration."""
     ds = convert.icon_to_ugrid(datasets_unstructured["icon_square_delaunay_uniform_z_coordinate"].copy(deep=True))
     expected_interpolators = {
-        ("zc", "n_face"): UxConstantFaceConstantZC,
-        ("zf", "n_face"): UxConstantFaceLinearZF,
-        ("zc", "n_node"): UxLinearNodeConstantZC,
-        ("zf", "n_node"): UxLinearNodeLinearZF,
-        ("zc", "n_edge"): UxConstantEdgeConstantZC,
-        ("zf", "n_edge"): UxConstantEdgeLinearZF,
+        ("ZC", "n_face"): UxConstantFaceConstantZC,
+        ("ZG", "n_face"): UxConstantFaceLinearZF,
+        ("ZC", "n_node"): UxLinearNodeConstantZC,
+        ("ZG", "n_node"): UxLinearNodeLinearZF,
+        ("ZC", "n_edge"): UxConstantEdgeConstantZC,
+        ("ZG", "n_edge"): UxConstantEdgeLinearZF,
     }
     for vertical_dim, lateral_dim in expected_interpolators:
         ds[f"{lateral_dim}_{vertical_dim}"] = ux.UxDataArray(
@@ -210,12 +210,12 @@ def test_ux_interpolators_are_linear_in_time():
     rng = np.random.default_rng(0)
     value_at_snapshots = rng.random(ds.sizes["time"])
     registrations = [
-        ("zc", "n_face"),
-        ("zf", "n_face"),
-        ("zc", "n_node"),
-        ("zf", "n_node"),
-        ("zc", "n_edge"),
-        ("zf", "n_edge"),
+        ("ZC", "n_face"),
+        ("ZG", "n_face"),
+        ("ZC", "n_node"),
+        ("ZG", "n_node"),
+        ("ZC", "n_edge"),
+        ("ZG", "n_edge"),
     ]
     for vertical_dim, lateral_dim in registrations:
         shape = (ds.sizes["time"], ds.sizes[vertical_dim], getattr(ds.uxgrid, lateral_dim))
@@ -309,7 +309,7 @@ def test_fieldset_from_sigma_coordinate_dataset(eta, expected_n_snapshots):
     ds = sigma_coordinate_lattice_dataset(5, (0.0, 4e3), (0.0, 4e3), nz, SLOPING_BOTTOM_DEPTH, eta=eta)
     fieldset = FieldSet.from_ugrid_conventions(ds)
 
-    assert fieldset.U.grid.z.dims == ("time", "zf", "n_node")
+    assert fieldset.U.grid.z.dims == ("time", "ZG", "n_node")
     assert fieldset.U.grid.z.sizes["time"] == expected_n_snapshots
     assert fieldset.U.grid.get_axis_dim("Z") == nz
     for field in (fieldset.U, fieldset.V, fieldset.W):
@@ -330,7 +330,7 @@ def test_unstructured_model_data_rejects_z_with_different_time_coordinate():
     ds_one_day_later = sigma_coordinate_lattice_dataset(
         5, (0.0, 4e3), (0.0, 4e3), 4, SLOPING_BOTTOM_DEPTH, RISING_ETA, start_time="2000-01-02"
     )
-    grid_with_later_z = UxGrid(ds.uxgrid, z=ds_one_day_later.coords["zf"], mesh=FlatMesh())
+    grid_with_later_z = UxGrid(ds.uxgrid, z=ds_one_day_later.coords["ZG"], mesh=FlatMesh())
 
     with pytest.raises(ValueError, match="same time coordinate"):
         UnstructuredModelData(ds, grid_with_later_z, {})

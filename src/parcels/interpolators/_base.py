@@ -42,7 +42,7 @@ class VerticalCoordinateInterpolator(ABC):
         particle's z column as an (npart, nlev) array. This is effectively only a horizontal and temporal interpolation, any
         input vertical position or barycentric coordinate is ignored.
         """
-        nlev = grid.depth.shape[1]
+        nlev = grid.z.shape[1]
         npart = next(np.shape(pos["index"])[0] for axis, pos in grid_positions.items() if axis != "T")
 
         def repeat(a):
@@ -56,7 +56,7 @@ class VerticalCoordinateInterpolator(ABC):
         level_positions["Z"] = {"index": np.tile(np.arange(nlev), npart), "bcoord": np.zeros(npart * nlev)}
 
         # Scalar interpolators only use ``field.data`` and ``field.grid``, so a lightweight stand-in for the depth works
-        depth_field = SimpleNamespace(data=grid.depth, grid=grid)
+        depth_field = SimpleNamespace(data=grid.z, grid=grid)
         return np.asarray(interp.interp({}, level_positions, depth_field)).reshape(npart, nlev)
 
     def __repr__(self):

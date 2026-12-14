@@ -11,7 +11,6 @@ import cf_xarray  # noqa: F401
 import numpy as np
 import xarray as xr
 from dask import is_dask_collection
-from xarray.core.indexing import ExplicitlyIndexed
 
 import parcels._sgrid as sgrid
 import parcels._typing as ptyping
@@ -31,6 +30,7 @@ from parcels._logger import logger
 from parcels._python import NOTSET, NotSetType
 from parcels.interpolators import (
     BGrid_Velocity,
+    CGrid_Tracer,
     CGrid_Velocity,
     ScalarInterpolator,
     Ux_Velocity,
@@ -91,12 +91,7 @@ class ModelData(ABC):
             data = self.data[name].variable._data
             if is_dask_collection(data):
                 data = data._meta
-            if isinstance(data, ExplicitlyIndexed):
-                # Field data read lazily from files is held in xarray's lazily indexed arrays (or Parcels'
-                # ChunkCachedArray), which read it into NumPy
-                field_namespace = array_api_compat.numpy
-            else:
-                field_namespace = array_namespace(data)
+            field_namespace = array_namespace(data)
             if namespace is None:
                 namespace, first_field_name = field_namespace, name
             elif field_namespace is not namespace:
@@ -111,7 +106,7 @@ class ModelData(ABC):
         """The time axis, in seconds since the start of the time interval, in the array library of the field data."""
         time_interval = self.time_interval
         if self._xp is None or time_interval is None:
-            raise ValueError("This model does not have one of fields, or a time axis.")
+            raise ValueError("This model does not have fields or a time axis.")
         return self._xp.asarray(timedelta_to_float(self.data.time.data - time_interval.left))
 
     def to_chunk_cached_arrays(self, *, max_cache_bytes: int = 600_000_000) -> Self:
@@ -185,7 +180,7 @@ class StructuredModelData(ModelData):
             data = validate_field_data(data)
         grid = XGrid(data, mesh)
         if "Z" in grid.axes:
-            _assert_has_positive_attribute(data["depth"])
+            _assert_has_positive_attribute(grid.z)
 
         self.data = data
         self.grid = grid
@@ -197,7 +192,8 @@ class StructuredModelData(ModelData):
         if self._xp is not None and self._xp is not array_api_compat.numpy and grid.z_interp_method is not None:
             raise NotImplementedError(
                 "Time-varying vertical coordinates (a 4D depth) are not supported yet with field data held in "
-                f"{self._xp.__name__}. Hold the field data in NumPy to run this simulation on the CPU."
+                f"{self._xp.__name__}. Hold the field data in NumPy (e.g. with `ds = ds.as_numpy()`) to run this "
+                "simulation on the CPU."
             )
 
     def assert_valid_field_data(self, field_data: xr.DataArray) -> None:
@@ -227,10 +223,10 @@ class StructuredModelData(ModelData):
             if interp_method is None:
                 if _is_bgrid(self.data, self.grid.sgrid_metadata, components):
                     interp_method = BGrid_Velocity()
-                elif _is_agrid(self.data, u=components[0], v=components[1]):
-                    interp_method = XLinear_Velocity()
-                else:
+                elif _is_cgrid(self.data, u=components[0], v=components[1]):
                     interp_method = CGrid_Velocity()
+                else:
+                    interp_method = XLinear_Velocity()
 
             component_fields = [single_fields[name] for name in components]
             vector_fields[vfield_name] = VectorField(vfield_name, *component_fields, interp_method=interp_method)  # type:ignore[misc,arg-type]
@@ -288,7 +284,7 @@ class StructuredModelData(ModelData):
         model._fields = model.construct_fields()
         for f in model._fields:
             if isinstance(f, Field):
-                f.interp_method = XLinear()
+                f.interp_method = _select_xinterpolator(model, model.data[f.name])()
         return model
 
 
@@ -333,14 +329,12 @@ def assert_vertical_dimensionality(ds: xr.Dataset, allowed_dimensionality: list[
     return
 
 
-def _assert_has_positive_attribute(depth: xr.DataArray) -> None:
-    if "positive" not in depth.attrs:
+def _assert_has_positive_attribute(z: xr.DataArray) -> None:
+    if "positive" not in z.attrs:
+        raise ValueError(f"Vertical coordinate {z.name!r} must have a 'positive' attribute specifying 'up' or 'down'.")
+    if z.attrs["positive"] not in ("up", "down"):
         raise ValueError(
-            f"Vertical coordinate {depth.name!r} must have a 'positive' attribute specifying 'up' or 'down'."
-        )
-    if depth.attrs["positive"] not in ("up", "down"):
-        raise ValueError(
-            f"Vertical coordinate 'positive' attribute must be 'up' or 'down', got {depth.attrs['positive']!r}"
+            f"Vertical coordinate 'positive' attribute must be 'up' or 'down', got {z.attrs['positive']!r}"
         )
 
 
@@ -363,7 +357,7 @@ def create_empty_constant_field_model(mesh: SphericalMesh | FlatMesh) -> Structu
             coords={
                 "lat": (["lat"], [0], {"axis": "Y", "units": unit}),
                 "lon": (["lon"], [0], {"axis": "X", "units": unit}),
-                "depth": (["depth"], [0], {"axis": "Z", "positive": "up"}),
+                "ZG": (["ZG"], [0], {"axis": "Z", "positive": "up"}),
                 "time": (["time"], [0], {"axis": "T"}),
             },
         ).pipe(
@@ -410,7 +404,8 @@ class UnstructuredModelData(ModelData):
         if self._xp is not None and self._xp is not array_api_compat.numpy and grid.z_interp_method is not None:
             raise NotImplementedError(
                 "Time-varying vertical coordinates (a 3D z) are not supported yet with field data held in "
-                f"{self._xp.__name__}. Hold the field data in NumPy to run this simulation on the CPU."
+                f"{self._xp.__name__}. Hold the field data in NumPy (e.g. with `ds = ds.as_numpy()`) to run this "
+                "simulation on the CPU."
             )
 
     def construct_fields(self) -> list[Field | VectorField]:
@@ -446,9 +441,9 @@ class UnstructuredModelData(ModelData):
     ):
         ds = ds.copy()
         ds_dims = list(ds.dims)
-        if not all(dim in ds_dims for dim in ["time", "zf", "zc"]):
+        if not all(dim in ds_dims for dim in ["time", "ZG", "ZC"]):
             raise ValueError(
-                f"Dataset missing one of the required dimensions 'time', 'zf', or 'zc' for uxDataset. Found dimensions {ds_dims}"
+                f"Dataset missing one of the required dimensions 'time', 'ZG', or 'ZC' for uxDataset. Found dimensions {ds_dims}"
             )
 
         if mesh is None:
@@ -456,7 +451,7 @@ class UnstructuredModelData(ModelData):
 
         assert_vertical_dimensionality(ds, allowed_dimensionality=[1, 3])
 
-        grid = UxGrid(ds.uxgrid, z=ds.coords["zf"], mesh=mesh)
+        grid = UxGrid(ds.uxgrid, z=ds.coords["ZG"], mesh=mesh)
         ds = _discover_ux_U_and_V(ds)
 
         vector_fields = resolve_vector_fields(ds, vector_fields)
@@ -549,27 +544,36 @@ def _discover_ux_U_and_V(ds: ux.UxDataset) -> ux.UxDataset:
     return ds
 
 
+def _select_xinterpolator(model: StructuredModelData, da: xr.DataArray) -> type[ScalarInterpolator]:
+    """Selects CGrid_Tracer for non-velocity fields at the cell centres, and XLinear for all other fields"""
+    x, y = model.grid.sgrid_metadata.face_dimensions
+    vector_components = {c for components in model.vector_field_components.values() for c in components}
+    if da.name not in vector_components and {x.face, y.face} <= set(da.dims):
+        return CGrid_Tracer
+    return XLinear
+
+
 def _select_uxinterpolator(da: ux.UxDataArray):
     """Selects the appropriate uxarray interpolator for a given uxarray UxDataArray"""
     supported_uxinterp_mapping = {
-        # (zc,n_face): face-center laterally, layer centers vertically — piecewise constant
-        "zc,n_face": UxConstantFaceConstantZC,
-        # (zc,n_node): node/corner laterally, layer centers vertically — barycentric lateral & piecewise constant vertical
-        "zc,n_node": UxLinearNodeConstantZC,
-        # (zc,n_edge): edge-center laterally, layer centres vertically — piecewise constant
-        "zc,n_edge": UxConstantEdgeConstantZC,
-        # (zf,n_node): node/corner laterally, layer interfaces vertically — barycentric lateral & linear vertical
-        "zf,n_node": UxLinearNodeLinearZF,
-        # (zf,n_face): face-center laterally, layer interfaces vertically — piecewise constant lateral & linear vertical
-        "zf,n_face": UxConstantFaceLinearZF,
-        # (zf,n_edge): edge-center laterally, layer interfaces vertically — piecewise constant lateral & linear vertical
-        "zf,n_edge": UxConstantEdgeLinearZF,
+        # (ZC,n_face): face-center laterally, layer centers vertically — piecewise constant
+        "ZC,n_face": UxConstantFaceConstantZC,
+        # (ZC,n_node): node/corner laterally, layer centers vertically — barycentric lateral & piecewise constant vertical
+        "ZC,n_node": UxLinearNodeConstantZC,
+        # (ZC,n_edge): edge-center laterally, layer centres vertically — piecewise constant
+        "ZC,n_edge": UxConstantEdgeConstantZC,
+        # (ZG,n_node): node/corner laterally, layer interfaces vertically — barycentric lateral & linear vertical
+        "ZG,n_node": UxLinearNodeLinearZF,
+        # (ZG,n_face): face-center laterally, layer interfaces vertically — piecewise constant lateral & linear vertical
+        "ZG,n_face": UxConstantFaceLinearZF,
+        # (ZG,n_edge): edge-center laterally, layer interfaces vertically — piecewise constant lateral & linear vertical
+        "ZG,n_edge": UxConstantEdgeLinearZF,
     }
     # Extract only spatial dimensions, neglecting time
     da_spatial_dims = tuple(d for d in da.dims if d not in ("time",))
     if len(da_spatial_dims) != 2:
         raise ValueError(
-            "Fields on unstructured grids must have two spatial dimensions, one vertical (zf or zc) and one lateral (n_face, n_edge, or n_node)"
+            "Fields on unstructured grids must have two spatial dimensions, one vertical (ZG or ZC) and one lateral (n_face, n_edge, or n_node)"
         )
 
     # Construct key (string) for mapping to interpolator
@@ -577,7 +581,7 @@ def _select_uxinterpolator(da: ux.UxDataArray):
     vdim = None
     ldim = None
     for d in da_spatial_dims:
-        if d in ("zf", "zc"):
+        if d in ("ZG", "ZC"):
             vdim = d
         if d in ("n_face", "n_node", "n_edge"):
             ldim = d
@@ -624,10 +628,9 @@ def _is_bgrid(ds: xr.Dataset, metadata: sgrid.SGrid2DMetadata, components: Seque
     return uv_on_vertical_faces
 
 
-def _is_agrid(ds: xr.Dataset, u: str, v: str) -> bool:
-    # check if U and V are defined on the same dimensions
-    # if yes, interpret as A grid
-    return set(ds[u].dims) == set(ds[v].dims)
+def _is_cgrid(ds: xr.Dataset, u: str, v: str) -> bool:
+    # U and V on different dimensions means they are staggered, as on a C-grid
+    return set(ds[u].dims) != set(ds[v].dims)
 
 
 def _get_time_interval(data: xr.DataArray | ux.UxDataArray) -> TimeInterval | None:
@@ -642,9 +645,9 @@ def _assert_valid_uxdataarray(data: ux.UxDataArray):
     uxarray.UxDataArray object.
     """
     # Validate dimensions
-    if not ("zf" in data.dims or "zc" in data.dims):
+    if not ("ZG" in data.dims or "ZC" in data.dims):
         raise ValueError(
-            "Field is missing a 'zf' or 'zc' dimension in the field's metadata. "
+            "Field is missing a 'ZG' or 'ZC' dimension in the field's metadata. "
             "This attribute is required for xarray.DataArray objects."
         )
 

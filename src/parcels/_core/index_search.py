@@ -19,8 +19,8 @@ RIGHT_OUT_OF_BOUNDS = -1
 
 def _search_1d_array(
     arr: np.ndarray,
-    x: float,
-) -> tuple[int, int]:
+    x: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
     """
     Searches for particle locations in a 1D array and returns barycentric coordinate along dimension.
 
@@ -324,7 +324,7 @@ def _search_indices_curvilinear_2d(
         - xsi (np.ndarray): Array of barycentric coordinates in the i-direction within the found grid cells.
     """
     xp = array_namespace(x)
-    if np.any(xi):
+    if (xi is not None) and (yi is not None):
         # If an initial guess is provided, we first perform a point in cell check for all guessed indices
         is_in_cell, coords = curvilinear_point_in_cell(grid, y, x, yi, xi)
         y_check = y[is_in_cell == 0]
