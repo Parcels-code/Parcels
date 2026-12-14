@@ -44,10 +44,25 @@ def test_metadata(fieldset, tmp_parquet):
     pset = ParticleSet(fieldset, pclass=Particle, x=0, y=0)
 
     ofile = ParticleFile(tmp_parquet, outputdt=np.timedelta64(1, "s"))
-    pset.execute(DoNothing, runtime=np.timedelta64(1, "s"), dt=np.timedelta64(1, "s"), output_file=ofile)
+    pset.execute([DoNothing, DoNothing], runtime=np.timedelta64(1, "s"), dt=np.timedelta64(1, "s"), output_file=ofile)
 
     tab = pq.read_table(tmp_parquet)
-    assert tab.schema.metadata[b"parcels_kernels"].decode().lower() == "DoNothing".lower()
+    assert tab.schema.metadata[b"parcels_kernels"].decode().lower() == "DoNothing DoNothing".lower()
+
+
+def test_particlefile_writes_variables_added_to_pset(fieldset, tmp_parquet):
+    pset = ParticleSet(fieldset, x=0, y=0)
+    ofile = ParticleFile(tmp_parquet, outputdt=np.timedelta64(1, "s"))
+
+    def AddVariable(particles, fieldset):  # pragma: no cover
+        if particles.t[0] == 3:
+            particles.add_variable(Variable("sample_var", initial=particles.t, to_write=False))
+
+    pset.execute(AddVariable, runtime=np.timedelta64(10, "s"), dt=np.timedelta64(1, "s"), output_file=ofile)
+
+    df = parcels.read_particlefile(tmp_parquet)
+    assert "sample_var" not in df.columns
+    assert pset[0].sample_var == 3
 
 
 @pytest.mark.parametrize("compression", ["zstd", "gzip", "snappy", "brotli", None])
@@ -81,6 +96,21 @@ def test_write_fieldset_without_time(tmp_parquet):
     assert table.schema.field("t").metadata[b"units"] == b"seconds"
     assert b"calendar" not in table.schema.field("t").metadata
     assert table["t"].to_numpy()[1] == 1.0
+
+
+def test_subsecond_output_without_time(tmp_parquet):
+    fieldset = FieldSet.from_sgrid_conventions(peninsula_dataset())
+    pset = ParticleSet(fieldset, pclass=Particle, x=0, y=0)
+    outputdt = np.timedelta64(250, "ms")
+    ofile = ParticleFile(tmp_parquet, outputdt=outputdt)
+    pset.execute(DoNothing, runtime=np.timedelta64(1, "s"), dt=outputdt, output_file=ofile)
+
+    raw = parcels.read_particlefile(tmp_parquet, decode_times=False)
+    np.testing.assert_array_equal(raw["t"].to_numpy(), [0.0, 0.25, 0.5, 0.75, 1.0])
+
+    decoded = parcels.read_particlefile(tmp_parquet)
+    assert decoded["t"].dtype == pl.Duration("ns")
+    np.testing.assert_array_equal(decoded["t"].to_numpy(), np.arange(5) * np.timedelta64(250, "ms"))
 
 
 def test_pfile_array_remove_particles(fieldset, tmp_parquet):
@@ -124,6 +154,24 @@ def test_pfile_array_remove_all_particles(fieldset, tmp_parquet):
 
     df = pd.read_parquet(tmp_parquet)
     assert df["particle_id"].nunique() == npart
+    assert pq.ParquetFile(tmp_parquet).num_row_groups == 1
+
+
+@pytest.mark.parametrize("write_particle", [False, True])
+def test_empty_writes_do_not_create_row_groups(fieldset, tmp_parquet, write_particle):
+    pset = ParticleSet(fieldset, pclass=Particle, x=0, y=0)
+    pfile = ParticleFile(tmp_parquet, outputdt=np.timedelta64(1, "s"))
+    pfile.set_time_interval(fieldset.time_interval)
+    pfile.write(pset, t=0, indices=np.array([], dtype=int))
+    if write_particle:
+        pfile.write(pset, t=0, indices=np.array([0]))
+    pfile.write(pset, t=0, indices=np.array([], dtype=int))
+    pfile.close()
+
+    parquet = pq.ParquetFile(tmp_parquet)
+    assert parquet.metadata.num_rows == int(write_particle)
+    assert parquet.num_row_groups == int(write_particle)
+    assert parcels.read_particlefile(tmp_parquet).height == int(write_particle)
 
 
 def test_write_dtypes_pfile(fieldset, tmp_parquet):
@@ -361,7 +409,6 @@ def test_pset_execute_outputdt_backwards_fieldset_timevarying():
     runtime = timedelta(days=2)
     dt = -timedelta(minutes=5)
 
-    # TODO: Not ideal using the `open_dataset` here, but I'm struggling to recreate this error using the test suite fieldsets we have
     ds_in = parcels.tutorial.open_dataset("CopernicusMarine_data_for_Argo_tutorial/data")
     fields = {"U": ds_in["uo"], "V": ds_in["vo"]}
     ds_fset = convert.copernicusmarine_to_sgrid(fields=fields)
@@ -385,9 +432,9 @@ def test_particlefile_init_existing_path_modes(fieldset, tmp_parquet):
     df_first = pd.read_parquet(tmp_parquet)
 
     with pytest.raises(ValueError, match="already exists"):
-        ParticleFile(tmp_parquet, outputdt=np.timedelta64(1, "s"))
+        ParticleFile(tmp_parquet, outputdt=np.timedelta64(1, "s"), mode=None)
 
-    overwrite_file = ParticleFile(tmp_parquet, outputdt=np.timedelta64(1, "s"), mode="w")
+    overwrite_file = ParticleFile(tmp_parquet, outputdt=np.timedelta64(1, "s"))
     pset.execute(DoNothing, runtime=np.timedelta64(10, "s"), dt=np.timedelta64(1, "s"), output_file=overwrite_file)
 
     df_overwrite = pd.read_parquet(tmp_parquet)
@@ -398,7 +445,7 @@ def test_particlefile_init_existing_path_modes(fieldset, tmp_parquet):
 def test_particlefile_init_existing_path_no_mode(tmp_parquet):
     tmp_parquet.touch()
     with pytest.raises(ValueError, match="already exists"):
-        ParticleFile(tmp_parquet, outputdt=np.timedelta64(1, "s"))
+        ParticleFile(tmp_parquet, outputdt=np.timedelta64(1, "s"), mode=None)
 
 
 def test_particlefile_init_nonexistent_parent(tmp_path):

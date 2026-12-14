@@ -32,6 +32,7 @@ dependencies = [
   "pyarrow >=21.0.0",
   "tabulate >=0.9.0",
   "tqdm >=4.67.0",
+  "typing_extensions >=4.12", # TODO can be removed when min-version >= 3.13
   "uxarray >=2026.04.1",
   "xarray >=2025.8.0",
   "zarr >=3.1",
@@ -112,7 +113,6 @@ ignore = [
   'N802', # We use function names that are camelcased to denote functions
   'N806', # We use capitalized variable names within functions in Parcels to denote fields, as well as multidimensional arrays
   'N811', # Well, this just seems like a bad rule O_o
-  'N816', # TODO: Enable for `src` and consider disabling for notebooks
   'N818', # Not all Parcels exceptions should have an "Error" suffix
 
   # # TODO: ignore for now (requires more work). Remove ignore once fixed
@@ -133,8 +133,10 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-# No docstring linting outside the package source
-"{tests,docs,tools}/**" = ["D"]
+# No docstring or global variable naming linting outside the package source
+"{tests,docs,tools}/**" = ["D", "N816"]
+"ci/**" = ["N816"]
+"*.ipynb" = ["N816"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "numpy"
@@ -151,23 +153,6 @@ warn_unused_configs = true
 warn_unused_ignores = true
 strict_equality = true
 enable_error_code = ["ignore-without-code", "truthy-bool"]
-
-exclude = [
-  # Temporarily exclude files. As we improve typechecking across the codebase, remove these
-  "src/parcels/_core/particle.py",
-  "src/parcels/_core/kernel.py",
-  "src/parcels/_core/particleset.py",
-  "src/parcels/_core/xgrid.py",
-  "src/parcels/_core/particlefile.py",
-  "src/parcels/_core/uxgrid.py",
-  "src/parcels/_core/spatialhash.py",
-  "src/parcels/_core/fieldset.py",
-  "src/parcels/_core/index_search.py",
-  "src/parcels/interpolators/_xinterpolators.py",
-  "src/parcels/interpolators/_uxinterpolators.py",
-  "src/parcels/kernels/_advectiondiffusion.py",
-  "src/parcels/kernels/_advection.py",
-]
 
 [[tool.mypy.overrides]]
 module = [

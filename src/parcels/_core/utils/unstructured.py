@@ -1,6 +1,6 @@
 DIM_TO_VERTICAL_LOCATION_MAP = {
-    "zc": "center",
-    "zf": "face",
+    "ZC": "center",
+    "ZG": "face",
 }
 
 

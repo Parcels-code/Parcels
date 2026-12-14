@@ -8,6 +8,7 @@ from numpy.testing import assert_allclose
 from re_assert import Matches
 
 from parcels import FieldSet
+from parcels._chunk_cached_array import ChunkCachedArray
 from parcels._core.index_search import (
     LEFT_OUT_OF_BOUNDS,
     RIGHT_OUT_OF_BOUNDS,
@@ -20,6 +21,7 @@ from parcels._core.xgrid import (
     XGrid,
     _transpose_xfield_data_to_tzyx,
 )
+from parcels._datasets.structured.generated import simple_UV_dataset, simple_UV_sigma_dataset
 from parcels._datasets.structured.generic import X, Y, Z, datasets, datasets_sgrid
 from parcels._sgrid.accessor import SGridDatasetInconsistency
 from tests import utils
@@ -29,7 +31,7 @@ GridTestCase = namedtuple("GridTestCase", ["ds", "attr", "expected"])
 test_cases = [
     GridTestCase(datasets["ds_2d_left"], "lon", datasets["ds_2d_left"].XG.values),
     GridTestCase(datasets["ds_2d_left"], "lat", datasets["ds_2d_left"].YG.values),
-    GridTestCase(datasets["ds_2d_left"], "depth", datasets["ds_2d_left"].ZG.values),
+    GridTestCase(datasets["ds_2d_left"], "z", datasets["ds_2d_left"].ZG.values),
     GridTestCase(
         datasets["ds_2d_left"],
         "time",
@@ -72,6 +74,38 @@ def test_xgrid_axes(fieldset):
     assert fieldset.U.grid.axes == ["Z", "Y", "X"]
 
 
+@pytest.mark.parametrize("time_varying", [False, True])
+def test_xgrid_depth_positive_direction(time_varying):
+    if time_varying:
+        ds = simple_UV_sigma_dataset(n_times=2, nz=3, ny=4, nx=4)
+    else:
+        ds = simple_UV_dataset(n_times=2, nz=3, ny=4, nx=4)
+    grid = FieldSet.from_sgrid_conventions(ds).U.grid
+
+    assert grid.depth_positive_direction == "down"
+    grid.z.attrs["positive"] = "up"
+    assert grid.depth_positive_direction == "up"
+
+
+def test_xgrid_depth_positive_direction_without_vertical_axis():
+    ds = simple_UV_dataset(n_times=2, nz=3, ny=4, nx=4).isel(ZG=0, drop=True)
+    grid = FieldSet.from_sgrid_conventions(ds).U.grid
+
+    assert "Z" not in grid.axes
+    assert grid.depth_positive_direction == "up"
+
+
+def test_model_has_invalid_vertical_coordinate():
+    ds = simple_UV_sigma_dataset(n_times=2, nz=3, ny=3, nx=3)
+    ds = ds.rename({"ZG": "invalid"})
+    ds["grid"].attrs["vertical_dimensions"] = "ZC:invalid (padding:both)"
+
+    with pytest.raises(
+        ValueError, match="No vertical coordinate found in the dataset. Expected 'vertical_dimensions_dim1' or 'ZG'."
+    ):
+        FieldSet.from_sgrid_conventions(ds)
+
+
 @pytest.mark.parametrize(
     "ds",
     [datasets["ds_2d_left"], datasets["2d_left_rotated"]],
@@ -91,8 +125,8 @@ def test_xgrid_uses_sgrid_node_coordinate_names(ds):
     else:
         y = np.array([grid.lat[1, 1]])
         x = np.array([grid.lon[1, 1]])
-    result = grid.search(0, y, x)
-    reference_result = reference_grid.search(0, y, x)
+    result = grid.search(np.array([0.0]), y, x)
+    reference_result = reference_grid.search(np.array([0.0]), y, x)
     for axis in ("X", "Y"):
         np.testing.assert_array_equal(result[axis]["index"], reference_result[axis]["index"])
         np.testing.assert_allclose(result[axis]["bcoord"], reference_result[axis]["bcoord"])
@@ -121,6 +155,29 @@ def test_transpose_xfield_data_to_tzyx(ds):
         da_subset = da.isel(isel, drop=True)
         da_test = _transpose_xfield_data_to_tzyx(da_subset, grid.sgrid_metadata)
         utils.assert_valid_field_data(da_test, grid)
+
+
+def test_xgrid_time_varying_depth_in_any_dim_order():
+    ny, nx = 5, 6
+    rng = np.random.default_rng(0)
+    ds = simple_UV_sigma_dataset(
+        n_times=3, nz=4, ny=ny, nx=nx, bottom_depth=rng.uniform(10.0, 50.0, (ny, nx)), eta=rng.random((3, ny, nx))
+    )
+    canonical_depth = ds["ZG"]
+    ds = ds.assign_coords(ZG=canonical_depth.transpose("XC", "ZG", "time", "YC"))
+
+    grid = FieldSet.from_sgrid_conventions(ds).U.grid
+
+    assert grid.z.dims == canonical_depth.dims
+    np.testing.assert_array_equal(grid.z.values, canonical_depth.values)
+
+
+def test_xgrid_dask_time_varying_depth_is_chunk_cached():
+    ds = simple_UV_sigma_dataset(n_times=3, nz=4, ny=5, nx=6).chunk({"time": 1})
+
+    grid = FieldSet.from_sgrid_conventions(ds).U.grid
+
+    assert isinstance(grid.z.variable._data, ChunkCachedArray)
 
 
 def test_xgrid_get_axis_dim(fieldset):
@@ -169,7 +226,7 @@ def test_invalid_depth():
     ds = datasets["ds_2d_left"].copy()
     ds = ds.reindex({"ZG": ds.ZG[::-1]})
 
-    with pytest.raises(ValueError, match="Depth DataArray .* must be strictly increasing*"):
+    with pytest.raises(ValueError, match="ZG DataArray .* must be strictly increasing*"):
         FieldSet.from_sgrid_conventions(ds)
 
 
@@ -191,14 +248,22 @@ def test_dim_with_duplicate_axis():
 @pytest.mark.parametrize("ds", [datasets["ds_2d_left"]])
 def test_vertical1D_field(ds):
     ds = ds.drop_vars(set(ds.data_vars) - {"grid"})
-    ds["depth"] = (["ZG"], np.linspace(0, 1, ds["depth"].size), {"axis": "Z"})
-    ds["z1d"] = xr.DataArray(np.linspace(0, 10, ds["depth"].size), dims=("ZG",))
+    ds["ZG"] = (["ZG"], np.linspace(0, 1, ds["ZG"].size), {"axis": "Z", "positive": "down"})
+    ds["z1d"] = xr.DataArray(np.linspace(0, 10, ds["ZG"].size), dims=("ZG",))
     ds = ds.reset_coords("z1d")
 
     fieldset = FieldSet.from_sgrid_conventions(ds)
     field = fieldset.z1d
 
-    np.testing.assert_almost_equal(field.eval(np.timedelta64(0, "s"), 0.45, 0, 0), np.array([4.5]))
+    np.testing.assert_almost_equal(
+        field.eval(
+            np.array([np.timedelta64(0, "s")]),
+            np.array([0.45]),
+            np.array([0]),
+            np.array([0]),
+        ),
+        np.array([4.5]),
+    )
 
 
 def test_time1D_field():
@@ -208,7 +273,15 @@ def test_time1D_field():
 
     field = FieldSet.from_sgrid_conventions(ds).data_g
     time = timedelta_to_float(np.datetime64("2000-01-10T12:00:00") - field.time_interval.left)
-    assert field.eval(time, -20, 5, 6) == 9.5
+    assert (
+        field.eval(
+            np.array([time]),
+            np.array([-20]),
+            np.array([5]),
+            np.array([6]),
+        )
+        == 9.5
+    )
 
 
 @pytest.mark.parametrize(
@@ -229,7 +302,12 @@ def test_xgrid_search_cpoints(ds):
             axis_indices = {"Z": 0, "Y": yi, "X": xi}
 
             lat, lon = lat_array[yi, xi], lon_array[yi, xi]
-            axis_indices_bcoords = grid.search(0, np.atleast_1d(lat), np.atleast_1d(lon), ei=None)
+            axis_indices_bcoords = grid.search(
+                np.array([0.0]),
+                np.atleast_1d(lat),
+                np.atleast_1d(lon),
+                ei=None,
+            )
             axis_indices_test = {k: v["index"] for k, v in axis_indices_bcoords.items() if k in axis_indices}
             assert axis_indices == axis_indices_test
 
@@ -267,10 +345,10 @@ SEARCH_1D_FUNCTIONS = [
 @pytest.mark.parametrize(
     "array, x, expected_xi, expected_xsi",
     [
-        (np.array([1, 2, 3, 4, 5]), (1.1, 2.1), (0, 1), (0.1, 0.1)),
-        (np.array([1, 2, 3, 4, 5]), 2.1, 1, 0.1),
-        (np.array([1, 2, 3, 4, 5]), 3.1, 2, 0.1),
-        (np.array([1, 2, 3, 4, 5]), 4.5, 3, 0.5),
+        (np.array([1, 2, 3, 4, 5]), np.array([1.1, 2.1]), np.array([0, 1]), np.array([0.1, 0.1])),
+        (np.array([1, 2, 3, 4, 5]), np.array([2.1]), np.array([1]), np.array([0.1])),
+        (np.array([1, 2, 3, 4, 5]), np.array([3.1]), np.array([2]), np.array([0.1])),
+        (np.array([1, 2, 3, 4, 5]), np.array([4.5]), np.array([3]), np.array([0.5])),
     ],
 )
 def test_search_1d_array(search_1d, array, x, expected_xi, expected_xsi):
@@ -283,8 +361,8 @@ def test_search_1d_array(search_1d, array, x, expected_xi, expected_xsi):
 @pytest.mark.parametrize(
     "array, x, expected_xi",
     [
-        (np.array([1, 2, 3, 4, 5]), -0.1, LEFT_OUT_OF_BOUNDS),
-        (np.array([1, 2, 3, 4, 5]), 6.5, RIGHT_OUT_OF_BOUNDS),
+        (np.array([1, 2, 3, 4, 5]), np.array([-0.1]), LEFT_OUT_OF_BOUNDS),
+        (np.array([1, 2, 3, 4, 5]), np.array([6.5]), RIGHT_OUT_OF_BOUNDS),
     ],
 )
 def test_search_1d_array_out_of_bounds(search_1d, array, x, expected_xi):
@@ -296,8 +374,8 @@ def test_search_1d_array_out_of_bounds(search_1d, array, x, expected_xi):
 @pytest.mark.parametrize(
     "array, x, expected_xi",
     [
-        (np.array([1, 2, 3, 4, 5]), (-0.1, 2.5), (LEFT_OUT_OF_BOUNDS, 1)),
-        (np.array([1, 2, 3, 4, 5]), (6.5, 1), (RIGHT_OUT_OF_BOUNDS, 0)),
+        (np.array([1, 2, 3, 4, 5]), np.array([-0.1, 2.5]), (LEFT_OUT_OF_BOUNDS, 1)),
+        (np.array([1, 2, 3, 4, 5]), np.array([6.5, 1]), (RIGHT_OUT_OF_BOUNDS, 0)),
     ],
 )
 def test_search_1d_array_some_out_of_bounds(search_1d, array, x, expected_xi):
@@ -356,7 +434,7 @@ def test_xgrid_localise_zero_position(ds, da_name, expected):
     grid = fieldset.models[0].grid
 
     da = ds[da_name]
-    position = grid.search(0, 0, 0)
+    position = grid.search(np.array([0.0]), np.array([0.0]), np.array([0.0]))
 
     local_position = grid.localise(position, da.dims)
     assert local_position.keys() == expected.keys()

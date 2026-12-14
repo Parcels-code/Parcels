@@ -53,6 +53,7 @@ pooch = "1.8.*"
 pyarrow = "21.0.*"
 tabulate = "0.9.*"
 tqdm = "4.67.*"
+typing_extensions = "4.12.*"
 uxarray = "2026.04.*"
 xarray = "2025.8.*"
 zarr = "3.1.*"
@@ -171,6 +172,7 @@ lxml = "*" # in CI
 types-tqdm = "*"
 pandas-stubs = "*"
 pyarrow-stubs = "*"
+scipy-stubs = "*"
 
 [feature.typing.tasks]
 typing = { cmd = "mypy", description = "Run static type checking with mypy." }

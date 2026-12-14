@@ -1,3 +1,8 @@
+from ._base import (
+    ScalarInterpolator,
+    VectorInterpolator,
+    VerticalCoordinateInterpolator,
+)
 from ._uxinterpolators import (
     Ux_Velocity,
     UxConstantEdgeConstantZC,
@@ -6,8 +11,11 @@ from ._uxinterpolators import (
     UxConstantFaceLinearZF,
     UxLinearNodeConstantZC,
     UxLinearNodeLinearZF,
+    UxVerticalCoordinateConstantFace,
+    UxVerticalCoordinateLinearNode,
 )
 from ._xinterpolators import (
+    BGrid_Velocity,
     CGrid_Tracer,
     CGrid_Velocity,
     XConstantField,
@@ -17,10 +25,18 @@ from ._xinterpolators import (
     XLinearInvdistLandTracer,
     XNearest,
     XPartialslip,
+    XVerticalCoordinateConstant,
+    XVerticalCoordinateLinear,
+    XVerticalCoordinateNearest,
 )
 
 __all__ = [  # noqa: RUF022
+    # base interpolators
+    "ScalarInterpolator",
+    "VectorInterpolator",
+    "VerticalCoordinateInterpolator",
     # xinterpolators
+    "BGrid_Velocity",
     "CGrid_Tracer",
     "CGrid_Velocity",
     "XConstantField",
@@ -30,6 +46,9 @@ __all__ = [  # noqa: RUF022
     "XLinear_Velocity",
     "XNearest",
     "XPartialslip",
+    "XVerticalCoordinateConstant",
+    "XVerticalCoordinateLinear",
+    "XVerticalCoordinateNearest",
     # uxinterpolators
     "Ux_Velocity",
     "UxConstantFaceConstantZC",
@@ -38,4 +57,6 @@ __all__ = [  # noqa: RUF022
     "UxConstantEdgeLinearZF",
     "UxLinearNodeConstantZC",
     "UxLinearNodeLinearZF",
+    "UxVerticalCoordinateConstantFace",
+    "UxVerticalCoordinateLinearNode",
 ]

@@ -11,7 +11,6 @@ import xarray as xr
 from dask.base import is_dask_collection
 
 from parcels._chunk_cached_array.core import ChunkCachedArray
-from parcels._core._windowed_array import WindowedArray
 
 if TYPE_CHECKING:
     from parcels import Field, FieldSet, ParticleSet
@@ -130,6 +129,11 @@ def timeinterval_repr(ti: Any) -> str:
     return f"TimeInterval(left={ti.left!r}, right={ti.right!r})"
 
 
+def interpolator_repr(interp: Any) -> str:
+    """Return a pretty repr for scalar, vector and vertical coordinate interpolators"""
+    return f"{type(interp).__name__}(...)"
+
+
 def particlefile_repr(pfile: Any) -> str:
     """Return a pretty repr for ParticleFile"""
     out = f"""<{type(pfile).__name__}>
@@ -217,9 +221,7 @@ def _print_time_interval(time_interval: TimeInterval | None) -> str:
 
 def _field_backend(field: Field | VectorField) -> str | None:
     if hasattr(field, "data"):
-        if isinstance(field.data, WindowedArray):
-            return "WindowedArray"
-        elif is_dask_collection(field.data.variable._data):
+        if is_dask_collection(field.data.variable._data):
             return "Dask"
         elif isinstance(field.data.variable._data, ChunkCachedArray):
             return "ChunkCachedArray"

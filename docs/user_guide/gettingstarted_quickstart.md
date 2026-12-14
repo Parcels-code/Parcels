@@ -61,11 +61,11 @@ ds_fset = parcels.convert.copernicusmarine_to_sgrid(fields=fields)
 fieldset = parcels.FieldSet.from_sgrid_conventions(ds_fset)
 ```
 
-Now, in order to improve performance, we can convert the {py:obj}`parcels.FieldSet` to windowed arrays. This is especially useful for large datasets with many timeslices, as it allows Parcels to load only the necessary timeslices into memory during the simulation. For more information about squeezing performance out of Parcels, see the [performance tutorial](./simulation_performance.md).
+Now, in order to improve performance, we can convert the {py:obj}`parcels.FieldSet` to chunk-cached arrays. This is especially useful for large datasets, as Parcels then keeps the (dask) chunks it has already read in an in-memory cache instead of re-reading them from disk on every time step. For more information about squeezing performance out of Parcels, see the [performance tutorial](./simulation_performance.md).
 
 ```{code-cell}
-# Convert the FieldSet to windowed arrays for better performance
-fieldset = fieldset.to_windowed_arrays()
+# Convert the FieldSet to chunk-cached arrays for better performance
+fieldset = fieldset.to_chunk_cached_arrays()
 ```
 
 You can inspect the {py:obj}`parcels.FieldSet` object with the `describe` method in order to see which {py:obj}`parcels.Field`s are included, and which grid and interpolation method is used for each field. This also gives information on the type of mesh and the time interval of the {py:obj}`parcels.FieldSet`:

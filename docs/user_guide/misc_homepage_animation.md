@@ -49,7 +49,7 @@ def run_global_copernicusmarine():
     )
     fieldset = parcels.FieldSet.from_sgrid_conventions(ds)
     fieldset.UV.interp_method = parcels.interpolators.XFreeslip()
-    fieldset.to_windowed_arrays()
+    fieldset.to_chunk_cached_arrays()
 
     lon, lat = np.meshgrid(np.arange(-179, 180, 2), np.arange(-89, 90, 2))
     lon = lon.flatten()

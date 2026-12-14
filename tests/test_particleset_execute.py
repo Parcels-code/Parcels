@@ -22,11 +22,9 @@ from parcels._core.utils.time import timedelta_to_float
 from parcels._datasets.structured.generated import simple_UV_dataset
 from parcels._datasets.structured.generic import datasets as datasets_structured
 from parcels._datasets.unstructured.generic import datasets as datasets_unstructured
-from parcels.interpolators import Ux_Velocity, UxConstantFaceConstantZC
-from parcels.interpolators._base import VectorInterpolator
+from parcels.interpolators import Ux_Velocity, UxConstantFaceConstantZC, VectorInterpolator
 from parcels.kernels import AdvectionEE, AdvectionRK2, AdvectionRK4, AdvectionRK4_3D, AdvectionRK45
 from tests.common_kernels import DoNothing
-from tests.utils import DEFAULT_PARTICLES
 
 
 @pytest.fixture
@@ -255,7 +253,7 @@ def test_particleset_run_RK_to_endtime_fwd_bwd(fieldset, kernel, dt):
     fieldset.U.data[:] = 0.0
     fieldset.V.data[:] = 0.0
 
-    pset = ParticleSet(fieldset, pclass=DEFAULT_PARTICLES[kernel], x=[0.2], y=[5.0], t=[starttime])
+    pset = ParticleSet(fieldset, x=[0.2], y=[5.0], t=[starttime])
     pset.execute(kernel, endtime=endtime, dt=dt)
     assert pset[0].t == fieldset.time_interval.time_length_as_flt
 
@@ -495,6 +493,39 @@ def test_changing_dt_in_kernel(fieldset):
     assert pset.x == 3
     assert pset.dt == 2
     assert pset.t == 5
+
+
+def test_progress_updates_inside_kernel_loop(fieldset, monkeypatch):
+    class FakeProgressBar:
+        def __init__(self, **kwargs):
+            self.updates = []
+            self.description = None
+            self.closed = False
+
+        def set_description_str(self, description):
+            self.description = description
+
+        def update(self, amount):
+            self.updates.append(amount)
+
+        def close(self):
+            self.closed = True
+
+    progress_bars = []
+
+    def fake_tqdm(*args, **kwargs):
+        progress_bar = FakeProgressBar(**kwargs)
+        progress_bars.append(progress_bar)
+        return progress_bar
+
+    monkeypatch.setattr("parcels._core.particleset.tqdm", fake_tqdm)
+
+    pset = ParticleSet(fieldset, x=np.zeros(1), y=np.zeros(1))
+    pset.execute(DoNothing, dt=np.timedelta64(1, "s"), runtime=np.timedelta64(5, "s"))
+
+    assert len(progress_bars) == 1
+    assert progress_bars[0].updates == [1.0] * 5
+    assert progress_bars[0].closed
 
 
 @pytest.mark.parametrize("npart", [1, 100])

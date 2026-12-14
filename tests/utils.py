@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import struct
-from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 
@@ -12,7 +11,7 @@ import numpy as np
 import xarray as xr
 
 import parcels
-from parcels import FieldSet, Particle, Variable
+from parcels import FieldSet
 from parcels._core.index_search import _latlon_rad_to_xyz
 from parcels._core.mesh import FlatMesh, SphericalMesh
 from parcels._core.xgrid import _FIELD_DATA_ORDERING, XGrid, get_axis_from_dim_name
@@ -21,10 +20,6 @@ from parcels._datasets.structured.generated import simple_UV_dataset
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 TEST_ROOT = PROJECT_ROOT / "tests"
 TEST_DATA = TEST_ROOT / "test_data"
-
-# Define default particle classes for different built-in kernels
-DEFAULT_PARTICLES = defaultdict(lambda: Particle)
-DEFAULT_PARTICLES[parcels.kernels.AdvectionRK45] = Particle.add_variable(Variable("next_dt"))
 
 
 def create_fieldset_unit_mesh(xdim=20, ydim=20, mesh="flat") -> FieldSet:
@@ -163,13 +158,15 @@ def round_and_hash_float_array(arr, decimals=6):
 def assert_cftime_like_particlefile(parquet_path: Path) -> None:
     assert parquet_path.suffix == ".parquet", "Path must be a parquet file"
 
-    df = parcels.read_particlefile(parquet_path, decode_times=True)
+    message = "CF-time values in Parquet did not get properly decoded. Are the attributes correct?"
+    try:
+        df = parcels.read_particlefile(parquet_path, decode_times=True)
+    except (KeyError, ValueError) as e:
+        raise AssertionError(f"{message} {e}") from e
 
     # check first value (and hence rest of array) is what we expect
     # TODO explore use of cftime in polars
-    assert isinstance(df["t"][0], (cftime.datetime, datetime)), (
-        "CF-time values in Parquet did not get properly decoded. Are the attributes correct?"
-    )
+    assert isinstance(df["t"][0], (cftime.datetime, datetime)), message
     return
 
 
@@ -189,8 +186,8 @@ def create_uxgrid_from_triangulation(node_lon, node_lat, faces, mesh="spherical"
         node_lat=np.asarray(node_lat, dtype=np.float64),
         face_node_connectivity=np.asarray(faces, dtype=np.int64),
     )
-    zc = ux.UxDataArray(np.asarray(z, dtype=np.float64), dims="zf", uxgrid=uxgrid)
-    return UxGrid(uxgrid, zc, mesh=mesh_from_name(mesh))
+    ZC = ux.UxDataArray(np.asarray(z, dtype=np.float64), dims="ZG", uxgrid=uxgrid)
+    return UxGrid(uxgrid, ZC, mesh=mesh_from_name(mesh))
 
 
 def create_lonlat_grid(grid_type, face_deg, centre=(0.0, 0.0), n=8, mesh="spherical"):

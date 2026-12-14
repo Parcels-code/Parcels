@@ -4,13 +4,13 @@ import numpy as np
 import pytest
 import uxarray as ux
 
-import parcels._datasets.remote as _parcels_remote
 import parcels.tutorial
 from parcels import (
     FieldSet,
     UxGrid,
     convert,
 )
+from parcels._chunk_cached_array import ChunkCachedArray
 from parcels._core.mesh import FlatMesh, SphericalMesh
 from parcels._core.model import UnstructuredModelData
 from parcels._datasets.unstructured.generated import sigma_coordinate_lattice_dataset, simple_small_delaunay
@@ -28,15 +28,13 @@ from tests.utils import create_uxgrid_from_triangulation
 
 @pytest.fixture
 def ds_fesom_channel() -> ux.UxDataset:
-    # Download FESOM files via the new tutorial API
-    parcels.tutorial.open_dataset("FESOM_periodic_channel/fesom_channel")
-    # uxarray requires file paths; access the downloaded files from the pooch cache
-    _fesom_dir = Path(_parcels_remote._DATA_HOME) / "data" / "FESOM_periodic_channel"
-    grid_path = str(_fesom_dir / "fesom_channel.nc")
+    files = parcels.tutorial.get_dataset_files("FESOM_periodic_channel/fesom_channel")
+    fesom_dir = Path(files[0]).parent
+    grid_path = str(fesom_dir / "fesom_channel.nc")
     data_path = [
-        str(_fesom_dir / "u.fesom_channel.nc"),
-        str(_fesom_dir / "v.fesom_channel.nc"),
-        str(_fesom_dir / "w.fesom_channel.nc"),
+        str(fesom_dir / "u.fesom_channel.nc"),
+        str(fesom_dir / "v.fesom_channel.nc"),
+        str(fesom_dir / "w.fesom_channel.nc"),
     ]
     ds = ux.open_mfdataset(grid_path, data_path).rename_vars({"u": "U", "v": "V", "w": "W"})
     ds = convert.fesom_to_ugrid(ds)
@@ -126,22 +124,22 @@ def test_icon_evals():
     # within the cell and make for easy exactness checking of constant and linear interpolation
     xc = ds.uxgrid.face_lon.values
     yc = ds.uxgrid.face_lat.values
-    zc = 0.0 * xc + ds.zc.values[1]  # Make zc the same length as xc
+    ZC = 0.0 * xc + ds.ZC.values[1]  # Make ZC the same length as xc
 
     tq = 0.0 * xc
     xq = xc + 0.1
     yq = yc + 0.1
-    zq = zc + 10.0
+    zq = ZC + 10.0
 
     # The exact function for U is U=z*x . The U variable is center registered both laterally and
     # vertically. In this case, piecewise constant interpolation is expected in both directions.
     # The expected value for interpolation is then just computed using the cell center locations
-    assert np.allclose(fieldset.U.eval(t=tq, z=zq, y=yq, x=xq), zc * xc)
+    assert np.allclose(fieldset.U.eval(t=tq, z=zq, y=yq, x=xq), ZC * xc)
 
     # The exact function for V is V=z*y . The V variable is center registered both laterally and
     # vertically. In this case, piecewise constant interpolation is expected in both directions
     # The expected value for interpolation is then just computed using the cell center locations
-    assert np.allclose(fieldset.V.eval(t=tq, z=zq, y=yq, x=xq), zc * yc)
+    assert np.allclose(fieldset.V.eval(t=tq, z=zq, y=yq, x=xq), ZC * yc)
 
     # The exact function for W is W=z*x*y . The W variable is center registered laterally and
     # interface registered vertically. In this case, piecewise constant interpolation is expected
@@ -156,14 +154,14 @@ def test_icon_evals():
     # Since barycentric interpolation is exact for functions f=a*x+b*y laterally, the expected
     # value for interpolation is then just computed using query point locations
     # for the latitude and longitude, and the layer centers vertically.
-    assert np.allclose(fieldset.p.eval(t=tq, z=zq, y=yq, x=xq), zc * (xq + yq))
+    assert np.allclose(fieldset.p.eval(t=tq, z=zq, y=yq, x=xq), ZC * (xq + yq))
 
 
 def test_linear_edge_velocity_evals():
     ds = simple_small_delaunay()
     xe = ds.uxgrid.edge_lon.values
     ye = ds.uxgrid.edge_lat.values
-    for name, zdim, value in (("U", "zc", xe), ("V", "zc", ye), ("W", "zf", xe + ye)):
+    for name, zdim, value in (("U", "ZC", xe), ("V", "ZC", ye), ("W", "ZG", xe + ye)):
         ds[name] = ux.UxDataArray(
             np.full((ds.sizes["time"], ds.sizes[zdim], ds.uxgrid.n_edge), value),
             dims=["time", zdim, "n_edge"],
@@ -186,12 +184,12 @@ def test_from_ugrid_conventions_selects_correct_interpolator():
     """Fields get the default interpolator that matches their vertical and lateral registration."""
     ds = convert.icon_to_ugrid(datasets_unstructured["icon_square_delaunay_uniform_z_coordinate"].copy(deep=True))
     expected_interpolators = {
-        ("zc", "n_face"): UxConstantFaceConstantZC,
-        ("zf", "n_face"): UxConstantFaceLinearZF,
-        ("zc", "n_node"): UxLinearNodeConstantZC,
-        ("zf", "n_node"): UxLinearNodeLinearZF,
-        ("zc", "n_edge"): UxConstantEdgeConstantZC,
-        ("zf", "n_edge"): UxConstantEdgeLinearZF,
+        ("ZC", "n_face"): UxConstantFaceConstantZC,
+        ("ZG", "n_face"): UxConstantFaceLinearZF,
+        ("ZC", "n_node"): UxLinearNodeConstantZC,
+        ("ZG", "n_node"): UxLinearNodeLinearZF,
+        ("ZC", "n_edge"): UxConstantEdgeConstantZC,
+        ("ZG", "n_edge"): UxConstantEdgeLinearZF,
     }
     for vertical_dim, lateral_dim in expected_interpolators:
         ds[f"{lateral_dim}_{vertical_dim}"] = ux.UxDataArray(
@@ -204,6 +202,41 @@ def test_from_ugrid_conventions_selects_correct_interpolator():
 
     for (vertical_dim, lateral_dim), expected_interpolator in expected_interpolators.items():
         assert isinstance(getattr(fieldset, f"{lateral_dim}_{vertical_dim}").interp_method, expected_interpolator)
+
+
+def test_ux_interpolators_are_linear_in_time():
+    """The default interpolator of every registration is linear in time between snapshots (fields uniform in space)."""
+    ds = convert.icon_to_ugrid(datasets_unstructured["icon_square_delaunay_uniform_z_coordinate"].copy(deep=True))
+    rng = np.random.default_rng(0)
+    value_at_snapshots = rng.random(ds.sizes["time"])
+    registrations = [
+        ("ZC", "n_face"),
+        ("ZG", "n_face"),
+        ("ZC", "n_node"),
+        ("ZG", "n_node"),
+        ("ZC", "n_edge"),
+        ("ZG", "n_edge"),
+    ]
+    for vertical_dim, lateral_dim in registrations:
+        shape = (ds.sizes["time"], ds.sizes[vertical_dim], getattr(ds.uxgrid, lateral_dim))
+        ds[f"{lateral_dim}_{vertical_dim}"] = ux.UxDataArray(
+            np.broadcast_to(value_at_snapshots[:, np.newaxis, np.newaxis], shape),
+            dims=["time", vertical_dim, lateral_dim],
+            coords={"time": ds.time, vertical_dim: ds[vertical_dim]},
+            uxgrid=ds.uxgrid,
+        )
+    fieldset = FieldSet.from_ugrid_conventions(ds)
+
+    # One particle at each face centre, at a random time (in seconds since the first snapshot)
+    xc, yc = ds.uxgrid.face_lon.values, ds.uxgrid.face_lat.values
+    zq = np.full(xc.shape, 300.0)
+    snapshot_times = (ds.time.values - ds.time.values[0]) / np.timedelta64(1, "s")
+    tq = rng.uniform(snapshot_times[0], snapshot_times[-1], xc.size)
+
+    expected = np.interp(tq, snapshot_times, value_at_snapshots)
+    for vertical_dim, lateral_dim in registrations:
+        values = getattr(fieldset, f"{lateral_dim}_{vertical_dim}").eval(t=tq, z=zq, y=yc, x=xc)
+        np.testing.assert_allclose(values, expected, err_msg=f"{lateral_dim}_{vertical_dim}")
 
 
 _NESTEDGRIDS_NODES = np.array(
@@ -264,7 +297,6 @@ SLOPING_BOTTOM_DEPTH = np.broadcast_to(np.linspace(20.0, 60.0, 5)[:, np.newaxis]
 RISING_ETA = np.broadcast_to(np.linspace(-1.0, 1.0, 3)[:, np.newaxis, np.newaxis], (3, 5, 5))
 
 
-@pytest.mark.filterwarnings("ignore:Time-varying \\(3D\\) z coordinates are experimental")
 @pytest.mark.parametrize(
     "eta, expected_n_snapshots",
     [
@@ -277,20 +309,28 @@ def test_fieldset_from_sigma_coordinate_dataset(eta, expected_n_snapshots):
     ds = sigma_coordinate_lattice_dataset(5, (0.0, 4e3), (0.0, 4e3), nz, SLOPING_BOTTOM_DEPTH, eta=eta)
     fieldset = FieldSet.from_ugrid_conventions(ds)
 
-    assert fieldset.U.grid.z.dims == ("time", "zf", "n_node")
+    assert fieldset.U.grid.z.dims == ("time", "ZG", "n_node")
     assert fieldset.U.grid.z.sizes["time"] == expected_n_snapshots
     assert fieldset.U.grid.get_axis_dim("Z") == nz
     for field in (fieldset.U, fieldset.V, fieldset.W):
         assert isinstance(field.interp_method, UxLinearNodeLinearZF)
 
 
-@pytest.mark.filterwarnings("ignore:Time-varying \\(3D\\) z coordinates are experimental")
+def test_uxgrid_dask_time_varying_z_is_chunk_cached():
+    ds = sigma_coordinate_lattice_dataset(5, (0.0, 4e3), (0.0, 4e3), 4, SLOPING_BOTTOM_DEPTH, RISING_ETA)
+    ds = ds.chunk({"time": 1})
+
+    grid = FieldSet.from_ugrid_conventions(ds).U.grid
+
+    assert isinstance(grid.z.variable._data, ChunkCachedArray)
+
+
 def test_unstructured_model_data_rejects_z_with_different_time_coordinate():
     ds = sigma_coordinate_lattice_dataset(5, (0.0, 4e3), (0.0, 4e3), 4, SLOPING_BOTTOM_DEPTH, RISING_ETA)
     ds_one_day_later = sigma_coordinate_lattice_dataset(
         5, (0.0, 4e3), (0.0, 4e3), 4, SLOPING_BOTTOM_DEPTH, RISING_ETA, start_time="2000-01-02"
     )
-    grid_with_later_z = UxGrid(ds.uxgrid, z=ds_one_day_later.coords["zf"], mesh=FlatMesh())
+    grid_with_later_z = UxGrid(ds.uxgrid, z=ds_one_day_later.coords["ZG"], mesh=FlatMesh())
 
     with pytest.raises(ValueError, match="same time coordinate"):
         UnstructuredModelData(ds, grid_with_later_z, {})

@@ -4,6 +4,7 @@ import math
 
 import numpy as np
 
+from parcels._core.particle import Variable
 from parcels._core.statuscodes import StatusCode
 from parcels.kernels._integration import RK2, RK4
 
@@ -72,6 +73,9 @@ def AdvectionRK45(particles, fieldset):  # pragma: no cover
     Time-step dt is halved if error is larger than fieldset.RK45_tol,
     and doubled if error is smaller than 1/10th of tolerance.
     """
+    if "next_dt" not in particles._data.keys():
+        particles.add_variable(Variable("next_dt", dtype=np.float32, initial=particles.dt, to_write=False))
+
     sign_dt = np.sign(particles.dt)
 
     c = [1.0 / 4.0, 3.0 / 8.0, 12.0 / 13.0, 1.0, 1.0 / 2.0]
@@ -204,10 +208,18 @@ def AdvectionAnalytical(particles, fieldset):  # pragma: no cover
     else:
         dz = 1.0
 
-    c1 = i_u._geodetic_distance(py[0], py[1], px[0], px[1], grid.mesh, np.dot(i_u.phi2D_lin(0.0, xsi), py), grid.deg2m)
-    c2 = i_u._geodetic_distance(py[1], py[2], px[1], px[2], grid.mesh, np.dot(i_u.phi2D_lin(eta, 1.0), py), grid.deg2m)
-    c3 = i_u._geodetic_distance(py[2], py[3], px[2], px[3], grid.mesh, np.dot(i_u.phi2D_lin(1.0, xsi), py), grid.deg2m)
-    c4 = i_u._geodetic_distance(py[3], py[0], px[3], px[0], grid.mesh, np.dot(i_u.phi2D_lin(eta, 0.0), py), grid.deg2m)
+    c1 = i_u._geodetic_distance(
+        py[0], py[1], px[0], px[1], grid.mesh, np.dot(i_u.phi2D_lin(np.zeros_like(xsi), xsi), py), grid.deg2m
+    )
+    c2 = i_u._geodetic_distance(
+        py[1], py[2], px[1], px[2], grid.mesh, np.dot(i_u.phi2D_lin(eta, np.ones_like(eta)), py), grid.deg2m
+    )
+    c3 = i_u._geodetic_distance(
+        py[2], py[3], px[2], px[3], grid.mesh, np.dot(i_u.phi2D_lin(np.ones_like(xsi), xsi), py), grid.deg2m
+    )
+    c4 = i_u._geodetic_distance(
+        py[3], py[0], px[3], px[0], grid.mesh, np.dot(i_u.phi2D_lin(eta, np.zeros_like(eta)), py), grid.deg2m
+    )
     rad = np.pi / 180.0
     deg2m = grid.deg2m
     meshJac = (deg2m * deg2m * math.cos(rad * particles.y)) if grid.mesh.is_spherical() else 1

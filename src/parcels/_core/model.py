@@ -2,22 +2,20 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Hashable, Sequence
-from typing import TYPE_CHECKING, Any, Self
+from typing import TYPE_CHECKING, Any, Self, cast
 
 import cf_xarray  # noqa: F401
 import numpy as np
 import xarray as xr
-from dask import is_dask_collection
 
 import parcels._sgrid as sgrid
 import parcels._typing as ptyping
 from parcels._chunk_cached_array import wrap_dataset
-from parcels._core._windowed_array import maybe_windowed
 from parcels._core.basegrid import BaseGrid
 from parcels._core.field import Field, VectorField
 from parcels._core.mesh import FlatMesh, SphericalMesh, _infer_mesh_from_coordinates
 from parcels._core.utils.time import TimeInterval
-from parcels._core.uxgrid import UxGrid
+from parcels._core.uxgrid import UxGrid, _transpose_uxfield_data
 from parcels._core.xgrid import (
     XGrid,
     _transpose_xfield_data_to_tzyx,
@@ -26,7 +24,10 @@ from parcels._core.xgrid import (
 from parcels._logger import logger
 from parcels._python import NOTSET, NotSetType
 from parcels.interpolators import (
+    BGrid_Velocity,
+    CGrid_Tracer,
     CGrid_Velocity,
+    ScalarInterpolator,
     Ux_Velocity,
     UxConstantEdgeConstantZC,
     UxConstantEdgeLinearZF,
@@ -34,10 +35,10 @@ from parcels.interpolators import (
     UxConstantFaceLinearZF,
     UxLinearNodeConstantZC,
     UxLinearNodeLinearZF,
+    VectorInterpolator,
     XLinear,
     XLinear_Velocity,
 )
-from parcels.interpolators._base import ScalarInterpolator, VectorInterpolator
 
 if TYPE_CHECKING:
     import uxarray as ux
@@ -72,54 +73,6 @@ class ModelData(ABC):
                 e.add_note(f"Error validating field {field_name!r}.")
                 raise e
         return
-
-    def field_data(self, name: str) -> Any:
-        """Return the array backing field ``name``.
-
-        Normally this is the ``xr.DataArray`` held in the dataset. After
-        :meth:`to_windowed_arrays`, dask-backed fields are served through a
-        cached :class:`~parcels._core._windowed_array.WindowedArray` instead.
-        """
-        windowed = self.__dict__.get("_windowed")
-        if windowed is not None and name in windowed:
-            return windowed[name]
-        return self.data[name]
-
-    def to_windowed_arrays(self, *, max_levels: int | None = None) -> Self:
-        """Wrap dask-backed field data in rolling time-window caches.
-
-        Opt-in optimization for forward-marching simulations where all particles
-        share a single clock. For each dask-backed, time-leading field, ``isel``
-        then samples a resident NumPy window (each time level loaded once and
-        evicted as the clock advances) instead of re-reading chunks and paying the
-        dask scheduling overhead on every kernel step. NumPy-backed (eager) fields
-        and non-time-leading fields are left unchanged.
-
-        Idempotent: re-invoking reuses the existing wrapper (and its warm cache)
-        rather than rebuilding it.
-
-        Parameters
-        ----------
-        max_levels : int, optional
-            Hard cap on the number of time levels kept resident per field.
-            With the default ``None``, each interpolation call decides what
-            stays resident: the cache keeps exactly the span of time indices
-            that call requests and evicts every level outside it. During time
-            integration particles bracket the current time between two
-            adjacent levels, so the default keeps at most two levels resident.
-            Only when a single call requests a wider time span (e.g. particles
-            spread across many time levels) does the window grow beyond that,
-            and ``max_levels`` then bounds its size.
-        """
-        windowed = self.__dict__.setdefault("_windowed", {})
-        for dim in ["lon", "lat", "depth"]:
-            # ensure lon, lat, depth are loaded into memory for dask-backed datasets
-            if dim in self.data and is_dask_collection(self.data[dim]):
-                self.data[dim].load()
-        for name in self.scalar_field_names:
-            current = windowed.get(name, self.data[name])
-            windowed[name] = maybe_windowed(current, max_levels=max_levels)
-        return self
 
     def to_chunk_cached_arrays(
         self, *, max_cache_bytes: int = 600_000_000, parallel: bool = True, prefetch: bool = True
@@ -170,6 +123,12 @@ def preprocess_sgrid_model_data(ds: xr.Dataset) -> xr.Dataset:
     return ds
 
 
+def preprocess_ugrid_model_data(ds: ux.UxDataset) -> ux.UxDataset:
+    for field_name in list(ds.data_vars):
+        ds[field_name] = _transpose_uxfield_data(ds[field_name])
+    return ds
+
+
 def validate_field_data(ds: xr.Dataset) -> xr.Dataset:
     return ds.fillna(0)
 
@@ -191,6 +150,8 @@ class StructuredModelData(ModelData):
         if not skip_field_data_validation:
             data = validate_field_data(data)
         grid = XGrid(data, mesh)
+        if "Z" in grid.axes:
+            _assert_has_positive_attribute(grid.z)
 
         self.data = data
         self.grid = grid
@@ -224,9 +185,12 @@ class StructuredModelData(ModelData):
         for vfield_name, components in self.vector_field_components.items():
             interp_method = self.field_to_interpolator.get(vfield_name)
             if interp_method is None:
-                interp_method = (
-                    XLinear_Velocity() if _is_agrid(self.data, u=components[0], v=components[1]) else CGrid_Velocity()
-                )
+                if _is_bgrid(self.data, self.grid.sgrid_metadata, components):
+                    interp_method = BGrid_Velocity()
+                elif _is_cgrid(self.data, u=components[0], v=components[1]):
+                    interp_method = CGrid_Velocity()
+                else:
+                    interp_method = XLinear_Velocity()
 
             component_fields = [single_fields[name] for name in components]
             vector_fields[vfield_name] = VectorField(vfield_name, *component_fields, interp_method=interp_method)  # type:ignore[misc,arg-type]
@@ -284,7 +248,7 @@ class StructuredModelData(ModelData):
         model._fields = model.construct_fields()
         for f in model._fields:
             if isinstance(f, Field):
-                f.interp_method = XLinear()
+                f.interp_method = _select_xinterpolator(model, model.data[f.name])()
         return model
 
 
@@ -329,6 +293,15 @@ def assert_vertical_dimensionality(ds: xr.Dataset, allowed_dimensionality: list[
     return
 
 
+def _assert_has_positive_attribute(z: xr.DataArray) -> None:
+    if "positive" not in z.attrs:
+        raise ValueError(f"Vertical coordinate {z.name!r} must have a 'positive' attribute specifying 'up' or 'down'.")
+    if z.attrs["positive"] not in ("up", "down"):
+        raise ValueError(
+            f"Vertical coordinate 'positive' attribute must be 'up' or 'down', got {z.attrs['positive']!r}"
+        )
+
+
 def assert_vector_field_components_in_dataset(ds: xr.Dataset, vector_fields: ptyping.VectorFields) -> None:
     for components in vector_fields.values():
         for c in components:
@@ -348,7 +321,7 @@ def create_empty_constant_field_model(mesh: SphericalMesh | FlatMesh) -> Structu
             coords={
                 "lat": (["lat"], [0], {"axis": "Y", "units": unit}),
                 "lon": (["lon"], [0], {"axis": "X", "units": unit}),
-                "depth": (["depth"], [0], {"axis": "Z"}),
+                "ZG": (["ZG"], [0], {"axis": "Z", "positive": "up"}),
                 "time": (["time"], [0], {"axis": "T"}),
             },
         ).pipe(
@@ -376,8 +349,12 @@ class UnstructuredModelData(ModelData):
         if not isinstance(data, ux.UxDataset):
             raise ValueError(f"Expected `data` to be an uxarray.UxDataset . Got {type(data)}")
 
+        data = preprocess_ugrid_model_data(data)
+
         if not isinstance(grid, UxGrid):
             raise ValueError(f"Expected `grid` to be a Parcels UxGrid object. Got {type(grid)}.")
+
+        _assert_has_positive_attribute(grid.z)
 
         if grid.z.ndim == 3 and not grid.z["time"].equals(data["time"]):
             raise ValueError("A time-varying (3D) z must have the same time coordinate as `data`.")
@@ -419,10 +396,11 @@ class UnstructuredModelData(ModelData):
     def from_ugrid_conventions(
         cls, ds: ux.UxDataset, *, mesh: ptyping.TMesh | None = None, vector_fields: ptyping.VectorFields | NotSetType
     ):
+        ds = ds.copy()
         ds_dims = list(ds.dims)
-        if not all(dim in ds_dims for dim in ["time", "zf", "zc"]):
+        if not all(dim in ds_dims for dim in ["time", "ZG", "ZC"]):
             raise ValueError(
-                f"Dataset missing one of the required dimensions 'time', 'zf', or 'zc' for uxDataset. Found dimensions {ds_dims}"
+                f"Dataset missing one of the required dimensions 'time', 'ZG', or 'ZC' for uxDataset. Found dimensions {ds_dims}"
             )
 
         if mesh is None:
@@ -430,7 +408,7 @@ class UnstructuredModelData(ModelData):
 
         assert_vertical_dimensionality(ds, allowed_dimensionality=[1, 3])
 
-        grid = UxGrid(ds.uxgrid, z=ds.coords["zf"], mesh=mesh)  # type: ignore[arg-type] # uxarray coords typed as DataArray instead of UxDataArray
+        grid = UxGrid(ds.uxgrid, z=cast("ux.UxDataArray", ds.coords["ZG"]), mesh=mesh)
         ds = _discover_ux_U_and_V(ds)
 
         vector_fields = resolve_vector_fields(ds, vector_fields)
@@ -523,27 +501,36 @@ def _discover_ux_U_and_V(ds: ux.UxDataset) -> ux.UxDataset:
     return ds
 
 
+def _select_xinterpolator(model: StructuredModelData, da: xr.DataArray) -> type[ScalarInterpolator]:
+    """Selects CGrid_Tracer for non-velocity fields at the cell centres, and XLinear for all other fields"""
+    x, y = model.grid.sgrid_metadata.face_dimensions
+    vector_components = {c for components in model.vector_field_components.values() for c in components}
+    if da.name not in vector_components and {x.face, y.face} <= set(da.dims):
+        return CGrid_Tracer
+    return XLinear
+
+
 def _select_uxinterpolator(da: ux.UxDataArray):
     """Selects the appropriate uxarray interpolator for a given uxarray UxDataArray"""
     supported_uxinterp_mapping = {
-        # (zc,n_face): face-center laterally, layer centers vertically — piecewise constant
-        "zc,n_face": UxConstantFaceConstantZC,
-        # (zc,n_node): node/corner laterally, layer centers vertically — barycentric lateral & piecewise constant vertical
-        "zc,n_node": UxLinearNodeConstantZC,
-        # (zc,n_edge): edge-center laterally, layer centres vertically — piecewise constant
-        "zc,n_edge": UxConstantEdgeConstantZC,
-        # (zf,n_node): node/corner laterally, layer interfaces vertically — barycentric lateral & linear vertical
-        "zf,n_node": UxLinearNodeLinearZF,
-        # (zf,n_face): face-center laterally, layer interfaces vertically — piecewise constant lateral & linear vertical
-        "zf,n_face": UxConstantFaceLinearZF,
-        # (zf,n_edge): edge-center laterally, layer interfaces vertically — piecewise constant lateral & linear vertical
-        "zf,n_edge": UxConstantEdgeLinearZF,
+        # (ZC,n_face): face-center laterally, layer centers vertically — piecewise constant
+        "ZC,n_face": UxConstantFaceConstantZC,
+        # (ZC,n_node): node/corner laterally, layer centers vertically — barycentric lateral & piecewise constant vertical
+        "ZC,n_node": UxLinearNodeConstantZC,
+        # (ZC,n_edge): edge-center laterally, layer centres vertically — piecewise constant
+        "ZC,n_edge": UxConstantEdgeConstantZC,
+        # (ZG,n_node): node/corner laterally, layer interfaces vertically — barycentric lateral & linear vertical
+        "ZG,n_node": UxLinearNodeLinearZF,
+        # (ZG,n_face): face-center laterally, layer interfaces vertically — piecewise constant lateral & linear vertical
+        "ZG,n_face": UxConstantFaceLinearZF,
+        # (ZG,n_edge): edge-center laterally, layer interfaces vertically — piecewise constant lateral & linear vertical
+        "ZG,n_edge": UxConstantEdgeLinearZF,
     }
     # Extract only spatial dimensions, neglecting time
     da_spatial_dims = tuple(d for d in da.dims if d not in ("time",))
     if len(da_spatial_dims) != 2:
         raise ValueError(
-            "Fields on unstructured grids must have two spatial dimensions, one vertical (zf or zc) and one lateral (n_face, n_edge, or n_node)"
+            "Fields on unstructured grids must have two spatial dimensions, one vertical (ZG or ZC) and one lateral (n_face, n_edge, or n_node)"
         )
 
     # Construct key (string) for mapping to interpolator
@@ -551,7 +538,7 @@ def _select_uxinterpolator(da: ux.UxDataArray):
     vdim = None
     ldim = None
     for d in da_spatial_dims:
-        if d in ("zf", "zc"):
+        if d in ("ZG", "ZC"):
             vdim = d
         if d in ("n_face", "n_node", "n_edge"):
             ldim = d
@@ -564,10 +551,43 @@ def _select_uxinterpolator(da: ux.UxDataArray):
     return None
 
 
-def _is_agrid(ds: xr.Dataset, u: str, v: str) -> bool:
-    # check if U and V are defined on the same dimensions
-    # if yes, interpret as A grid
-    return set(ds[u].dims) == set(ds[v].dims)
+def _is_bgrid(ds: xr.Dataset, metadata: sgrid.SGrid2DMetadata, components: Sequence[str]) -> bool:
+    """Check if the velocities are on a B-grid (e.g., MOM5).
+
+    We assume that, on a B-grid:
+
+    1. U and V are on the same dimensions (like on an A-grid);
+    2. U and V are on the horizontal nodes (the corners of the cells);
+    3. W is on the horizontal faces (the centres of the cells), so not at the same horizontal location as U and V;
+    4. U and V are on the vertical faces (the centres of the layers), while W is on the vertical nodes.
+
+    Checks 1 and 2 hold on both A-grids and B-grids, so we need check 3 (if W is given) or check 4 (if W isn't
+    given) to tell them apart. Without W and without a vertical axis (i.e., 2D velocities), a B-grid can't be told
+    apart from an A-grid; that's fine, since both then use the same bilinear interpolation.
+    """
+    u, v = components[0], components[1]
+    u_dims, v_dims = set(ds[u].dims), set(ds[v].dims)
+    x, y = metadata.face_dimensions
+
+    uv_on_same_dims = u_dims == v_dims
+    uv_on_horizontal_nodes = {x.node, y.node} <= u_dims
+    if not (uv_on_same_dims and uv_on_horizontal_nodes):
+        return False
+
+    if len(components) == 3:
+        w_on_horizontal_faces = {x.face, y.face} <= set(ds[components[2]].dims)
+        return w_on_horizontal_faces
+
+    if metadata.vertical_dimensions is None:
+        return False  # 2D velocities; use the A-grid interpolation
+    z = metadata.vertical_dimensions[0]
+    uv_on_vertical_faces = z.face != z.node and z.face in u_dims
+    return uv_on_vertical_faces
+
+
+def _is_cgrid(ds: xr.Dataset, u: str, v: str) -> bool:
+    # U and V on different dimensions means they are staggered, as on a C-grid
+    return set(ds[u].dims) != set(ds[v].dims)
 
 
 def _get_time_interval(data: xr.DataArray | ux.UxDataArray) -> TimeInterval | None:
@@ -582,9 +602,9 @@ def _assert_valid_uxdataarray(data: ux.UxDataArray):
     uxarray.UxDataArray object.
     """
     # Validate dimensions
-    if not ("zf" in data.dims or "zc" in data.dims):
+    if not ("ZG" in data.dims or "ZC" in data.dims):
         raise ValueError(
-            "Field is missing a 'zf' or 'zc' dimension in the field's metadata. "
+            "Field is missing a 'ZG' or 'ZC' dimension in the field's metadata. "
             "This attribute is required for xarray.DataArray objects."
         )
 

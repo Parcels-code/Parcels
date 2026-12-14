@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeGuard
 
 import numpy as np
 
@@ -92,7 +92,7 @@ def _infer_mesh_from_coordinates(x: xr.DataArray, y: xr.DataArray) -> TMesh:
     return SphericalMesh() if x_in_degrees else FlatMesh()
 
 
-def is_spherical(mesh: FlatMesh | SphericalMesh):
+def is_spherical(mesh: FlatMesh | SphericalMesh) -> TypeGuard[SphericalMesh]:
     if isinstance(mesh, SphericalMesh):
         return True
     return False

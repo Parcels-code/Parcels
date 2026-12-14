@@ -1,7 +1,10 @@
 """Handling of Errors and particle status codes"""
 
+import numpy as np
+
 __all__ = [
     "AllParcelsErrorCodes",
+    "CalendarError",
     "FieldOutOfBoundError",
     "FieldSamplingError",
     "KernelError",
@@ -84,6 +87,10 @@ def _raise_grid_searching_error(z, y, x):
     raise GridSearchingError(f"Grid searching failed at (z={z}, y={y}, x={x})")
 
 
+class CalendarError(ValueError):
+    """Exception raised when the calendar of a field is not compatible with the rest of the Fields. The user should ensure that they only add fields to a FieldSet that have compatible CFtime calendars."""
+
+
 class GeneralError(RuntimeError):
     """Utility error class to propagate general errors."""
 
@@ -102,7 +109,7 @@ class OutsideTimeInterval(RuntimeError):
         super().__init__(message)
 
 
-def _raise_outside_time_interval_error(time: float, field=None):
+def _raise_outside_time_interval_error(time: np.ndarray, field=None):
     raise OutsideTimeInterval(time, field)
 
 

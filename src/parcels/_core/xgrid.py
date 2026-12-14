@@ -1,7 +1,6 @@
-import warnings
 from collections.abc import Hashable, Sequence
 from functools import cached_property
-from typing import Literal, cast
+from typing import Any, Literal, cast, overload
 
 import numpy as np
 import numpy.typing as npt
@@ -10,21 +9,25 @@ from dask import is_dask_collection
 
 import parcels._sgrid as sgrid
 import parcels._typing as ptyping
+from parcels._chunk_cached_array import ChunkCachedArray
 from parcels._core.basegrid import BaseGrid
 from parcels._core.index_search import _search_1d_array, _search_1d_columns, _search_indices_curvilinear_2d
-from parcels._core.mesh import BaseMesh
-from parcels._core.warnings import FieldSetWarning
+from parcels._core.mesh import BaseMesh, is_spherical
 from parcels._sgrid.accessor import _get_dim_to_axis_mapping, get_dim_position
-from parcels.interpolators._xinterpolators import _get_offsets_dictionary
+from parcels.interpolators import VerticalCoordinateInterpolator, XVerticalCoordinateConstant, XVerticalCoordinateLinear
 
-_FIELD_DATA_ORDERING: Sequence[ptyping.XgcmAxisDirection] = "TZYX"
-_XGRID_AXES_ORDERING: Sequence[ptyping.XgridAxis] = "ZYX"
+_FIELD_DATA_ORDERING: tuple[ptyping.XgcmAxisDirection, ...] = ("T", "Z", "Y", "X")
+_XGRID_AXES_ORDERING: tuple[ptyping.XgridAxis, ...] = ("Z", "Y", "X")
 
 
 def get_cell_count_along_dim(ds: xr.Dataset, fnp: sgrid.FaceNodePadding) -> int:
-    if fnp.face in ds.dims:
-        return ds.sizes[fnp.face] - 1
-    return sgrid.get_n_faces(ds.sizes[fnp.node], fnp.padding) - 1
+    if fnp.node in ds.dims:
+        n_nodes = ds.sizes[fnp.node]
+    else:
+        n_nodes = sgrid.get_n_nodes(ds.sizes[fnp.face], fnp.padding)
+
+    # N nodes define N - 1 searchable intervals; a singleton axis still uses index 0.
+    return max(1, n_nodes - 1)
 
 
 def get_time(ds: xr.Dataset, time_dim: str) -> npt.NDArray:
@@ -35,15 +38,6 @@ def _get_xgrid_axes(metadata: sgrid.SGrid2DMetadata, ds_dims: set[str]) -> list[
     dim_to_axis = _get_dim_to_axis_mapping(metadata)
     present = {axis for dim, axis in dim_to_axis.items() if dim in ds_dims}
     return sorted(present, key=_XGRID_AXES_ORDERING.index)
-
-
-def _drop_field_data(ds: xr.Dataset) -> xr.Dataset:
-    """
-    Removes DataArrays from the dataset that are associated with field data so that
-    when passed to the XGCM grid, the object only functions as an in memory representation
-    of the grid.
-    """
-    return ds.drop_vars(set(ds.data_vars) - {"grid"})  # don't drop sgrid metadata
 
 
 def assert_all_field_dims_have_axis(da: xr.DataArray, metadata: sgrid.SGrid2DMetadata) -> None:
@@ -60,6 +54,7 @@ def assert_all_field_dims_have_axis(da: xr.DataArray, metadata: sgrid.SGrid2DMet
 
     seen_axes: dict[str, str] = {}
     for ax, dim_name in ax_dims:
+        assert ax is not None
         if ax in seen_axes:
             raise ValueError(
                 f"Two dimensions ({dim_name!r} and {seen_axes[ax]!r}) provide values in the axis direction {ax!r}. "
@@ -129,6 +124,7 @@ class XGrid(BaseGrid):
         self._ds = model_data
         self.mesh = mesh
         self._spatialhash = None
+        self._z_interp_method: VerticalCoordinateInterpolator | None = None
         ds = model_data
 
         axes = self.axes
@@ -144,47 +140,80 @@ class XGrid(BaseGrid):
             ds = ds.set_coords([x_coordinate_name, y_coordinate_name])
             assert_valid_lat_lon(ds[y_coordinate_name], ds[x_coordinate_name], self.sgrid_metadata)
 
-        if "Z" in axes:
-            depth = ds["depth"]
-            if depth.ndim not in (1, 4):
-                raise ValueError(f"depth must be a 1D or 4D array of vertical coordinates, got {depth.ndim}D")
-            if depth.ndim == 4:
-                assert self.sgrid_metadata.vertical_dimensions is not None
-                vertical_dim = self.sgrid_metadata.vertical_dimensions[0].node
-                fnp_x, fnp_y = self.sgrid_metadata.face_dimensions
-                expected_dims = ("time", vertical_dim, fnp_y.face, fnp_x.face)
-                if depth.dims != expected_dims:
-                    raise ValueError(f"A 4D depth must have dims {expected_dims}, got {depth.dims}")
-                warnings.warn(
-                    "Time-varying (4D) z coordinates are experimental and may cause significant memory overhead that "
-                    f"leads to OOM errors. This z coordinate has sizes {dict(depth.sizes)} ({depth.nbytes / 1e9:.3g} GB). "
-                    f"Assumptions: z has dims {expected_dims}, i.e. it is "
-                    f"defined at the layer interfaces on the cell centres, and is strictly increasing along "
-                    f"{vertical_dim!r}; each particle uses the z column at the centre of its grid cell, so z is constant "
-                    "within a cell and jumps between cells, it is linearly interpolated in time between z snapshots.",
-                    FieldSetWarning,
-                    stacklevel=5,
-                )
-            else:
-                assert_valid_depth(depth)
-
         self._ds = ds
+
+        if "Z" in axes:
+            if "vertical_dimensions_dim1" in ds:
+                self._z_coord = ds["vertical_dimensions_dim1"]
+            elif "ZG" in ds:
+                self._z_coord = ds["ZG"]
+            else:
+                raise ValueError(
+                    "No vertical coordinate found in the dataset. Expected 'vertical_dimensions_dim1' or 'ZG'."
+                )
+
+            if self._z_coord.ndim not in (1, 4):
+                raise ValueError(f"ZG must be a 1D or 4D array of vertical coordinates, got {self._z_coord.ndim}D")
+            if self._z_coord.ndim == 4:
+                self._init_time_varying_z()
+            else:
+                assert_valid_z(self._z_coord)
+
+    def _init_time_varying_z(self) -> None:
+        """Checks the dims of a time-varying (4D) ZG and assigns its default z_interp_method."""
+        assert self.sgrid_metadata.vertical_dimensions is not None
+        vertical_dim = self.sgrid_metadata.vertical_dimensions[0].node
+
+        fnp_x, fnp_y = self.sgrid_metadata.face_dimensions
+        face_registered_dims = ("time", vertical_dim, fnp_y.face, fnp_x.face)
+        node_registered_dims = ("time", vertical_dim, fnp_y.node, fnp_x.node)
+
+        if set(self.z.dims) not in (set(face_registered_dims), set(node_registered_dims)):
+            raise ValueError(
+                f"A 4D ZG must have dims {face_registered_dims} (cell centres) or {node_registered_dims} "
+                f"(cell corners), in any order, got {self.z.dims}"
+            )
+
+        self._z_coord = _transpose_xfield_data_to_tzyx(self.z, self.sgrid_metadata)
+
+        if is_dask_collection(self._z_coord.data):
+            self._z_coord.variable._data = cast(
+                Any,
+                ChunkCachedArray(self._z_coord.data, max_cache_bytes=600_000_000),
+            )
+
+        self.z_interp_method = XVerticalCoordinateLinear()
 
     # def __repr__(self):
     #     return xgrid_repr(self)
 
     @property
     def axes(self) -> list[ptyping.XgridAxis]:
-        return _get_xgrid_axes(self.sgrid_metadata, set(self._ds.dims))
+        return _get_xgrid_axes(self.sgrid_metadata, {str(dim) for dim in self._ds.dims})
+
+    @property
+    def z_interp_method(self) -> VerticalCoordinateInterpolator | None:
+        """The ``VerticalCoordinateInterpolator`` used during the particle search to build each particle's z column.
+        Unlike a field's ``interp_method``, it is shared by every field on this grid.
+        """
+        return self._z_interp_method
+
+    @z_interp_method.setter
+    def z_interp_method(self, value: VerticalCoordinateInterpolator):
+        if not isinstance(value, VerticalCoordinateInterpolator):
+            raise ValueError(f"z_interp_method must be a `VerticalCoordinateInterpolator` object. Got {type(value)=!r}")
+        if self.z.ndim != 4:
+            raise ValueError("z_interp_method can only be set on a grid with a time-varying (4D) z")
+        fnp_x, fnp_y = self.sgrid_metadata.face_dimensions
+        cell_centre_dims = (fnp_y.face, fnp_x.face)
+        if isinstance(value, XVerticalCoordinateConstant) and self.z.dims[-2:] != cell_centre_dims:
+            raise ValueError(
+                f"XVerticalCoordinateConstant needs ZC on the cell centres {cell_centre_dims}, got dims {self.z.dims}"
+            )
+        self._z_interp_method = value
 
     @property
     def lon(self):
-        """
-        Notes
-        -----
-        Included for compatibility with v3 codebase. May be removed in future.
-        TODO v4: Evaluate
-        """
         if "X" not in self.axes:
             return np.zeros(1)
         x_coordinate_name = self.sgrid_metadata.node_coordinates[0]
@@ -195,12 +224,6 @@ class XGrid(BaseGrid):
 
     @property
     def lat(self):
-        """
-        Notes
-        -----
-        Included for compatibility with v3 codebase. May be removed in future.
-        TODO v4: Evaluate
-        """
         if "Y" not in self.axes:
             return np.zeros(1)
         y_coordinate_name = self.sgrid_metadata.node_coordinates[1]
@@ -210,16 +233,20 @@ class XGrid(BaseGrid):
         return self._ds[y_coordinate_name].values
 
     @property
-    def depth(self):
-        """
-        Notes
-        -----
-        Included for compatibility with v3 codebase. May be removed in future.
-        TODO v4: Evaluate
-        """
+    def z(self):
         if "Z" not in self.axes:
             return np.zeros(1)
-        return self._ds["depth"].values
+        # Only load 1D z for dask-backed datasets
+        if self._z_coord.ndim == 1 and is_dask_collection(self._z_coord.data):
+            self._z_coord.load()
+        return self._z_coord
+
+    @property
+    def depth_positive_direction(self) -> str:
+        """Direction of positive vertical coordinates."""
+        if "Z" not in self.axes:
+            return "up"
+        return self.z.attrs["positive"]
 
     @property
     def _datetimes(self):
@@ -234,7 +261,7 @@ class XGrid(BaseGrid):
     @property
     def deg2m(self) -> float:
         """Metres per degree of arc for this grid's mesh."""
-        if self.mesh.is_spherical():
+        if is_spherical(self.mesh):
             return self.mesh.deg2m
         return 1.0
 
@@ -250,7 +277,19 @@ class XGrid(BaseGrid):
     def zdim(self) -> int:
         return self.get_axis_dim("Z")
 
-    def get_axis_dim(self, axis: ptyping.XgridAxis) -> int:
+    @overload
+    def get_axis_dim(self, axis: Literal["X"]) -> int: ...
+
+    @overload
+    def get_axis_dim(self, axis: Literal["Y"]) -> int: ...
+
+    @overload
+    def get_axis_dim(self, axis: Literal["Z"]) -> int: ...
+
+    @overload
+    def get_axis_dim(self, axis: str) -> int: ...
+
+    def get_axis_dim(self, axis: str) -> int:
         if axis not in self.axes:
             raise ValueError(f"Axis {axis!r} is not part of this grid. Available axes: {self.axes}")
 
@@ -297,14 +336,16 @@ class XGrid(BaseGrid):
         ...     "Y": {"index": np.array([10]), "bcoord": np.array([0.25])},
         ...     "Z": {"index": np.array([3]), "bcoord": np.array([0.75])},
         ... }
-        >>> dims = ["time", "depth", "YC", "XC"]
+        >>> dims = ["time", "ZG", "YC", "XC"]
         >>> grid.localise(position, dims)
-        {'depth': {'index': array([3]), 'bcoord': array([0.75])}, 'YC': {'index': array([9]), 'bcoord': array([0.75])}, 'XC': {'index': array([5]), 'bcoord': array([0.01])}}
+        {'ZG': {'index': array([3]), 'bcoord': array([0.75])}, 'YC': {'index': array([9]), 'bcoord': array([0.75])}, 'XC': {'index': array([5]), 'bcoord': array([0.01])}}
         """
         dim_to_axis = _get_dim_to_axis_mapping(self.sgrid_metadata)
         axis_to_var = {dim_to_axis[dim]: dim for dim in dims if dim in dim_to_axis}
         var_positions = {
-            axis: get_dim_position(self.sgrid_metadata, dim) for axis, dim in axis_to_var.items() if axis != "T"
+            axis: get_dim_position(self.sgrid_metadata, dim)
+            for axis, dim in axis_to_var.items()
+            if axis in ("X", "Y", "Z")
         }
         return {
             axis_to_var[axis]: _convert_center_pos_to_fpoint(
@@ -317,58 +358,42 @@ class XGrid(BaseGrid):
             if axis in axis_to_var
         }
 
-    @property
-    def _z4d(self) -> Literal[0, 1]:
-        """
-        Notes
-        -----
-        Included for compatibility with v3 codebase. May be removed in future.
-        TODO v4: Evaluate
-        """
-        return 1 if self.depth.shape == 4 else 0
-
-    @property
-    def zonal_periodic(self): ...  # ? hmmm, from v3, do we still need this?
-
-    @property
-    def _gtype(self):
-        """This class is created *purely* for compatibility with v3 code and will be removed
-        or changed in future.
-
-        TODO: Remove
-        """
-        from parcels._core.basegrid import GridType
-
-        if len(self.lon.shape) <= 1:
-            if self.depth is None or len(self.depth.shape) <= 1:
-                return GridType.RectilinearZGrid
-            else:
-                return GridType.RectilinearSGrid
-        else:
-            if self.depth is None or len(self.depth.shape) <= 1:
-                return GridType.CurvilinearZGrid
-            else:
-                return GridType.CurvilinearSGrid
-
-    def search(self, z, y, x, ei=None, ti=None, tau=None):
+    def search(
+        self,
+        z: np.ndarray,
+        y: np.ndarray,
+        x: np.ndarray,
+        ei: np.ndarray | None = None,
+        ti: np.ndarray | None = None,
+        tau: np.ndarray | None = None,
+    ) -> dict[str, dict[str, np.ndarray]]:
         ds = self._ds
+        x_coordinates: xr.DataArray | None = None
+        y_coordinates: xr.DataArray | None = None
         if self.sgrid_metadata.node_coordinates is not None:
             x_coordinate_name, y_coordinate_name = self.sgrid_metadata.node_coordinates
             x_coordinates = ds[x_coordinate_name]
             y_coordinates = ds[y_coordinate_name]
 
+        yi: np.ndarray | None
+        xi: np.ndarray | None
+        eta: np.ndarray
+        xsi: np.ndarray
         if "X" not in self.axes or x_coordinates is None or x_coordinates.ndim == 1:
             if "Y" in self.axes:
+                assert y_coordinates is not None
                 yi, eta = _search_1d_array(y_coordinates.values, y)
             else:
                 yi, eta = np.zeros(y.shape, dtype=int), np.zeros(y.shape, dtype=float)
 
             if "X" in self.axes:
+                assert x_coordinates is not None
                 xi, xsi = _search_1d_array(x_coordinates.values, x)
             else:
                 xi, xsi = np.zeros(x.shape, dtype=int), np.zeros(x.shape, dtype=float)
         elif x_coordinates is not None and x_coordinates.ndim == 2:
-            yi, xi = None, None
+            yi = None
+            xi = None
             if ei is not None:
                 axis_indices = self.unravel_index(ei)
                 xi = axis_indices.get("X")
@@ -378,48 +403,50 @@ class XGrid(BaseGrid):
         else:
             raise NotImplementedError("Searching in >2D lon/lat arrays is not implemented yet.")
 
-        if "Z" in self.axes and ds.depth.ndim == 4:
-            zi, zeta = self._search_time_varying_depth(z, yi, xi, ti, tau)
+        if "Z" in self.axes and self.z.ndim == 4:
+            zi, zeta = self._search_time_varying_z(z, ti, tau, yi, eta, xi, xsi)
         elif "Z" in self.axes:
-            zi, zeta = _search_1d_array(ds.depth.values, z)
+            zi, zeta = _search_1d_array(self.z.values, z)
         else:
             zi, zeta = np.zeros(z.shape, dtype=int), np.zeros(z.shape, dtype=float)
 
+        assert yi is not None
+        assert xi is not None
         return {
             "Z": {"index": zi, "bcoord": zeta},
             "Y": {"index": yi, "bcoord": eta},
             "X": {"index": xi, "bcoord": xsi},
         }
 
-    def _search_time_varying_depth(self, z, yi, xi, ti, tau):
-        """Vertical search of each particle in the z column at the centre of its cell using temporal linear
-        interpolation between the snapshots ti and ti + 1.
-        """
+    def _search_time_varying_z(
+        self,
+        z: np.ndarray,
+        ti: np.ndarray | None,
+        tau: np.ndarray | None,
+        yi: np.ndarray | None,
+        eta: np.ndarray,
+        xi: np.ndarray | None,
+        xsi: np.ndarray,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Vertical search of each particle in the z column built by the grid's z_interp_method."""
+        assert yi is not None
+        assert xi is not None
         found = (yi >= 0) & (xi >= 0)
-        offsets = _get_offsets_dictionary(self)
-        yi_centre = yi[found] + offsets["Y"]
-        xi_centre = xi[found] + offsets["X"]
-
-        depth = self._ds["depth"]
-        fnp_x, fnp_y = self.sgrid_metadata.face_dimensions
-        cell_centres = {
-            fnp_y.face: xr.DataArray(yi_centre, dims="points"),
-            fnp_x.face: xr.DataArray(xi_centre, dims="points"),
+        ti_array = np.asarray(ti if ti is not None else 0)
+        tau_array = np.asarray(tau if tau is not None else 0.0)
+        grid_positions = {
+            "T": {
+                "index": np.broadcast_to(ti_array, yi.shape)[found],
+                "bcoord": np.broadcast_to(tau_array, yi.shape)[found],
+            },
+            "Y": {"index": yi[found], "bcoord": eta[found]},
+            "X": {"index": xi[found], "bcoord": xsi[found]},
         }
 
-        ti_found = np.broadcast_to(ti, yi.shape)[found]
-        columns_ti = depth.isel({"time": xr.DataArray(ti_found, dims="points"), **cell_centres})
-
-        if depth.sizes["time"] == 1:
-            cell_columns = columns_ti
-        else:
-            columns_tnext = depth.isel({"time": xr.DataArray(ti_found + 1, dims="points"), **cell_centres})
-            tau_found = xr.DataArray(np.broadcast_to(tau, yi.shape)[found], dims="points")
-            cell_columns = (1 - tau_found) * columns_ti + tau_found * columns_tnext
-
         # Particles outside the grid are given a NaN z column for vertical searching
-        columns = np.full((yi.size, cell_columns.shape[1]), np.nan)
-        columns[found] = cell_columns.values
+        columns = np.full((yi.size, self.z.shape[1]), np.nan)
+        assert self.z_interp_method is not None
+        columns[found] = self.z_interp_method.columns(grid_positions, self)
         zi, zeta = _search_1d_columns(columns, z)
 
         # Particles outside the grid are given a 0 vertical index and a NaN vertical barycentric coordinate
@@ -470,22 +497,14 @@ class XGrid(BaseGrid):
         for dim in dims:
             axis = dim_to_axis.get(str(dim))
             if axis in self.axes:
-                result[cast(ptyping.XgridAxis, axis)] = str(dim)
+                result[axis] = str(dim)
         return result
 
 
 def get_axis_from_dim_name(metadata: sgrid.SGrid2DMetadata, dim: Hashable) -> ptyping.XgcmAxisDirection | None:
     """For a given dimension name in a grid, returns the direction axis it is on."""
     dim_to_axis = _get_dim_to_axis_mapping(metadata) | {"time": "T"}
-    return dim_to_axis.get(str(dim))
-
-
-def get_xgcm_position_from_dim_name(metadata: sgrid.SGrid2DMetadata, dim: str) -> ptyping.GridPosition | None:
-    """For a given dimension, returns the GridPosition of the variable in the grid."""
-    try:
-        return get_dim_position(metadata, dim)
-    except ValueError:
-        return None
+    return cast(ptyping.XgcmAxisDirection | None, dim_to_axis.get(str(dim)))
 
 
 def assert_all_dimensions_correspond_with_axis(da: xr.DataArray, metadata: sgrid.SGrid2DMetadata) -> None:
@@ -495,37 +514,6 @@ def assert_all_dimensions_correspond_with_axis(da: xr.DataArray, metadata: sgrid
             raise ValueError(
                 f"Dimension {dim!r} for DataArray {da.name!r} with dims {da.dims} is not associated with a direction on the provided grid."
             )
-
-
-def assert_valid_field_array(da: xr.DataArray, metadata: sgrid.SGrid2DMetadata):
-    """
-    Asserts that for a data array:
-    - All dimensions are associated with a direction on the grid
-    - These directions are T, Z, Y, X and the array is ordered as T, Z, Y, X
-    """
-    dim_to_axis = _get_dim_to_axis_mapping(metadata) | {"time": "T"}
-
-    for dim in da.dims:
-        if dim not in dim_to_axis:
-            raise ValueError(
-                f"Dimension {dim!r} for DataArray {da.name!r} with dims {da.dims} is not associated with a direction on the provided grid."
-            )
-
-    dim_to_axis_for_da = {dim: dim_to_axis[dim] for dim in da.dims}
-    dim_to_axis_for_da = cast(dict[Hashable, ptyping.XgcmAxisDirection], dim_to_axis_for_da)
-
-    # Assert all dimensions are present
-    if set(dim_to_axis_for_da.values()) != {"T", "Z", "Y", "X"}:
-        raise ValueError(
-            f"DataArray {da.name!r} with dims {da.dims} has directions {tuple(dim_to_axis_for_da.values())}."
-            "Expected directions of 'T', 'Z', 'Y', and 'X'."
-        )
-
-    # Assert order is t, z, y, x
-    if list(dim_to_axis_for_da.values()) != ["T", "Z", "Y", "X"]:
-        raise ValueError(
-            f"Dimension order for array {da.name!r} is not valid. Got {tuple(dim_to_axis_for_da.keys())} with associated directions of {tuple(dim_to_axis_for_da.values())}.  Expected directions of ('T', 'Z', 'Y', 'X'). Transpose your array accordingly."
-        )
 
 
 def assert_valid_lat_lon(da_lat, da_lon, metadata: sgrid.SGrid2DMetadata):
@@ -597,11 +585,11 @@ def assert_valid_lat_lon(da_lat, da_lon, metadata: sgrid.SGrid2DMetadata):
             )
 
 
-def assert_valid_depth(da_depth):
-    if not np.all(np.diff(da_depth.values) > 0):
+def assert_valid_z(da_z):
+    if not np.all(np.diff(da_z.values) > 0):
         raise ValueError(
-            f"Depth DataArray {da_depth.name!r} with dims {da_depth.dims} must be strictly increasing. "
-            f'HINT: you may be able to use ds.reindex to flip depth - e.g., ds = ds.reindex({da_depth.name}=ds["{da_depth.name}"][::-1])'
+            f"ZG DataArray {da_z.name!r} with dims {da_z.dims} must be strictly increasing. "
+            f'HINT: you may be able to use ds.reindex to flip z - e.g., ds = ds.reindex({da_z.name}=ds["{da_z.name}"][::-1])'
         )
 
 

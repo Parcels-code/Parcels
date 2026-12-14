@@ -48,6 +48,8 @@ extensions = [
     "sphinxext.rediraffe",
 ]
 
+sd_card_legacy_separators = False
+
 # Add any paths that contain templates here, relative to this directory.
 templates_path = ["_templates"]
 
@@ -111,13 +113,14 @@ rediraffe_redirects = {
     "user_guide/examples/tutorial_interpolation.ipynb": "user_guide/interpolation_tutorial.ipynb",
     "user_guide/examples/tutorial_manipulating_field_data.ipynb": "user_guide/fieldsets_manipulating_field_data.ipynb",
     "user_guide/examples/tutorial_mitgcm.ipynb": "user_guide/convert_mitgcm.ipynb",
-    "user_guide/examples/tutorial_mom6.ipynb": "user_guide/convert_mom6.ipynb",
+    "user_guide/examples/tutorial_mom6.ipynb": "user_guide/convert_mom.ipynb",
+    "user_guide/convert_mom6.ipynb": "user_guide/convert_mom.ipynb",
     "user_guide/examples/tutorial_nemo.ipynb": "user_guide/convert_nemo.ipynb",
     "user_guide/examples/tutorial_nestedgrids.ipynb": "user_guide/fieldsets_nestedgrids.ipynb",
     "user_guide/examples/tutorial_peninsula_AvsCgrid.ipynb": "user_guide/interpolation_peninsula_AvsCgrid.ipynb",
     "user_guide/examples/tutorial_sampling.ipynb": "user_guide/kernels_sampling.ipynb",
     "user_guide/examples/tutorial_schism.ipynb": "user_guide/convert_schism.ipynb",
-    "user_guide/examples/tutorial_sigma_coordinates.ipynb": "user_guide/fieldsets_sigma_coordinates.ipynb",
+    "user_guide/examples/tutorial_sigma_coordinates.ipynb": "user_guide/fieldsets_time_varying_z_coordinates.ipynb",
     "user_guide/examples/tutorial_statuscodes.md": "user_guide/kernels_statuscodes.ipynb",
     "user_guide/examples/tutorial_stuck_particles.ipynb": "user_guide/interpolation_stuck_particles.ipynb",
     "user_guide/examples/tutorial_unstuck_Agrid.ipynb": "user_guide/interpolation_unstuck_Agrid.ipynb",
@@ -232,6 +235,7 @@ numpydoc_class_members_toctree = False  # https://stackoverflow.com/a/73294408
 # so a file named "default.css" will overwrite the builtin "default.css".
 html_static_path = ["_static"]
 html_css_files = ["custom.css"]
+html_js_files = ["custom.js"]
 html_theme_options = {
     "logo": {
         "alt_text": "Parcels - Home",

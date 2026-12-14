@@ -221,6 +221,14 @@ Use <code>FieldSet.add_context</code> to add a context variable to the FieldSet
 </div>
 <hr class="migration-divider" />
 
+<div class="migration-bubble migration-change">
+<code>Field.grid.depth</code> has been renamed to <code>Field.grid.z</code>
+</div>
+<div class="migration-bubble migration-how">
+Access the vertical coordinate using <code>Field.grid.z</code> instead of <code>Field.grid.depth</code>
+</div>
+<hr class="migration-divider" />
+
 </div>
 
 ## Particle
@@ -308,14 +316,6 @@ Read the output with <code>polars.read_parquet()</code> or (to automatically han
 </div>
 <div class="migration-bubble migration-how">
 Use <code>ParticleFile(...)</code> instead of <code>pset.ParticleFile(...)</code>
-</div>
-<hr class="migration-divider" />
-
-<div class="migration-bubble migration-change">
-<code>ParticleFile</code> errors out if there's existing output
-</div>
-<div class="migration-bubble migration-how">
-Remove the existing output file or add <code>mode="w"</code> to overwrite
 </div>
 <hr class="migration-divider" />
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 import numpy as np
 import xarray as xr
@@ -11,10 +11,10 @@ from dask import is_dask_collection
 import parcels._core.utils.interpolation as i_u
 import parcels._sgrid as sgrid
 import parcels._typing as ptyping
-from parcels.interpolators._base import ScalarInterpolator, VectorInterpolator
+from parcels._sgrid.accessor import get_dim_position
+from parcels.interpolators._base import ScalarInterpolator, VectorInterpolator, VerticalCoordinateInterpolator
 
 if TYPE_CHECKING:
-    from parcels._core._windowed_array import WindowedArray
     from parcels._core.field import Field, VectorField
     from parcels._core.xgrid import XGrid
 
@@ -23,7 +23,7 @@ _CORNER_AXES: tuple[ptyping.XgcmAxisDirection, ...] = ("T", "Z", "Y", "X")
 
 
 def _gather_corners(
-    data: xr.DataArray | WindowedArray,
+    data: xr.DataArray,
     axis_dim: dict[ptyping.XgridAxis, str],
     levels: dict[ptyping.XgcmAxisDirection, tuple[np.ndarray, ...]],
     npart: int,
@@ -37,7 +37,7 @@ def _gather_corners(
 
     Parameters
     ----------
-    data : xr.DataArray or WindowedArray
+    data : xr.DataArray
         Field data, with dimensions ordered ``(time, Z, Y, X)``.
     axis_dim : dict
         Maps ``"X"``, ``"Y"`` and ``"Z"`` to dimension names. The ``"T"``
@@ -76,7 +76,7 @@ def _gather_corners(
 
 
 def _get_corner_data_Agrid(
-    data: xr.DataArray | WindowedArray,
+    data: xr.DataArray,
     ti: np.ndarray,
     zi: np.ndarray,
     yi: np.ndarray,
@@ -97,9 +97,10 @@ def _get_corner_data_Agrid(
 
 
 def _get_offsets_dictionary(grid: XGrid) -> dict[ptyping.CfAxisSpatial, Literal[1, 0]]:
-    offsets = {}
+    offsets: dict[ptyping.CfAxisSpatial, Literal[1, 0]] = {}
     metadata = grid.sgrid_metadata
-    for fnp, axis in zip(metadata.face_dimensions, ["X", "Y"], strict=False):
+    horizontal_axes: tuple[ptyping.CfAxisSpatial, ...] = ("X", "Y")
+    for fnp, axis in zip(metadata.face_dimensions, horizontal_axes, strict=False):
         offsets[axis] = 1 if (fnp.padding == sgrid.Padding.LOW or fnp.padding == sgrid.Padding.BOTH) else 0
     if metadata.vertical_dimensions is not None:
         fnp_z = metadata.vertical_dimensions[0]
@@ -115,7 +116,7 @@ class XLinear(ScalarInterpolator):
     def interp(
         self,
         particle_positions: dict[str, float | np.ndarray],
-        grid_positions: dict[ptyping.XgridAxis, dict[str, int | float | np.ndarray]],
+        grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]],
         field: Field,
     ):
         """Trilinear interpolation on a regular grid."""
@@ -159,7 +160,7 @@ class XConstantField(ScalarInterpolator):
     def interp(
         self,
         particle_positions: dict[str, float | np.ndarray],
-        grid_positions: dict[ptyping.XgridAxis, dict[str, int | float | np.ndarray]],
+        grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]],
         field: Field,
     ):
         """Returning the single value of a Constant Field (with a size=(1,1,1,1) array)"""
@@ -172,7 +173,7 @@ class XLinear_Velocity(VectorInterpolator):  # noqa:  N801
     def interp(
         self,
         particle_positions: dict[str, float | np.ndarray],
-        grid_positions: dict[ptyping.XgridAxis, dict[str, int | float | np.ndarray]],
+        grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]],
         vectorfield: VectorField,
     ):
         """Trilinear interpolation on a regular grid for VectorFields of velocity."""
@@ -200,7 +201,7 @@ class CGrid_Velocity(VectorInterpolator):  # noqa:  N801
     def interp(
         self,
         particle_positions: dict[str, float | np.ndarray],
-        grid_positions: dict[ptyping.XgridAxis, dict[str, int | float | np.ndarray]],
+        grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]],
         vectorfield: VectorField,
     ):
         """
@@ -217,7 +218,6 @@ class CGrid_Velocity(VectorInterpolator):  # noqa:  N801
         V = vectorfield.V.data
         grid = vectorfield.grid
         offsets = _get_offsets_dictionary(grid)
-        tdim, zdim, ydim, xdim = U.shape[0], U.shape[1], U.shape[2], U.shape[3]
         lenT = 2 if np.any(tau > 0) else 1
 
         if grid.lon.ndim == 1:
@@ -232,20 +232,44 @@ class CGrid_Velocity(VectorInterpolator):  # noqa:  N801
             px[1:] = np.where(px[1:] - px[0] > 180, px[1:] - 360, px[1:])
             px[1:] = np.where(-px[1:] + px[0] > 180, px[1:] + 360, px[1:])
         c1 = i_u._geodetic_distance(
-            py[0], py[1], px[0], px[1], grid.mesh, np.einsum("ij,ji->i", i_u.phi2D_lin(0.0, xsi), py), grid.deg2m
+            py[0],
+            py[1],
+            px[0],
+            px[1],
+            grid.mesh,
+            np.einsum("ij,ji->i", i_u.phi2D_lin(np.zeros_like(xsi), xsi), py),
+            grid.deg2m,
         )
         c2 = i_u._geodetic_distance(
-            py[1], py[2], px[1], px[2], grid.mesh, np.einsum("ij,ji->i", i_u.phi2D_lin(eta, 1.0), py), grid.deg2m
+            py[1],
+            py[2],
+            px[1],
+            px[2],
+            grid.mesh,
+            np.einsum("ij,ji->i", i_u.phi2D_lin(eta, np.ones_like(eta)), py),
+            grid.deg2m,
         )
         c3 = i_u._geodetic_distance(
-            py[2], py[3], px[2], px[3], grid.mesh, np.einsum("ij,ji->i", i_u.phi2D_lin(1.0, xsi), py), grid.deg2m
+            py[2],
+            py[3],
+            px[2],
+            px[3],
+            grid.mesh,
+            np.einsum("ij,ji->i", i_u.phi2D_lin(np.ones_like(xsi), xsi), py),
+            grid.deg2m,
         )
         c4 = i_u._geodetic_distance(
-            py[3], py[0], px[3], px[0], grid.mesh, np.einsum("ij,ji->i", i_u.phi2D_lin(eta, 0.0), py), grid.deg2m
+            py[3],
+            py[0],
+            px[3],
+            px[0],
+            grid.mesh,
+            np.einsum("ij,ji->i", i_u.phi2D_lin(eta, np.zeros_like(eta)), py),
+            grid.deg2m,
         )
 
         npart = len(xsi)
-        t_levels = (ti,) if lenT == 1 else (ti, np.clip(ti + 1, 0, tdim - 1))
+        t_levels = (ti,) if lenT == 1 else (ti, np.clip(ti + 1, 0, U.shape[0] - 1))
 
         def _compute_corner_data(data, y_levels, x_levels, z_levels=None) -> np.ndarray:
             """Gather the two bracketing face values and reduce over time if needed.
@@ -253,7 +277,7 @@ class CGrid_Velocity(VectorInterpolator):  # noqa:  N801
             Exactly one of the Z, Y and X axes contributes the two corners. The
             other two contribute a single level each.
             """
-            levels = {
+            levels: dict[ptyping.XgcmAxisDirection, tuple[np.ndarray, ...]] = {
                 "T": t_levels,
                 "Z": z_levels if z_levels is not None else (zi,),
                 "Y": y_levels,
@@ -270,8 +294,8 @@ class CGrid_Velocity(VectorInterpolator):  # noqa:  N801
             return corner_data
 
         # Compute U velocity: the two corners are the X faces
-        yi_o = np.clip(yi + offsets["Y"], 0, ydim - 1)
-        xi_1 = np.clip(xi + 1, 0, xdim - 1)
+        yi_o = np.clip(yi + offsets["Y"], 0, U.shape[2] - 1)
+        xi_1 = np.clip(xi + 1, 0, U.shape[3] - 1)
         corner_data = _compute_corner_data(U, y_levels=(yi_o,), x_levels=(xi, xi_1))
 
         U0 = corner_data[0, :] * c4
@@ -279,8 +303,8 @@ class CGrid_Velocity(VectorInterpolator):  # noqa:  N801
         Uvel = (1 - xsi) * U0 + xsi * U1
 
         # Compute V velocity: the two corners are the Y faces
-        yi_1 = np.clip(yi + 1, 0, ydim - 1)
-        xi_o = np.clip(xi + offsets["X"], 0, xdim - 1)
+        yi_1 = np.clip(yi + 1, 0, V.shape[2] - 1)
+        xi_o = np.clip(xi + offsets["X"], 0, V.shape[3] - 1)
         corner_data = _compute_corner_data(V, y_levels=(yi, yi_1), x_levels=(xi_o,))
 
         V0 = corner_data[0, :] * c1
@@ -317,13 +341,100 @@ class CGrid_Velocity(VectorInterpolator):  # noqa:  N801
             W = vectorfield.W.data
 
             # Compute W velocity: the two corners are the Z faces
-            yi_o = np.clip(yi + offsets["Y"], 0, ydim - 1)
-            xi_o = np.clip(xi + offsets["X"], 0, xdim - 1)
-            zi_0 = np.clip(zi + offsets["Z"], 0, zdim - 1)
-            zi_1 = np.clip(zi + offsets["Z"] + 1, 0, zdim - 1)
+            yi_o = np.clip(yi + offsets["Y"], 0, W.shape[2] - 1)
+            xi_o = np.clip(xi + offsets["X"], 0, W.shape[3] - 1)
+            zi_0 = np.clip(zi + offsets["Z"], 0, W.shape[1] - 1)
+            zi_1 = np.clip(zi + offsets["Z"] + 1, 0, W.shape[1] - 1)
             corner_data = _compute_corner_data(W, y_levels=(yi_o,), x_levels=(xi_o,), z_levels=(zi_0, zi_1))
 
             w = corner_data[0, :] * (1 - zeta) + corner_data[1, :] * zeta
+            if is_dask_collection(w):
+                w = w.compute()
+        else:
+            w = np.zeros_like(u)
+
+        return (u, v, w)
+
+
+class BGrid_Velocity(VectorInterpolator):  # noqa:  N801
+    """
+    Interpolation kernel for velocity fields on a B-Grid (e.g., MOM5).
+    Following Delandmeter and Van Sebille (2019), the horizontal velocities U and V, which are on the corners of
+    the cells, are interpolated bilinearly in the horizontal, using their values at the vertical level of the cell
+    (so they don't change with depth within a cell). The vertical velocity W, which is on the tops and bottoms of the
+    cells, is interpolated linearly in the vertical (so it doesn't change in the horizontal within a cell).
+    """
+
+    def interp(
+        self,
+        particle_positions: dict[str, float | np.ndarray],
+        grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]],
+        vectorfield: VectorField,
+    ):
+        """Interpolation kernel for velocity fields on a B-Grid."""
+        xi, xsi = grid_positions["X"]["index"], grid_positions["X"]["bcoord"]
+        yi, eta = grid_positions["Y"]["index"], grid_positions["Y"]["bcoord"]
+        zi, zeta = grid_positions["Z"]["index"], grid_positions["Z"]["bcoord"]
+        ti, tau = grid_positions["T"]["index"], grid_positions["T"]["bcoord"]
+
+        grid = vectorfield.grid
+        offsets = _get_offsets_dictionary(grid)
+        lenT = 2 if np.any(tau > 0) else 1
+        npart = len(xsi)
+
+        def _gather(data, level_spec):
+            """Gather the corners of the given levels, and interpolate linearly in time.
+
+            Returns an array with shape (Z, Y, X, npart), with the number of levels given along each axis.
+            """
+            levels: dict[ptyping.XgcmAxisDirection, tuple[np.ndarray, ...]] = {
+                "T": (ti,) if lenT == 1 else (ti, np.clip(ti + 1, 0, data.shape[0] - 1)),
+                **level_spec,
+            }
+            corner_data = _gather_corners(data, grid.get_axis_dim_mapping(data.dims), levels, npart)
+            if lenT == 2:
+                return corner_data[0] * (1 - tau) + corner_data[1] * tau
+            return corner_data[0]
+
+        def _horizontal_velocity(data):
+            """Bilinear between the four corners of the cell, at the vertical level of the cell."""
+            corner_data = _gather(
+                data,
+                {
+                    "Z": (np.clip(zi + offsets["Z"], 0, data.shape[1] - 1),),
+                    "Y": (yi, np.clip(yi + 1, 0, data.shape[2] - 1)),
+                    "X": (xi, np.clip(xi + 1, 0, data.shape[3] - 1)),
+                },
+            )  # shape (1, 2, 2, npart)
+            return (
+                (1 - xsi) * (1 - eta) * corner_data[0, 0, 0, :]
+                + xsi * (1 - eta) * corner_data[0, 0, 1, :]
+                + (1 - xsi) * eta * corner_data[0, 1, 0, :]
+                + xsi * eta * corner_data[0, 1, 1, :]
+            )
+
+        u = _horizontal_velocity(vectorfield.U.data)
+        v = _horizontal_velocity(vectorfield.V.data)
+        if is_dask_collection(u):
+            u = u.compute()
+            v = v.compute()
+
+        if grid.mesh.is_spherical():
+            u = u / (grid.deg2m * np.cos(np.deg2rad(particle_positions["y"])))
+            v = v / grid.deg2m
+
+        if vectorfield.W:
+            # W: linear between the top and the bottom of the cell, at the centre of the cell in the horizontal
+            W = vectorfield.W.data
+            corner_data = _gather(
+                W,
+                {
+                    "Z": (zi, np.clip(zi + 1, 0, W.shape[1] - 1)),
+                    "Y": (np.clip(yi + offsets["Y"], 0, W.shape[2] - 1),),
+                    "X": (np.clip(xi + offsets["X"], 0, W.shape[3] - 1),),
+                },
+            )  # shape (2, 1, 1, npart)
+            w = (1 - zeta) * corner_data[0, 0, 0, :] + zeta * corner_data[1, 0, 0, :]
             if is_dask_collection(w):
                 w = w.compute()
         else:
@@ -342,7 +453,7 @@ class CGrid_Tracer(ScalarInterpolator):  # noqa:  N801
     def interp(
         self,
         particle_positions: dict[str, float | np.ndarray],
-        grid_positions: dict[ptyping.XgridAxis, dict[str, int | float | np.ndarray]],
+        grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]],
         field: Field,
     ):
         """Interpolation kernel for tracer fields on a C-Grid.
@@ -367,7 +478,7 @@ class CGrid_Tracer(ScalarInterpolator):  # noqa:  N801
         lenT = 2 if np.any(tau > 0) else 1
         npart = len(xi)
 
-        levels = {
+        levels: dict[ptyping.XgcmAxisDirection, tuple[np.ndarray, ...]] = {
             "T": (ti,) if lenT == 1 else (ti, np.clip(ti + 1, 0, data.shape[0] - 1)),
             "Z": (zi,),
             "Y": (yi,),
@@ -380,15 +491,17 @@ class CGrid_Tracer(ScalarInterpolator):  # noqa:  N801
         else:
             value = value[0, :]
 
-        return value.compute() if is_dask_collection(value) else value
+        if is_dask_collection(value):
+            value = cast(Any, value).compute()
+        return cast(np.ndarray, value)
 
 
 def _Spatialslip(
     particle_positions: dict[str, float | np.ndarray],
-    grid_positions: dict[ptyping.XgridAxis, dict[str, int | float | np.ndarray]],
+    grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]],
     vectorfield: VectorField,
-    a: np.float32,
-    b: np.float32,
+    a: float,
+    b: float,
 ):
     """Helper function for spatial boundary condition interpolation for velocity fields."""
     xi, xsi = grid_positions["X"]["index"], grid_positions["X"]["bcoord"]
@@ -506,7 +619,7 @@ class XFreeslip(VectorInterpolator):
     def interp(
         self,
         particle_positions: dict[str, float | np.ndarray],
-        grid_positions: dict[ptyping.XgridAxis, dict[str, int | float | np.ndarray]],
+        grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]],
         vectorfield: VectorField,
     ):
         """Free-slip boundary condition interpolation for velocity fields."""
@@ -519,7 +632,7 @@ class XPartialslip(VectorInterpolator):
     def interp(
         self,
         particle_positions: dict[str, float | np.ndarray],
-        grid_positions: dict[ptyping.XgridAxis, dict[str, int | float | np.ndarray]],
+        grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]],
         vectorfield: VectorField,
     ):
         """Partial-slip boundary condition interpolation for velocity fields."""
@@ -535,7 +648,7 @@ class XNearest(ScalarInterpolator):
     def interp(
         self,
         particle_positions: dict[str, float | np.ndarray],
-        grid_positions: dict[ptyping.XgridAxis, dict[str, int | float | np.ndarray]],
+        grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]],
         field: Field,
     ):
         """
@@ -583,7 +696,7 @@ class XLinearInvdistLandTracer(ScalarInterpolator):
     def interp(
         self,
         particle_positions: dict[str, float | np.ndarray],
-        grid_positions: dict[ptyping.XgridAxis, dict[str, int | float | np.ndarray]],
+        grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]],
         field: Field,
     ):
         """Linear spatial interpolation on a regular grid, where points on land are not used."""
@@ -635,3 +748,82 @@ class XLinearInvdistLandTracer(ScalarInterpolator):
                 values[exact_particles] = exact_vals[exact_particles]
 
         return values.compute() if is_dask_collection(values) else values
+
+
+class XVerticalCoordinateConstant(VerticalCoordinateInterpolator):
+    """Piecewise constant over the grid cell (face registered z), linear in time.
+
+    Each particle uses the z column at the centre of its cell, so z is discontinuous between cells.
+    """
+
+    def columns(
+        self, grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]], grid: XGrid
+    ) -> np.ndarray:
+        # Search indices are cells (indexed by their lower node). Point each particle exactly (bcoord 0) at its cell's
+        # face, so XNearest picks that single column.
+        offsets = _get_offsets_dictionary(grid)
+        yi, xi = grid_positions["Y"]["index"], grid_positions["X"]["index"]
+        cell_centre_positions = {
+            "T": grid_positions["T"],
+            "Y": {"index": yi + offsets["Y"], "bcoord": np.zeros(np.shape(yi))},
+            "X": {"index": xi + offsets["X"], "bcoord": np.zeros(np.shape(xi))},
+        }
+        return self._columns_from_scalar(XNearest(), cell_centre_positions, grid)
+
+
+def _position_between_cell_centres(face_index: np.ndarray, bcoord: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Moves an index/barycentric coordinate combination back by half a cell in index space.
+
+    The grid search gives positions relative to the nodes, but face registered data lives at the cell centres, half a
+    cell further along. Shifting back by half a cell gives the position relative to the cell centres, so node based
+    interpolators (e.g. XLinear) can interpolate face registered data. Positions before the first cell centre are
+    clamped onto it. ``face_index`` is the particle's cell in face indices, i.e. the search index plus the padding
+    offset from ``_get_offsets_dictionary``.
+    """
+    upper_half = bcoord >= 0.5
+    lower_face = np.where(upper_half, face_index, face_index - 1)
+    centre_bcoord = np.where(upper_half, bcoord - 0.5, bcoord + 0.5)
+    below_first_centre = lower_face < 0
+    return np.where(below_first_centre, 0, lower_face), np.where(below_first_centre, 0.0, centre_bcoord)
+
+
+class XVerticalCoordinateLinear(VerticalCoordinateInterpolator):
+    """Bilinear between the surrounding z columns (face or node registered z), linear in time.
+
+    Node registered z is interpolated from the corners of the particle's cell. Face registered z is interpolated from
+    the four cell centres around the particle. Both are continuous in space. Beyond the outermost cell centres z is
+    constant.
+    """
+
+    def columns(
+        self, grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]], grid: XGrid
+    ) -> np.ndarray:
+        if get_dim_position(grid.sgrid_metadata, grid.z.dims[-1]) == "face":
+            offsets = _get_offsets_dictionary(grid)
+            yi, eta = _position_between_cell_centres(
+                grid_positions["Y"]["index"] + offsets["Y"], grid_positions["Y"]["bcoord"]
+            )
+            xi, xsi = _position_between_cell_centres(
+                grid_positions["X"]["index"] + offsets["X"], grid_positions["X"]["bcoord"]
+            )
+            grid_positions = {
+                "T": grid_positions["T"],
+                "Y": {"index": yi, "bcoord": eta},
+                "X": {"index": xi, "bcoord": xsi},
+            }
+        return self._columns_from_scalar(XLinear(), grid_positions, grid)
+
+
+class XVerticalCoordinateNearest(VerticalCoordinateInterpolator):
+    """Nearest z column (face or node registered z), linear in time.
+
+    For node registered z this is the nearest corner of the particle's cell. For face registered z the nearest cell
+    centre is the particle's own cell, so this is the same as XVerticalCoordinateConstant.
+    """
+
+    def columns(
+        self, grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]], grid: XGrid
+    ) -> np.ndarray:
+        if get_dim_position(grid.sgrid_metadata, grid.z.dims[-1]) == "face":
+            return XVerticalCoordinateConstant().columns(grid_positions, grid)
+        return self._columns_from_scalar(XNearest(), grid_positions, grid)

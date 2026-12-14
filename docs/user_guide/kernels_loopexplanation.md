@@ -87,8 +87,8 @@ fieldset = parcels.FieldSet.from_sgrid_conventions(
     }
 )
 
-# Convert the FieldSet to windowed arrays for better performance
-fieldset = fieldset.to_windowed_arrays()
+# Convert the FieldSet to chunk-cached arrays for better performance
+fieldset = fieldset.to_chunk_cached_arrays()
 ```
 
 Now we define a wind Kernel that uses a forward Euler method to apply the wind forcing. Note that we update the `particles.dx` and `particles.dy` variables, rather than `particles.x` and `particles.y` directly.

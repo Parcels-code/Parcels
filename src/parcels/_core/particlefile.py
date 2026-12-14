@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
-import pandas as pd
 import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -64,13 +63,17 @@ class ParticleFile:
         Compression algorithm to use for the Parquet file. Default is "zstd".
     mode : {None, "w"}, optional
         Writing behaviour.
-        - None (default): Write dataset, and raise an error if it already exists.
-        - "w": Write dataset, overwriting it.
+        - "w" (default): Write dataset, overwriting it.
+        - None: Write dataset, and raise an error if it already exists.
 
     Returns
     -------
     ParticleFile
         ParticleFile object that can be used to write particle data to file
+
+    Notes
+    -----
+    Writes with no selected particles do not add a Parquet row group.
     """
 
     def __init__(
@@ -78,7 +81,7 @@ class ParticleFile:
         path: PathLike,
         outputdt,
         compression: Literal["zstd", "gzip", "snappy", "brotli", None] = "zstd",
-        mode: Literal[None, "w"] = None,
+        mode: Literal[None, "w"] = "w",
     ):
         if not isinstance(outputdt, (np.timedelta64, timedelta, float)):
             raise ValueError(
@@ -115,7 +118,7 @@ class ParticleFile:
             msg = f"Folder location for '{path} does not exist. Create the folder location first."
             raise ValueError(msg)
 
-        self.metadata = {}
+        self.metadata: dict[str, str] = {}
         self._time_interval: TimeInterval | None = None
 
     def __repr__(self) -> str:
@@ -162,7 +165,7 @@ class ParticleFile:
             self._writer = pq.ParquetWriter(
                 self.path,
                 get_schema(pclass, self.metadata, self._time_interval),
-                compression=self._compression,
+                compression="none" if self._compression is None else self._compression,
             )
 
         if isinstance(t, (np.timedelta64, np.datetime64)):
@@ -181,9 +184,11 @@ class ParticleFile:
         else:
             indices_to_write = _to_write_particles(particle_data, t)
 
-        self._writer.write_table(
-            pa.table({v.name: pa.array(particle_data[v.name][indices_to_write]) for v in vars_to_write}),
-        )
+        if indices_to_write is None or len(indices_to_write) == 0:
+            return
+        table = pa.table({v.name: pa.array(particle_data[v.name][indices_to_write]) for v in vars_to_write})
+        if table.num_rows:
+            self._writer.write_table(table)
 
     def close(self):
         if self._writer is not None:
@@ -227,8 +232,8 @@ def _to_write_particles(particle_data, t):
     )[0]
 
 
-def read_particlefile(path: PathLike, decode_times: bool = True) -> pd.DataFrame:
-    """Read a Parcels particlefile (Parquet format) into a pandas DataFrame.
+def read_particlefile(path: PathLike, decode_times: bool = True) -> pl.DataFrame:
+    """Read a Parcels particlefile (Parquet format) into a Polars DataFrame.
 
     Parameters
     ----------
@@ -242,25 +247,28 @@ def read_particlefile(path: PathLike, decode_times: bool = True) -> pd.DataFrame
 
     Returns
     -------
-    pd.DataFrame
+    pl.DataFrame
         DataFrame containing the particle data.  When *decode_times* is
-        ``True``, the ``t`` column contains datetime-like values;
+        ``True``, the ``t`` column contains datetime-like or duration values;
         otherwise it contains the original numeric representation.
+        Dates requiring ``cftime`` are stored in a Polars Object column.
 
     Notes
     -----
-    For larger datasets, consider using `Polars <https://docs.pola.rs/>`_ directly,
-    e.g. ``polars.read_parquet(path)``, which offers better performance and lower
-    memory usage than pandas for large Parquet files.
+    The full file is read eagerly into memory. Time metadata is read separately
+    from the Parquet schema.
+
+    Polars Object columns have more limited operation support than native datetime
+    columns. Use ``decode_times=False`` to retain numeric values.
     """
     path = Path(path)
 
     assert path.suffix == ".parquet", "Only Parquet files are supported"
 
-    table = pq.read_table(path)
+    schema = pq.read_schema(path)
 
     try:
-        time_field = table.field("t")
+        time_field = schema.field("t")
     except KeyError as e:
         raise ValueError(f"Could not find 't' column in parquet file. Are you sure {path=!r} is a particlefile?") from e
 
@@ -268,6 +276,7 @@ def read_particlefile(path: PathLike, decode_times: bool = True) -> pd.DataFrame
         f"'t' column must be numeric, got {time_field.type}"
     )
 
+    assert time_field.metadata is not None
     try:
         assert b"units" in time_field.metadata
     except AssertionError as e:
@@ -279,14 +288,16 @@ def read_particlefile(path: PathLike, decode_times: bool = True) -> pd.DataFrame
     if not decode_times:
         return df
 
-    values = table.column("t").to_numpy()
-    var = xr.Variable(("t",), values, attrs)
-    values = xr.coders.CFDatetimeCoder(time_unit="ns").decode(var).values
+    values = df["t"].to_numpy()
     if "since" in attrs["units"]:
-        values = values.astype("datetime64[ns]")
-        df = df.with_columns(pl.Series("t", values, dtype=pl.Datetime("ns")))
+        var = xr.Variable(("t",), values, attrs)
+        decoded = xr.coders.CFDatetimeCoder(time_unit="ns").decode(var).values
+        if decoded.dtype == object:
+            decoded[np.isnan(values)] = None
+            df = df.with_columns(pl.Series("t", decoded, dtype=pl.Object))
+        else:
+            df = df.with_columns(pl.Series("t", decoded, dtype=pl.Datetime("ns")))
     else:
-        values = values.astype("timedelta64[ns]") * 1e9
+        values = xr.coding.times.decode_cf_timedelta(values.copy(), attrs["units"], time_unit="ns")
         df = df.with_columns(pl.Series("t", values, dtype=pl.Duration("ns")))
-
     return df

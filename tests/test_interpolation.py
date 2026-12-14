@@ -3,6 +3,7 @@ import pytest
 import xarray as xr
 
 import parcels._sgrid as sgrid
+import parcels.convert
 from parcels import (
     FieldSet,
     Particle,
@@ -16,17 +17,20 @@ from parcels import (
 )
 from parcels._core.index_search import _search_time_index
 from parcels._core.mesh import FlatMesh, SphericalMesh
+from parcels._datasets.structured.circulation_models import datasets as datasets_circulation_models
 from parcels._datasets.structured.generated import simple_UV_dataset
 from parcels._sgrid.core import Padding
+from parcels.convert import mom5_to_sgrid
 from parcels.interpolators import (
+    CGrid_Tracer,
     CGrid_Velocity,
+    VectorInterpolator,
     XFreeslip,
     XLinear,
     XLinearInvdistLandTracer,
     XNearest,
     XPartialslip,
 )
-from parcels.interpolators._base import VectorInterpolator
 from parcels.interpolators._xinterpolators import _get_corner_data_Agrid, _get_offsets_dictionary
 from parcels.kernels import AdvectionRK4_3D
 from tests.utils import TEST_DATA
@@ -47,10 +51,10 @@ def field():
     temporal_data = np.array([spatial_data, spatial_data + 10, spatial_data + 20])  # each t is +10 from the previous
 
     ds = xr.Dataset(
-        {"P": (["time", "depth", "lat", "lon"], temporal_data)},
+        {"P": (["time", "ZG", "lat", "lon"], temporal_data)},
         coords={
             "time": (["time"], [np.timedelta64(t, "s") for t in [0, 2, 4]], {"axis": "T"}),
-            "depth": (["depth"], [0, 1, 2, 3], {"axis": "Z", "units": "m"}),
+            "ZG": (["ZG"], [0, 1, 2, 3], {"axis": "Z", "units": "m", "positive": "down"}),
             "lat": (["lat"], [0, 1, 2, 3], {"axis": "Y", "units": "m"}),
             "lon": (["lon"], [0, 1, 2, 3], {"axis": "X", "units": "m"}),
             "x": (["x"], [0.5, 1.5, 2.5, 3.5], {"axis": "X", "units": "m"}),
@@ -67,13 +71,35 @@ def field():
                 sgrid.FaceNodePadding("y", "lat", sgrid.Padding.LOW),
             ),
             node_coordinates=("lon", "lat"),
-            vertical_dimensions=(sgrid.FaceNodePadding("ZC", "depth", sgrid.Padding.HIGH),),
+            vertical_dimensions=(sgrid.FaceNodePadding("ZC", "ZG", sgrid.Padding.HIGH),),
         ),
     )
     field = FieldSet.from_sgrid_conventions(ds).P
     assert isinstance(field.interp_method, XLinear)
 
     return field
+
+
+def test_cgrid_velocity_with_unequal_staggered_dimensions():
+    x, y = np.meshgrid(np.arange(5.0), np.arange(4.0))
+    coords = xr.Dataset(
+        {
+            "x_rho": (("eta_rho", "xi_rho"), x, {"units": "m"}),
+            "y_rho": (("eta_rho", "xi_rho"), y, {"units": "m"}),
+            "s_w": 0.0,
+            "time": (("time",), [np.timedelta64(0, "s")], {"axis": "T"}),
+        }
+    )
+    fields = {
+        "U": xr.DataArray(np.full((1, 4, 4), 2.0), dims=("time", "eta_rho", "xi_u")),
+        "V": xr.DataArray(np.broadcast_to(np.arange(5.0) + 3.0, (1, 3, 5)), dims=("time", "eta_v", "xi_rho")),
+    }
+    ds = parcels.convert.croco_to_sgrid(fields=fields, coords=coords.set_coords(["x_rho", "y_rho", "s_w"]))
+    fieldset = FieldSet.from_sgrid_conventions(ds)
+
+    u, v = fieldset.UV[[0, 0], [0, 0], [0.5, 2.5], [3.5, 0.5]]
+    np.testing.assert_allclose(u, [2.0, 2.0])
+    np.testing.assert_allclose(v, [6.0, 3.0])
 
 
 @pytest.mark.parametrize(
@@ -113,8 +139,12 @@ def field():
 def test_raw_2d_interpolation(field, interpolator, t, z, y, x, expected):
     """Test the interpolation functions on the Field."""
     particle_positions = {"time": t, "z": z, "lat": y, "lon": x}
-    grid_positions = field.grid.search(z, y, x)
-    grid_positions.update(_search_time_index(field, t))
+    grid_positions = field.grid.search(
+        np.atleast_1d(z),
+        np.atleast_1d(y),
+        np.atleast_1d(x),
+    )
+    grid_positions.update(_search_time_index(field, np.atleast_1d(t)))
 
     value = interpolator.interp(particle_positions, grid_positions, field)
     np.testing.assert_equal(value, expected)
@@ -229,7 +259,7 @@ def test_interpolation_mesh_type(mesh, npart=10):
     u_expected = 1.0 / (1852 * 60 * np.cos(np.radians(lat))) if mesh.is_spherical() else 1.0
 
     with pytest.warns(RuntimeWarning, match="Sampling of velocities should normally be done"):
-        assert fieldset.U.eval(time, 0, lat, 0) == 1.0
+        assert fieldset.U.eval(np.atleast_1d(time), np.array([0]), np.array([lat]), np.array([0])) == 1.0
         assert fieldset.V[time, 0, lat, 0] == 0.0
 
     u, v = fieldset.UV[time, 0, lat, 0]
@@ -240,10 +270,10 @@ def test_interpolation_mesh_type(mesh, npart=10):
 @pytest.fixture
 def corner_gather_data() -> xr.DataArray:
     rng = np.random.default_rng(0)
-    return xr.DataArray(rng.random((6, 5, 7, 8)), dims=("time", "depth", "lat", "lon"))
+    return xr.DataArray(rng.random((6, 5, 7, 8)), dims=("time", "ZG", "lat", "lon"))
 
 
-CORNER_GATHER_AXIS_DIM = {"X": "lon", "Y": "lat", "Z": "depth"}
+CORNER_GATHER_AXIS_DIM = {"X": "lon", "Y": "lat", "Z": "ZG"}
 
 
 def _agrid_corners(data, ti, zi, yi, xi, lenT, lenZ, npart):  # noqa: N803
@@ -296,7 +326,7 @@ def test_corner_gather_axes_are_ordered_t_z_y_x(corner_gather_data):
 def test_corner_gather_keeps_axes_missing_from_the_mapping():
     """An axis absent from ``axis_dim`` is not indexed, but still shapes the result."""
     rng = np.random.default_rng(3)
-    data = xr.DataArray(rng.random((6, 1, 7, 8)), dims=("time", "depth", "lat", "lon"))
+    data = xr.DataArray(rng.random((6, 1, 7, 8)), dims=("time", "ZG", "lat", "lon"))
     npart = 3
     ti = np.array([0, 2, 3])
     zi = np.zeros(npart, dtype=int)
@@ -371,13 +401,13 @@ def test_interp_regression_v3(interp_name, interp_method, tmp_zarr, tmp_parquet)
 
     ds = xr.Dataset(
         {
-            "U": (["time", "depth", "YG", "XG"], ds_input["U"].values),
-            "V": (["time", "depth", "YG", "XG"], ds_input["V"].values),
-            "W": (["time", "depth", "YG", "XG"], ds_input["W"].values),
+            "U": (["time", "ZG", "YG", "XG"], ds_input["U"].values),
+            "V": (["time", "ZG", "YG", "XG"], ds_input["V"].values),
+            "W": (["time", "ZG", "YG", "XG"], ds_input["W"].values),
         },
         coords={
             "time": (["time"], time, {"axis": "T"}),
-            "depth": (["depth"], ds_input["depth"].values, {"axis": "Z", "units": "m"}),
+            "ZG": (["ZG"], ds_input["depth"].values, {"axis": "Z", "units": "m", "positive": "down"}),
             "YC": (["YC"], np.arange(ydim) + 0.5, {"axis": "Y", "units": "m"}),
             "YG": (["YG"], np.arange(ydim), {"axis": "Y", "units": "m"}),
             "XC": (["XC"], np.arange(xdim) + 0.5, {"axis": "X", "units": "m"}),
@@ -396,7 +426,7 @@ def test_interp_regression_v3(interp_name, interp_method, tmp_zarr, tmp_parquet)
                 sgrid.FaceNodePadding("YC", "YG", sgrid.Padding.LOW),
             ),
             node_coordinates=("lon", "lat"),
-            vertical_dimensions=(sgrid.FaceNodePadding("ZC", "depth", sgrid.Padding.HIGH),),
+            vertical_dimensions=(sgrid.FaceNodePadding("ZC", "ZG", sgrid.Padding.HIGH),),
         ),
     )
 
@@ -413,7 +443,7 @@ def test_interp_regression_v3(interp_name, interp_method, tmp_zarr, tmp_parquet)
         any_error = particles.state >= 50  # This captures all Errors
         particles[any_error].state = StatusCode.Delete
 
-    outfile = ParticleFile(tmp_parquet, outputdt=np.timedelta64(1, "s"), mode="w")
+    outfile = ParticleFile(tmp_parquet, outputdt=np.timedelta64(1, "s"))
     pset.execute(
         [AdvectionRK4_3D, DeleteParticle],
         runtime=np.timedelta64(4, "s"),
@@ -431,3 +461,50 @@ def test_interp_regression_v3(interp_name, interp_method, tmp_zarr, tmp_parquet)
     np.testing.assert_allclose(ds_v3["lon"].values, ds_v4["lon"].values[:, :-1], atol=1e-6, equal_nan=True)
     np.testing.assert_allclose(ds_v3["lat"].values, ds_v4["lat"].values[:, :-1], atol=1e-6, equal_nan=True)
     np.testing.assert_allclose(ds_v3["z"].values, ds_v4["z"].values[:, :-1], atol=1e-6, equal_nan=True)
+
+
+@pytest.mark.parametrize(
+    "x, y, z",
+    [
+        (-98.2, -62.3, 7.0),  # in the first vertical cell, between the surface and sw_ocean[0]
+        (-96.4, -61.1, 25.0),
+        (-99.9, -64.6, 59.0),
+    ],
+)
+def test_bgrid_velocity_interpolation(x, y, z):
+    ds_mom5 = datasets_circulation_models["ds_MOM5"]
+    u, v, wt = ds_mom5["u"], ds_mom5["v"], ds_mom5["wt"]
+    ds = mom5_to_sgrid(fields={"U": u, "V": v, "W": wt})
+    fieldset = FieldSet.from_sgrid_conventions(ds)
+
+    xu = u["xu_ocean"].values
+    i = np.searchsorted(xu, x) - 1  # corner to the west of the particle
+    xsi = (x - xu[i]) / (xu[i + 1] - xu[i])
+    nodes = np.array([0.0, 10.0, 30.0, 60.0])
+    k = np.searchsorted(nodes, z) - 1  # vertical cell of the particle
+    zeta = (z - nodes[k]) / (nodes[k + 1] - nodes[k])
+
+    # U and V: bilinear between the corners (here they only change along X), using the values of the cell's level
+    u_expected = 0.1 + 0.01 * (i + xsi) + 0.1 * k
+    v_expected = 0.05 - 0.01 * (i + xsi) + 0.1 * k
+    # W: linear between the top and the bottom of the cell, using the values of the tracer cell (i + 1) the particle
+    # is in. W is zero at the surface, and is -wt (positive downward) below
+    wt_nodes = np.concatenate([[0.0], 1e-4 * (np.arange(3) + 1) + 1e-5 * (i + 1)])
+    w_expected = -((1 - zeta) * wt_nodes[k] + zeta * wt_nodes[k + 1])
+
+    deg2m = 1852 * 60.0
+    uvw = fieldset.UVW[0.0, z, y, x]
+    np.testing.assert_allclose(uvw[0], u_expected / (deg2m * np.cos(np.radians(y))), rtol=1e-6)
+    np.testing.assert_allclose(uvw[1], v_expected / deg2m, rtol=1e-6)
+    np.testing.assert_allclose(uvw[2], w_expected, rtol=1e-6)
+
+
+def test_mom5_tracer_is_constant_in_cell():
+    ds_mom5 = datasets_circulation_models["ds_MOM5"]
+    u, v, wt, temp = ds_mom5["u"], ds_mom5["v"], ds_mom5["wt"], ds_mom5["temp"]
+    ds = mom5_to_sgrid(fields={"U": u, "V": v, "W": wt, "T": temp})
+    fieldset = FieldSet.from_sgrid_conventions(ds)
+    fieldset.T.interp_method = CGrid_Tracer()
+
+    # temp is 10 - k in vertical cell k, which is between the vertical nodes [0, 10, 30, 60]
+    np.testing.assert_array_equal(fieldset.T[0.0, [5.0, 15.0, 40.0], [-62.0] * 3, [-98.0] * 3], [10.0, 9.0, 8.0])

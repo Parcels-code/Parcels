@@ -19,8 +19,8 @@ RIGHT_OUT_OF_BOUNDS = -1
 
 def _search_1d_array(
     arr: np.ndarray,
-    x: float,
-) -> tuple[int, int]:
+    x: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
     """
     Searches for particle locations in a 1D array and returns barycentric coordinate along dimension.
 
@@ -41,7 +41,6 @@ def _search_1d_array(
     array of float
         Barycentric coordinate.
     """
-    # TODO v4: We probably rework this to deal with 0D arrays before this point (as we already know field dimensionality)
     if len(arr) < 2:
         return np.zeros(shape=x.shape, dtype=np.int32), np.zeros_like(x)
     index = np.clip(np.searchsorted(arr, x, side="left") - 1, 0, len(arr) - 2)
@@ -158,7 +157,7 @@ def curvilinear_point_in_cell(grid, y: np.ndarray, x: np.ndarray, yi: np.ndarray
     return is_in_cell, np.column_stack((xsi, eta))
 
 
-_invA = np.array(
+_inv_a = np.array(
     [
         [1, 0, 0, 0],
         [-1, 1, 0, 0],
@@ -171,7 +170,7 @@ _invA = np.array(
 def _bilinear_inverse(px, py, xq, yq):
     """Solve for (xsi, eta) s.t. bilinear blend of (px, py) corners equals (xq, yq)."""
     eta_init = -1.0 * np.ones(len(xq), dtype=float)
-    a, b = np.dot(_invA, px), np.dot(_invA, py)
+    a, b = np.dot(_inv_a, px), np.dot(_inv_a, py)
     aa = a[3] * b[2] - a[2] * b[3]
     bb = a[3] * b[0] - a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + xq * b[3] - yq * a[3]
     cc = a[1] * b[0] - a[0] * b[1] + xq * b[1] - yq * a[1]
@@ -323,7 +322,7 @@ def _search_indices_curvilinear_2d(
         - xi (np.ndarray): Array of found i-indices corresponding to the input cooordinates.
         - xsi (np.ndarray): Array of barycentric coordinates in the i-direction within the found grid cells.
     """
-    if np.any(xi):
+    if (xi is not None) and (yi is not None):
         # If an initial guess is provided, we first perform a point in cell check for all guessed indices
         is_in_cell, coords = curvilinear_point_in_cell(grid, y, x, yi, xi)
         y_check = y[is_in_cell == 0]
