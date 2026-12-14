@@ -181,9 +181,25 @@ def test_spatial_slip_interpolation(field, func, t, z, y, x, expected, mesh):
     velocities = UV[t, z, y, x]
     expected = np.array(expected)
     if mesh.is_spherical():
-        expected[0] = expected[0] / (1852 * 60.0 * np.cos(np.radians(y)))
-        expected[1] = expected[1] / (1852 * 60.0)
+        expected[0] = expected[0] / (mesh.deg2m * np.cos(np.radians(y)))
+        expected[1] = expected[1] / mesh.deg2m
     np.testing.assert_array_almost_equal(velocities, expected)
+
+
+@pytest.mark.parametrize("radius", [3_389_500.0, 71_492_000.0])
+def test_freeslip_spherical_custom_radius(field, radius):
+    """Freeslip conversion uses the configured spherical radius, not the Earth's radius."""
+    mesh = SphericalMesh(radius=radius)
+    field.grid.mesh = mesh
+    field.data[:] = 1.0
+    field.data[:, :, 1:3, 1:3] = 0.0
+
+    UV = VectorField("UV", field, field, interp_method=XFreeslip())
+    y = 0.5
+    u, v = UV[1, 0, y, 1.5]
+
+    np.testing.assert_allclose(u, 1.0 / (mesh.deg2m * np.cos(np.radians(y))))
+    np.testing.assert_allclose(v, 0.5 / mesh.deg2m)
 
 
 @pytest.mark.parametrize("mesh", [FlatMesh(), SphericalMesh()])
@@ -209,8 +225,8 @@ def test_spatial_slip_interpolation_z_face(field, func, expected, mesh):
 
     expected = np.array(expected)
     if mesh.is_spherical():
-        expected[0] = expected[0] / (1852 * 60.0 * np.cos(np.radians(y)))
-        expected[1] = expected[1] / (1852 * 60.0)
+        expected[0] = expected[0] / (mesh.deg2m * np.cos(np.radians(y)))
+        expected[1] = expected[1] / mesh.deg2m
 
     np.testing.assert_array_almost_equal(velocities, expected)
 
