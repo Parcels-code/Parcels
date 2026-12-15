@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from parcels._core.statuscodes import _raise_outside_time_interval_error
+from parcels._core.statuscodes import OutsideTimeInterval
 from parcels._core.utils.array_backend import array_namespace
 
 if TYPE_CHECKING:
@@ -123,7 +123,7 @@ def _search_time_index(field: Field, time: np.ndarray):
         }
 
     if not field.time_interval.is_all_time_in_interval(time):
-        _raise_outside_time_interval_error(time, field=None)
+        raise OutsideTimeInterval(time)
 
     ti, tau = _search_1d_array(field.model._xp_time_since_start_s, time)
 
