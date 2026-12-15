@@ -55,7 +55,7 @@ def wrap_dataset(ds: xr.Dataset, max_cache_bytes: int, *, parallel: bool = True,
     parallel : bool, optional
         Download all chunks that a lookup is missing at once in parallel. Defaults to True.
     prefetch : bool, optional
-        While particles move, download the next time chunk in the background. Defaults to True.
+        While kernels are executed, download the next time chunk in the background. Defaults to True.
 
     Returns
     -------
@@ -77,7 +77,7 @@ def wrap_dataset(ds: xr.Dataset, max_cache_bytes: int, *, parallel: bool = True,
         var = ds.variables[name]
         if is_duck_array(var._data) and is_dask_collection(var._data):
             # Cull the graph to this variable's own tasks once, so each block fetch doesn't re-scan
-            # everything the source dataset defines (e.g. a whole remote Copernicus product)
+            # everything the source dataset defines (e.g. a whole remote copernicusmarine product)
             (arr,) = dask.optimize(var._data)
             time_axis = var.dims.index("time") if "time" in var.dims else None
             warn_if_cache_too_small(name, arr, max_cache_bytes, time_axis)

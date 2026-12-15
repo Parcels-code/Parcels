@@ -133,7 +133,7 @@ class ModelData(ABC):
         parallel : bool, optional
             Download all chunks that a lookup is missing at once in parallel. Defaults to True.
         prefetch : bool, optional
-            While particles move, download the next time chunk in the background. Defaults to True.
+            While kernels are executed, download the next time chunk in the background. Defaults to True.
         """
         self.data = wrap_dataset(self.data, max_cache_bytes=max_cache_bytes, parallel=parallel, prefetch=prefetch)
         return self
