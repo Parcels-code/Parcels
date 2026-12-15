@@ -38,9 +38,16 @@ def _transpose_uxfield_data(da: ux.UxDataArray) -> ux.UxDataArray:
 
 
 class UxGrid(BaseGrid):
-    """
-    Extension of uxarray's Grid class that supports point-location search
-    for interpolation on unstructured grids.
+    """Extension of uxarray.Grid that supports search and interpolation.
+
+    Parameters
+    ----------
+    grid : uxarray.Grid
+        Triangular unstructured grid.
+    z : uxarray.UxDataArray
+        Vertical coordinate array.
+    mesh : FlatMesh or SphericalMesh
+        Mesh used for coordinate calculations.
     """
 
     def __init__(self, grid: ux.grid.Grid, z: ux.UxDataArray, mesh: TMesh) -> None:
@@ -102,6 +109,7 @@ class UxGrid(BaseGrid):
 
     @property
     def z(self):
+        """Vertical coordinate array for this grid."""
         # Only load 1D z for dask-backed datasets
         if self._z_coord.ndim == 1 and is_dask_collection(self._z_coord.data):
             self._z_coord.load()

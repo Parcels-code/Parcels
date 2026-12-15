@@ -126,9 +126,23 @@ class ParticleFile:
         return particlefile_repr(self)
 
     def set_time_interval(self, time_interval: TimeInterval):
+        """Set the time interval used to convert particle timestamps.
+
+        Parameters
+        ----------
+        time_interval : TimeInterval
+            Time interval associated with the particle data.
+        """
         self._time_interval = time_interval
 
     def set_metadata(self, parcels_grid_mesh: BaseMesh):
+        """Store Parcels and grid metadata in the output file metadata.
+
+        Parameters
+        ----------
+        parcels_grid_mesh : BaseMesh
+            Mesh associated with the particles written to the file.
+        """
         self.metadata.update(
             {
                 "feature_type": "trajectory",
@@ -141,10 +155,12 @@ class ParticleFile:
 
     @property
     def outputdt(self):
+        """Time interval (in seconds) between ParticleFile writes."""
         return self._outputdt
 
     @property
     def path(self):
+        """Path of the output Parquet file."""
         return self._path
 
     def write(self, pset: ParticleSet | ParticleSetView, t, indices=None):
@@ -157,6 +173,8 @@ class ParticleFile:
             ParticleSet object to write
         t :
             Time at which to write ParticleSet (same time object as the fieldset)
+        indices : array-like of int, optional
+            Particle indices to write. If omitted, all particles at `t` are written.
         """
         pclass = pset._pclass
         particle_data = pset._data
@@ -192,6 +210,7 @@ class ParticleFile:
             self._writer.write_table(table)
 
     def close(self):
+        """Close the Parquet writer and finalize the output file."""
         if self._writer is not None:
             self._writer.close()
             self._writer = None
