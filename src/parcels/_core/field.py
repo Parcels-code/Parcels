@@ -74,6 +74,13 @@ class Field:
     During initialization, the user is required to supply a custom interpolation method that is used
     to interpolate the field data, so long as the interpolation method has the correct signature.
 
+    Parameters
+    ----------
+    name : str
+        Name of the field.
+    model : ModelData
+        Model data object containing the field data and grid.
+
     Notes
     -----
     The xarray.DataArray or uxarray.UxDataArray object contains the field data and metadata.
@@ -122,14 +129,17 @@ class Field:
 
     @property
     def data(self):
+        """Underlying xarray or uxarray field data."""
         return self.model.data[self.name]
 
     @property
     def grid(self):
+        """Grid on which the field is defined."""
         return self.model.grid
 
     @property
     def igrid(self):
+        """Index of this field's grid in the FieldSet grid list."""
         return self._igrid
 
     @igrid.setter
@@ -138,6 +148,7 @@ class Field:
 
     @property
     def time_interval(self):
+        """Time interval over which this field is defined."""
         if "time" not in self.model.data[self.name].dims:
             # This field does not have a time-dimension
             return None
@@ -148,6 +159,7 @@ class Field:
 
     @property
     def interp_method(self):
+        """Interpolation method assigned to this field."""
         try:
             return self.model.field_to_interpolator[self.name]
         except KeyError as e:
@@ -220,7 +232,21 @@ class Field:
 
 
 class VectorField:
-    """VectorField class that holds vector field data needed to execute particles."""
+    """VectorField class that holds vector field data needed to execute particles.
+
+    Parameters
+    ----------
+    name : str
+        Name of the vector field.
+    U : Field
+        Zonal or x-component field.
+    V : Field
+        Meridional or y-component field.
+    W : Field or None, optional
+        Vertical component field. Defaults to None.
+    interp_method : VectorInterpolator or None, optional
+        Vector interpolation method.
+    """
 
     def __init__(
         self,
@@ -260,6 +286,7 @@ class VectorField:
 
     @property
     def interp_method(self):
+        """Interpolation method assigned to this vector field."""
         try:
             return self.model.field_to_interpolator[self.name]
         except KeyError as e:
@@ -275,6 +302,7 @@ class VectorField:
 
     @property
     def igrid(self):
+        """Index of this vector field's grid in the ParticleSet grid list."""
         return self.U.igrid
 
     def eval(self, t: float | np.ndarray, z, y, x, particles=None):

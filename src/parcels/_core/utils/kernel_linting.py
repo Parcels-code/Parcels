@@ -213,16 +213,26 @@ def _validate_kernel_ast(func: types.FunctionType) -> _ValidationResult:
 def validate_kernel(func: _F) -> _F:
     """Decorator that validates a Parcels v4 kernel function.
 
-    Errors (raises ``KernelValidationError``):
-    - Kernel signature is not ``def ...(particles, fieldset)``
-    - ``particle.delete()`` or ``particles.delete()`` calls
+    Parameters
+    ----------
+    func : callable
+        Parcels kernel function to validate.
+
+    Returns
+    -------
+    callable
+        The original function, unchanged.
+
+    Raises
+    ------
+    KernelValidationError
+        If the kernel signature or prohibited kernel constructs are invalid.
 
     Warnings
     --------
-    - References to deprecated ``particle.lon``, ``.lat``, ``.depth`` (use ``.x``, ``.y``, ``.z``)
-    - References to deprecated ``particle_dlon``, ``particle_dlat``, ``particle_ddepth``
-    - Direct assignment to particle location attributes (x/y/z/lon/lat/depth)
-    - Sampling ``particle.ei`` (ordering concern)
+    KernelWarning
+        If the kernel uses deprecated particle attributes or other constructs
+        that may be incorrect.
     """
     result: _ValidationResult = _validate_kernel_ast(func)
     report: str = result.get_report(func)

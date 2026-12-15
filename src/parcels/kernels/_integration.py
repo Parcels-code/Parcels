@@ -14,6 +14,22 @@ def _validate_rhs_output(output, integrator_name):
 
 
 def RK2(particles, fieldset, rhs):
+    """Perform one second-order Runge-Kutta integration step.
+
+    Parameters
+    ----------
+    particles : ParticleSet
+        Particles whose positions and timestep are used by the integrator.
+    fieldset : FieldSet
+        FieldSet containing the fields used by `rhs`.
+    rhs : callable
+        Callable returning the velocity components for the particles.
+
+    Returns
+    -------
+    tuple
+        `(u, v)` or `(u, v, w)` velocity components.
+    """
     z, y, x = particles.z, particles.y, particles.x
     fields = rhs(fieldset, particles.t, z, y, x, particles)
     _validate_rhs_output(fields, "RK2")
@@ -26,6 +42,22 @@ def RK2(particles, fieldset, rhs):
 
 
 def RK4(particles, fieldset, rhs):
+    """Perform one fourth-order Runge-Kutta integration step.
+
+    Parameters
+    ----------
+    particles : ParticleSet
+        Particles whose positions and timestep are used by the integrator.
+    fieldset : FieldSet
+        FieldSet containing the fields used by `rhs`.
+    rhs : callable
+        Callable returning the velocity components for the particles.
+
+    Returns
+    -------
+    tuple
+        `(u, v)` or `(u, v, w)` velocity components.
+    """
     z, y, x = particles.z, particles.y, particles.x
     k1 = rhs(fieldset, particles.t, z, y, x, particles)
     _validate_rhs_output(k1, "RK4")

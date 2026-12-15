@@ -107,12 +107,20 @@ def _transpose_xfield_data_to_tzyx(da: xr.DataArray, sgrid_metadata: sgrid.SGrid
 
 
 class XGrid(BaseGrid):
-    """
-    Class to represent a structured grid in Parcels.
+    """Class representing a structured grid in Parcels.
 
     This class provides methods and properties required for indexing and interpolating on the grid.
     Grid topology is derived directly from SGRID metadata attached to the dataset.
 
+    Parameters
+    ----------
+    model_data : xarray.Dataset
+        SGRID-compliant dataset containing grid and field metadata.
+    mesh : FlatMesh or SphericalMesh
+        Mesh used for coordinate calculations.
+
+    Notes
+    -----
     Assumptions:
     - If using Parcels in the context of a spatially periodic simulation, the provided grid already has a halo
 
@@ -215,6 +223,7 @@ class XGrid(BaseGrid):
 
     @property
     def lon(self):
+        """Longitude coordinate values for the structured grid."""
         if "X" not in self.axes:
             return np.zeros(1)
         x_coordinate_name = self.sgrid_metadata.node_coordinates[0]
@@ -225,6 +234,7 @@ class XGrid(BaseGrid):
 
     @property
     def lat(self):
+        """Latitude coordinate values for the structured grid."""
         if "Y" not in self.axes:
             return np.zeros(1)
         y_coordinate_name = self.sgrid_metadata.node_coordinates[1]
@@ -235,6 +245,7 @@ class XGrid(BaseGrid):
 
     @property
     def z(self):
+        """Vertical coordinate array for the structured grid."""
         if "Z" not in self.axes:
             return np.zeros(1)
         # Only load 1D z for dask-backed datasets
@@ -257,6 +268,7 @@ class XGrid(BaseGrid):
 
     @property
     def time(self):
+        """Grid time coordinate converted to floating-point seconds."""
         return self._datetimes.astype(np.float64) / 1e9
 
     @property
@@ -268,14 +280,17 @@ class XGrid(BaseGrid):
 
     @cached_property
     def xdim(self) -> int:
+        """Number of grid points along the X axis."""
         return self.get_axis_dim("X")
 
     @cached_property
     def ydim(self) -> int:
+        """Number of grid points along the Y axis."""
         return self.get_axis_dim("Y")
 
     @cached_property
     def zdim(self) -> int:
+        """Number of grid points along the Z axis."""
         return self.get_axis_dim("Z")
 
     @overload
@@ -330,8 +345,8 @@ class XGrid(BaseGrid):
             A mapping of the dimension names to a dict with the arrays ``"index"`` and ``"bcoord"`` for
             the staggered grid the DataArray is defined on.
 
-        Example
-        -------
+        Examples
+        --------
         >>> position = {
         ...     "X": {"index": np.array([5]), "bcoord": np.array([0.51])},
         ...     "Y": {"index": np.array([10]), "bcoord": np.array([0.25])},

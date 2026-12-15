@@ -42,15 +42,15 @@ class FieldSet:
 
     Parameters
     ----------
-    ds : xarray.Dataset | uxarray.UxDataset)
-        xarray.Dataset and/or uxarray.UxDataset objects containing the field data.
+    models : list of ModelData
+        Model data objects containing the field data and grid metadata used to
+        construct this FieldSet.
 
     Notes
     -----
-    The `ds` object is a xarray.Dataset or uxarray.UxDataset object.
-    In XArray terminology, the (Ux)Dataset holds multiple (Ux)DataArray objects.
-    Each (Ux)DataArray object is a single "field" that is associated with their own
-    dimensions and coordinates within the (Ux)Dataset.
+    In xarray terminology, a Dataset holds multiple DataArray objects. In
+    uxarray terminology, a UxDataset holds multiple UxDataArray objects. Each
+    DataArray is a field associated with its own dimensions and coordinates.
 
     A (Ux)Dataset object is associated with a single mesh, which can have multiple
     types of "points" (multiple "grids") (e.g. for UxDataSets, these are "face_lon",
@@ -95,6 +95,7 @@ class FieldSet:
 
     @property
     def mesh(self) -> FlatMesh | SphericalMesh:
+        """Mesh used by all models in the FieldSet."""
         return self.models[0].mesh
 
     def __setattr__(self, name, value):
@@ -108,12 +109,14 @@ class FieldSet:
 
     @property
     def fields(self) -> dict[str, Field | VectorField]:
+        """Dictionary of scalar and vector fields constructed by the models."""
         if self._fields is None:
             self.reconstruct_fields()
         assert self._fields is not None
         return self._fields
 
     def reconstruct_fields(self) -> None:
+        """Reconstruct the Fields and VectorFields contained in the FieldSet from the models."""
         fields = []
         for model in self.models:
             fields += model.construct_fields()
@@ -277,6 +280,7 @@ class FieldSet:
 
     @property
     def gridset(self) -> list[BaseGrid]:
+        """List of unique grids used by fields in the FieldSet."""
         grids = []
         for field in self.fields.values():
             if field.grid not in grids:
