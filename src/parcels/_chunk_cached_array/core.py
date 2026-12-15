@@ -8,7 +8,7 @@ import numpy as np
 from xarray.core.indexing import BasicIndexer, ExplicitlyIndexedNDArrayMixin, OuterIndexer, VectorizedIndexer
 from xarray.namedarray.pycompat import is_duck_array
 
-from ._diagnostics import warn_if_cache_too_small, warn_if_time_chunks_misaligned
+from ._checks import warn_if_cache_too_small, warn_if_time_chunks_misaligned
 from ._memory import release_freed_memory
 from .lru_cache import ByteBoundedLRUCache
 
@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     import dask.array
     import xarray as xr
 
+_PREFETCH_WORKERS = 4  # background prefetch jobs at once (about one per field); the downloads run on dask's own pool
 _PREFETCH_POOL: ThreadPoolExecutor | None = None
 
 
@@ -23,7 +24,7 @@ def _prefetch_pool() -> ThreadPoolExecutor:
     """One small pool for all chunk caches"""
     global _PREFETCH_POOL
     if _PREFETCH_POOL is None:
-        _PREFETCH_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="parcels-prefetch")
+        _PREFETCH_POOL = ThreadPoolExecutor(max_workers=_PREFETCH_WORKERS, thread_name_prefix="parcels-prefetch")
     return _PREFETCH_POOL
 
 
@@ -75,10 +76,12 @@ def wrap_dataset(ds: xr.Dataset, max_cache_bytes: int, *, parallel: bool = True,
         ds[name].load()
     for name in ds.data_vars:
         var = ds.variables[name]
-        if is_duck_array(var._data) and is_dask_collection(var._data):
+        # If already wrapped, re-wrap its source so the new settings apply
+        data = var._data.array if isinstance(var._data, ChunkCachedArray) else var._data
+        if is_duck_array(data) and is_dask_collection(data):
             # Cull the graph to this variable's own tasks once, so each block fetch doesn't re-scan
             # everything the source dataset defines (e.g. a whole remote copernicusmarine product)
-            (arr,) = dask.optimize(var._data)
+            (arr,) = dask.optimize(data)
             time_axis = var.dims.index("time") if "time" in var.dims else None
             warn_if_cache_too_small(name, arr, max_cache_bytes, time_axis)
             warn_if_time_chunks_misaligned(name, arr, var.dims)

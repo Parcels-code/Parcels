@@ -127,12 +127,12 @@ toolbox time-chunk:  [day 578  579][580  581][582  583] ...
 your chunks:                  [579  580][581  582] ...
 ```
 
-Each time-chunk is then downloaded twice, which made test simulations about **1.7× slower**. Parcels will warn you when the `start_datetime` and `chunk_size_limit` in your `copernicus_dict` are misaligned.
+Each time-chunk is then downloaded twice, which made test simulations about **1.7× slower**. Parcels warns you when this happens.
 
-The fix costs a few extra days of data: start the requested range on a time-chunk boundary, and release your particles on the date you want. The results are identical. To find the boundary, move `start_datetime` back one day at a time until the warning disappears. In the example above, with `chunk_size_limit=5`, that's one day earlier:
+The simplest fix is to leave out `start_datetime`, so the data starts on the product's first day and is always aligned, and to set the start time on the `ParticleSet` instead. Only the data your particles use is downloaded, so this costs nothing extra apart from a few seconds of setup. You can keep `end_datetime`.
 
 ```
-copernicus_dict["start_datetime"] = "2023-12-31"   # one day before the particles start
+del copernicus_dict["start_datetime"]
 ...
 pset = parcels.ParticleSet(fieldset, x=lon, y=lat, z=z, t=np.datetime64("2024-01-01"))
 ```
