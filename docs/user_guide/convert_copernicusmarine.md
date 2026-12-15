@@ -28,6 +28,8 @@ copernicus_dict = {
     "maximum_latitude": 20,
 
     # Chunking for Parcels: see "Choosing chunk_size_limit and the start date" below
+    # Without "arco-geo-series", the toolbox picks a layout with ~134-day chunks for this request, which is much slower
+    "service": "arco-geo-series",
     "chunk_size_limit": 1,
 }
 
@@ -122,10 +124,10 @@ In the product above, `chunk_size_limit=5` gives time-chunks of 2 days. If your 
 
 ```
 toolbox time-chunk:  [day 578  579][580  581][582  583] ...
-your chunks:                      [579  580][581  582] ...
+your chunks:                  [579  580][581  582] ...
 ```
 
-Each time-chunk is then downloaded twice, which resulted in a **1.7× slower** in test simulations. Parcels will warn you when the `start_datetime` and `chunk_size_limit` in your `copernicus_dict` are misaligned.
+Each time-chunk is then downloaded twice, which made test simulations about **1.7× slower**. Parcels will warn you when the `start_datetime` and `chunk_size_limit` in your `copernicus_dict` are misaligned.
 
 The fix costs a few extra days of data: start the requested range on a time-chunk boundary, and release your particles on the date you want. The results are identical. To find the boundary, move `start_datetime` back one day at a time until the warning disappears. In the example above, with `chunk_size_limit=5`, that's one day earlier:
 

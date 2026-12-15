@@ -282,7 +282,7 @@ def stored_daily(tmp_path):
 
 def test_warns_on_misaligned_time_chunks(stored_daily):
     ds = stored_daily.isel(time=slice(1, 13)).chunk(time=2)  # starts mid-piece
-    with pytest.warns(FileWarning, match="don't line up"):
+    with pytest.warns(FileWarning, match=r"don't line up.*up to \d\.\dx"):
         wrap_dataset(ds, max_cache_bytes=10**9)
 
 

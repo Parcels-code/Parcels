@@ -88,8 +88,8 @@ def warn_if_time_chunks_misaligned(name: Hashable, arr, dims: tuple[Hashable, ..
         return  # nothing shared, or only along longitude
     factor = 1 + sum(len(c) - 1 for c in shared_in_time) / n_reads
     warnings.warn(
-        f"The time chunks of Field {name!r} don't line up with the source's chunks, so  the data may be "
-        "downloaded multiple times (up to {factor:.1f}x). To avoid this, start the time range on a chunk boundary "
+        f"The time chunks of Field {name!r} don't line up with the source's chunks, so the data may be "
+        f"downloaded multiple times (up to {factor:.1f}x). To avoid this, start the time range on a chunk boundary "
         "(see the tutorial at https://docs.parcels-code.org/en/latest/user_guide/convert_copernicusmarine.html).",
         FileWarning,
         stacklevel=_STACKLEVEL,
