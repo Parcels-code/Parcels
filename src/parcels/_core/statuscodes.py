@@ -104,7 +104,13 @@ def _raise_general_error(particles):
 
 
 class OutsideTimeInterval(RuntimeError):
-    """Utility error class to propagate erroneous time extrapolation sampling."""
+    """Error raised when particles are sampled outside the fieldset time domain.
+
+    Parameters
+    ----------
+    time : float or numpy.datetime64
+        Time requested for field sampling.
+    """
 
     def __init__(self, time):
         message = f"Particles sampled outside time domain at time {time}."

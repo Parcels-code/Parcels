@@ -8,16 +8,54 @@ from parcels._repr_utils import interpolator_repr
 
 
 class ScalarInterpolator(ABC):
+    """Base class for scalar-field interpolation methods."""
+
     @abstractmethod
-    def interp(self, particle_positions, grid_positions, field) -> Any: ...
+    def interp(self, particle_positions, grid_positions, field) -> Any:
+        """Interpolate a scalar field onto particle positions.
+
+        Parameters
+        ----------
+        particle_positions : dict
+            Particle positions and associated particle data.
+        grid_positions : dict
+            Grid indices and barycentric coordinates for each particle.
+        field : Field
+            Scalar field to interpolate.
+
+        Returns
+        -------
+        array-like
+            Interpolated field values.
+        """
+        ...
 
     def __repr__(self):
         return interpolator_repr(self)
 
 
 class VectorInterpolator(ABC):
+    """Base class for vector-field interpolation methods."""
+
     @abstractmethod
-    def interp(self, particle_positions, grid_positions, vectorfield) -> Any: ...
+    def interp(self, particle_positions, grid_positions, vectorfield) -> Any:
+        """Interpolate a vector field onto particle positions.
+
+        Parameters
+        ----------
+        particle_positions : dict
+            Particle positions and associated particle data.
+        grid_positions : dict
+            Grid indices and barycentric coordinates for each particle.
+        vectorfield : VectorField
+            Vector field to interpolate.
+
+        Returns
+        -------
+        tuple
+            Interpolated vector components.
+        """
+        ...
 
     def __repr__(self):
         return interpolator_repr(self)
@@ -34,7 +72,20 @@ class VerticalCoordinateInterpolator(ABC):
 
     @abstractmethod
     def columns(self, grid_positions, grid) -> np.ndarray:
-        """Returns each particle's z column as an (npart, n_interfaces) array."""
+        """Return each particle's vertical coordinate column.
+
+        Parameters
+        ----------
+        grid_positions : dict
+            Grid indices and barycentric coordinates for each particle.
+        grid : XGrid or UxGrid
+            Grid whose time-varying vertical coordinate is interpolated.
+
+        Returns
+        -------
+        numpy.ndarray
+            Vertical coordinates with shape `(n_particles, n_interfaces)`.
+        """
         ...
 
     def _columns_from_scalar(self, interp: ScalarInterpolator, grid_positions, grid) -> np.ndarray:

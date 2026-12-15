@@ -32,6 +32,13 @@ def AdvectionDiffusionM1(particles, fieldset):  # pragma: no cover
 
     The Wiener increment `dW` is normally distributed with zero
     mean and a standard deviation of sqrt(dt).
+
+    Parameters
+    ----------
+    particles : ParticleSet
+        Particles to update.
+    fieldset : FieldSet
+        FieldSet containing velocity and diffusivity fields.
     """
     # Wiener increment with zero mean and std of sqrt(dt)
     dWx = np.random.normal(0, np.sqrt(np.fabs(particles.dt)))
@@ -79,6 +86,13 @@ def AdvectionDiffusionEM(particles, fieldset):  # pragma: no cover
 
     The Wiener increment `dW` is normally distributed with zero
     mean and a standard deviation of sqrt(dt).
+
+    Parameters
+    ----------
+    particles : ParticleSet
+        Particles to update.
+    fieldset : FieldSet
+        FieldSet containing velocity and diffusivity fields.
     """
     # Wiener increment with zero mean and std of sqrt(dt)
     dWx = np.random.normal(0, np.sqrt(np.fabs(particles.dt)))
@@ -127,6 +141,15 @@ def DiffusionUniformKh(particles, fieldset):  # pragma: no cover
     `fieldset.add_constant_field("Kh_meridional", kh_meridional)`
     where mesh is either 'flat' or 'spherical'
 
+    Parameters
+    ----------
+    particles : ParticleSet
+        Particles to update.
+    fieldset : FieldSet
+        FieldSet containing constant horizontal diffusivity fields.
+
+    Notes
+    -----
     This kernel assumes diffusivity gradients are zero and is therefore more efficient.
     Since the perturbation due to diffusion is in this case isotropic independent, this
     kernel contains no advection and can be used in combination with a separate
