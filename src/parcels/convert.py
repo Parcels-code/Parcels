@@ -1032,10 +1032,11 @@ def swash_to_sgrid(field_files: dict, dt: int | None = None) -> xr.Dataset:
     Parameters
     ----------
     field_files : dict
-        Dictionary containing paths to the SWASH output files. Must include the key 'coord' for the coordinate file (Xp, Yp, Botlev).
-    field_files must also include the keys 'u_file', 'v_file', 'w_file', 'watlev_file', and 'zk_file' for the corresponding SWASH output files.
-    dt : int
-        timestep for storage [millisecond]
+        Paths to the SWASH output files. Must include `coord` for the
+        coordinate file and `u_file`, `v_file`, `w_file`, `watlev_file`, and
+        `zk_file` for the corresponding SWASH output files.
+    dt : int or None, optional
+        Storage timestep in milliseconds. Calculated from the differences between consecutive time stamps if not provided.
 
     Returns
     -------

@@ -44,25 +44,24 @@ class ParticleSet:
 
     Parameters
     ----------
-    fieldset :
-        mod:`parcels.fieldset.FieldSet` object from which to sample velocity.
-    pclass : parcels.particle.Particle
-        Optional object that inherits from :mod:`parcels.particle.Particle` object that defines custom particle
-    x :
-        List of initial x (longitude) values for particles
-    y :
-        List of initial y (latitude) values for particles
-    z :
-        Optional list of initial z values for particles. Default is vertical grid position closest to the surface (z=0)
-        that covers all fields in the fieldset. If none of the fields in the fieldset have a vertical grid, z=0 is used.
-    t :
-        Optional list of initial t (time) values for particles. Default is fieldset.U.grid.time[0]
-    repeatdt : datetime.timedelta or float, optional
-        Optional interval on which to repeat the release of the ParticleSet. Either timedelta object, or float in seconds.
-    particle_ids :
-        Optional list of "particle_id" values (integers) for the particle IDs
-
-        Other Variables can be initialised using further arguments (e.g. v=... for a Variable named 'v')
+    fieldset : FieldSet
+        FieldSet from which the particles are sampled.
+    pclass : ParticleClass, optional
+        Particle class defining the particle variables. Defaults to
+        :class:`parcels.Particle`.
+    t : array-like, optional
+        Initial particle times.
+    z : array-like, optional
+        Initial particle depths. If omitted, the shallowest vertical position
+        in the FieldSet is used.
+    y : array-like, optional
+        Initial particle latitudes or y-coordinates.
+    x : array-like, optional
+        Initial particle longitudes or x-coordinates.
+    particle_ids : array-like, optional
+        Particle identifiers. If omitted, sequential identifiers are generated.
+    **kwargs : array-like, optional
+        Initial values for additional variables defined by `pclass`.
     """
 
     def __init__(
@@ -185,6 +184,7 @@ class ParticleSet:
 
     @property
     def size(self):
+        """Number of particles in the ParticleSet."""
         return len(self)
 
     def __repr__(self):
@@ -238,8 +238,8 @@ class ParticleSet:
 
         Parameters
         ----------
-        variable : Variable or list[Variable]
-            Variable or list of Variables to be added to the Particle class.
+        variables : Variable or list of Variable
+            Variable or variables to add to the particle class.
             If a list is provided, all variables will be added to the class.
 
         Returns
@@ -291,7 +291,13 @@ class ParticleSet:
         return self
 
     def remove_indices(self, indices):
-        """Method to remove particles from the ParticleSet, based on their `indices`."""
+        """Remove particles at the selected indices.
+
+        Parameters
+        ----------
+        indices : int, slice, or array-like
+            Indices of particles to remove.
+        """
         for d in self._data:
             self._data[d] = np.delete(self._data[d], indices, axis=0)
 
@@ -310,23 +316,20 @@ class ParticleSet:
 
         Parameters
         ----------
-        fieldset : parcels.fieldset.FieldSet
-            mod:`parcels.fieldset.FieldSet` object from which to sample velocity
-        pclass :
-            Particle class. May be a parcels.particle.Particle class as defined in parcels, or a subclass defining a custom particle.
+        fieldset : FieldSet
+            FieldSet from which the particles are sampled.
+        pclass : ParticleClass
+            Particle class or subclass defining custom particle variables.
         filename : str
-            Name of the particlefile from which to read initial conditions
-        restart : bool
-            BSignal if pset is used for a restart (default is True).
-            In that case, Particle IDs are preserved.
-        restarttime :
-            time at which the Particles will be restarted. Default is the last time written.
-            Alternatively, restarttime could be a time value (including np.datetime64) or
-            a callable function such as np.nanmin. The last is useful when running with dt < 0.
-        repeatdt : datetime.timedelta or float, optional
-            Optional interval on which to repeat the release of the ParticleSet. Either timedelta object, or float in seconds.
-        **kwargs :
-            Keyword arguments passed to the particleset constructor.
+            Name of the ParticleFile from which to read initial conditions.
+        restart : bool, optional
+            Whether particle IDs should be preserved for a restart. Defaults to
+            True.
+        restarttime : float, time-like, callable, or None, optional
+            Time at which particles are restarted. By default, the last written
+            time is used.
+        **kwargs : dict
+            Keyword arguments passed to the ParticleSet constructor.
         """
         raise NotImplementedError(
             "ParticleSet.from_particlefile is not yet implemented in v4."
@@ -348,27 +351,27 @@ class ParticleSet:
 
         Parameters
         ----------
-        kernels :
-            List of Kernel functions to execute. This can be the name of a
-            defined Python function or a :class:`parcels.kernel.Kernel` object.
-        dt (np.timedelta64 or float):
-            Timestep interval (as a np.timedelta64 object of float in seconds) to be passed to the kernel.
-            Use a negative value for a backward-in-time simulation.
-        endtime (np.datetime64 or np.timedelta64): :
-            End time for the timestepping loop. If a np.timedelta64 is provided, it is interpreted as the total simulation time. In this case,
-            the absolute end time is the start of the fieldset's time interval plus the np.timedelta64.
-            If a datetime is provided, it is interpreted as the absolute end time of the simulation.
-        runtime (np.timedelta64 or float):
-            The duration of the simulation execution. Must be a float (in seconds) or a np.timedelta64 object and is required to be set when the `fieldset.time_interval` is not defined.
-            If the `fieldset.time_interval` is defined and the runtime is provided, the end time will be the start of the fieldset's time interval plus the runtime.
-        output_file :
-            mod:`parcels.particlefile.ParticleFile` object for particle output (Default value = None)
-        verbose_progress : bool
-            Boolean for providing a progress bar for the kernel execution loop. (Default value = True)
+        kernels : Kernel, callable, or iterable of callable
+            Kernel function or list or collection of kernel functions to execute.
+        dt : datetime.timedelta, numpy.timedelta64, or float
+            Timestep interval. Floats are interpreted as seconds. Use a
+            negative value for a backward-in-time simulation.
+        endtime : numpy.datetime64, numpy.timedelta64, or None, optional
+            Absolute end time, or simulation duration when a
+            `numpy.timedelta64` is supplied.
+        runtime : datetime.timedelta, numpy.timedelta64, float, or None, optional
+            Duration of the simulation. This is required when the FieldSet
+            does not define a time interval.
+        output_file : ParticleFile or None, optional
+            Particle output destination.
+        verbose_progress : bool, optional
+            Whether to display a progress bar. Defaults to True.
 
         Notes
         -----
-        ``ParticleSet.execute()`` acts as the main entrypoint for simulations, and provides the simulation time-loop. This method encapsulates the logic controlling the switching between kernel execution, output file writing, reading in fields for new timesteps, adding new particles to the simulation domain, stopping the simulation, and executing custom functions (``postIterationCallbacks`` provided by the user).
+        ``ParticleSet.execute()`` acts as the main entrypoint for simulations and provides the
+        simulation time-loop. This method encapsulates the logic controlling switching between
+        kernel execution, output file writing and stopping the simulation.
         """
         # check if particleset is empty. If so, return immediately
         if len(self) == 0:

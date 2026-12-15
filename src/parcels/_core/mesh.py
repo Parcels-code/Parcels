@@ -28,7 +28,11 @@ class SphericalMesh(BaseMesh):
     """Spherical mesh object with configurable planetary radius.
 
     Pass to FieldSet object as ``mesh=SphericalMesh(radius=...)``.
-    radius is in meters; defaults to Earth radius.
+
+    Parameters
+    ----------
+    radius : float, optional
+        Planetary radius in metres. Defaults to Earth radius.
     """
 
     def __init__(self, radius: float = EARTH_RADIUS):
@@ -45,6 +49,7 @@ class SphericalMesh(BaseMesh):
         return self.radius * np.pi / 180.0
 
     def is_spherical(self):
+        """Return whether this is a spherical mesh."""
         return True
 
     def __repr__(self) -> str:

@@ -22,7 +22,12 @@ handler.setFormatter(logging.Formatter("%(levelname)s: %(message)s"))
 logger.addHandler(handler)
 
 PROJECT_ROOT = (Path(__file__).parent / "..").resolve()
-PUBLIC_MODULES = ["parcels", "parcels.interpolators"]
+PUBLIC_MODULES = [
+    "parcels",
+    "parcels.convert",
+    "parcels.interpolators",
+    "parcels.kernels",
+]
 ROOT_PACKAGE = "parcels"
 
 # full list of numpydoc error codes: https://numpydoc.readthedocs.io/en/latest/validation.html
@@ -40,15 +45,11 @@ SKIP_ERRORS = [
     "GL05",  # Tabs found at the start of line "{line_with_tabs}", please use whitespace only
     "GL06",  # Found unknown section "{section}". Allowed sections are: {allowed_sections}
     "GL07",  # Sections are in the wrong order. Correct order is: {correct_sections}
-    "GL08",  # The object does not have a docstring
     "SS01",  # No summary found (a short summary in a single line should be present at the beginning of the docstring)
     "SS02",  # Summary does not start with a capital letter
     "SS03",  # Summary does not end with a period
     "SS04",  # Summary contains heading whitespaces
     "SS05",  # Summary must start with infinitive verb, not third person (e.g. use "Generate" instead of "Generates")
-    "PR01",  # Parameters {missing_params} not documented
-    "PR02",  # Unknown parameters {unknown_params}
-    "PR03",  # Wrong parameters order. Actual: {actual_params}. Documented: {documented_params}
     "SA02",  # Missing period at end of description for See Also "{reference_name}" reference
     "SA03",  # Description should be capitalized for See Also
     #
@@ -86,20 +87,14 @@ def walk_module(module_str: str, public_api: list[str] | None = None) -> list[st
     try:
         all_ = module.__all__
     except AttributeError:
-        print(f"No __all__ variable found in public module {module_str!r}")
         return public_api
 
-    if module_str not in public_api:
-        public_api.append(module_str)
     for item_str in all_:
         item = getattr(module, item_str)
         if isinstance(item, types.ModuleType):
             walk_module(f"{module_str}.{item_str}", public_api)
-        if isinstance(item, (types.FunctionType,)):
+        elif isinstance(item, (types.FunctionType,)):
             public_api.append(f"{module_str}.{item_str}")
-        elif is_built_in(item):
-            print(f"Found builtin at '{module_str}.{item_str}' of type {type(item)}")
-            continue
         elif isinstance(item, type):
             public_api.append(f"{module_str}.{item_str}")
             walk_class(module_str, item, public_api)

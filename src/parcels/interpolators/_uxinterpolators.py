@@ -25,6 +25,17 @@ class UxConstantFaceConstantZC(ScalarInterpolator):
         grid_positions: dict[Literal["T", "Z", "FACE"], dict[str, np.ndarray]],
         field: Field,
     ):
+        """Interpolate face-registered, vertically centered field data, using piecewise constant values in space.
+
+        Parameters
+        ----------
+        particle_positions : dict
+            Particle positions and associated particle data.
+        grid_positions : dict
+            Grid indices and barycentric coordinates for each particle.
+        field : Field
+            Scalar field to interpolate.
+        """
         # Broadcast the per-axis indices to a common (npart,) shape (``ti`` may be scalar for time-constant fields)
         ti, tau, zi, fi = np.broadcast_arrays(
             grid_positions["T"]["index"],
@@ -64,6 +75,17 @@ class UxConstantFaceLinearZF(ScalarInterpolator):
         grid_positions: dict[Literal["T", "Z", "FACE"], dict[str, np.ndarray]],
         field: Field,
     ):
+        """Interpolate face-registered data linearly in the vertical, using piecewise constant values laterally.
+
+        Parameters
+        ----------
+        particle_positions : dict
+            Particle positions and associated particle data.
+        grid_positions : dict
+            Grid indices and barycentric coordinates for each particle.
+        field : Field
+            Scalar field to interpolate.
+        """
         ti, tau, zi, fi = np.broadcast_arrays(
             grid_positions["T"]["index"],
             grid_positions["T"]["bcoord"],
@@ -113,10 +135,16 @@ class UxLinearNodeConstantZC(ScalarInterpolator):
         grid_positions: dict[Literal["T", "Z", "FACE"], dict[str, np.ndarray]],
         field: Field,
     ):
-        """
-        Piecewise linear interpolation kernel for node registered data that is vertically centered (ZC points).
-        Effectively, it applies barycentric interpolation in the lateral direction
-        and piecewise constant interpolation in the vertical direction.
+        """Interpolate node-registered data laterally using barycentric interpolation and vertically centered using piecewise constant values.
+
+        Parameters
+        ----------
+        particle_positions : dict
+            Particle positions and associated particle data.
+        grid_positions : dict
+            Grid indices and barycentric coordinates for each particle.
+        field : Field
+            Scalar field to interpolate.
         """
         ti, tau, zi, fi = np.broadcast_arrays(
             grid_positions["T"]["index"],
@@ -156,10 +184,16 @@ class UxLinearNodeLinearZF(ScalarInterpolator):
         grid_positions: dict[Literal["T", "Z", "FACE"], dict[str, np.ndarray]],
         field: Field,
     ):
-        """
-        Piecewise linear interpolation kernel for node registered data located at vertical interface levels (ZG points).
-        Effectively, it applies barycentric interpolation in the lateral direction
-        and piecewise linear interpolation in the vertical direction.
+        """Interpolate node-registered data using barycentric interpolation.
+
+        Parameters
+        ----------
+        particle_positions : dict
+            Particle positions and associated particle data.
+        grid_positions : dict
+            Grid indices and barycentric coordinates for each particle.
+        field : Field
+            Scalar field to interpolate.
         """
         ti, tau, zi, fi = np.broadcast_arrays(
             grid_positions["T"]["index"],
@@ -217,6 +251,17 @@ class UxConstantEdgeConstantZC(ScalarInterpolator):
         grid_positions: dict[Literal["T", "Z", "FACE"], dict[str, np.ndarray]],
         field: Field,
     ):
+        """Interpolate edge-registered, vertically centered field data using piecewise constant values in space.
+
+        Parameters
+        ----------
+        particle_positions : dict
+            Particle positions and associated particle data.
+        grid_positions : dict
+            Grid indices and barycentric coordinates for each particle.
+        field : Field
+            Scalar field to interpolate.
+        """
         # Broadcast the per-axis indices to a common (npart,) shape (``ti`` may be scalar for time-constant fields)
         ti, tau, zi, fi = np.broadcast_arrays(
             grid_positions["T"]["index"],
@@ -259,6 +304,17 @@ class UxConstantEdgeLinearZF(ScalarInterpolator):
         grid_positions: dict[Literal["T", "Z", "FACE"], dict[str, np.ndarray]],
         field: Field,
     ):
+        """Interpolate edge-registered data linearly in the vertical using piecewise constant values laterally.
+
+        Parameters
+        ----------
+        particle_positions : dict
+            Particle positions and associated particle data.
+        grid_positions : dict
+            Grid indices and barycentric coordinates for each particle.
+        field : Field
+            Scalar field to interpolate.
+        """
         # Broadcast the per-axis indices to a common (npart,) shape (``ti`` may be scalar for time-constant fields)
         ti, tau, zi, fi = np.broadcast_arrays(
             grid_positions["T"]["index"],
@@ -306,6 +362,17 @@ class Ux_Velocity(VectorInterpolator):  # noqa: N801
         grid_positions: dict[Literal["T", "Z", "FACE"], dict[str, np.ndarray]],
         vectorfield: VectorField,
     ):
+        """Interpolate velocity components on an unstructured grid.
+
+        Parameters
+        ----------
+        particle_positions : dict
+            Particle positions and associated particle data.
+        grid_positions : dict
+            Grid indices and barycentric coordinates for each particle.
+        vectorfield : VectorField
+            Velocity field to interpolate.
+        """
         u = vectorfield.U.interp_method.interp(particle_positions, grid_positions, vectorfield.U)
         v = vectorfield.V.interp_method.interp(particle_positions, grid_positions, vectorfield.V)
         if vectorfield.grid.mesh.is_spherical():
@@ -326,6 +393,15 @@ class UxVerticalCoordinateConstantFace(VerticalCoordinateInterpolator):
     def columns(
         self, grid_positions: dict[Literal["T", "Z", "FACE"], dict[str, np.ndarray]], grid: UxGrid
     ) -> np.ndarray:
+        """Return a column of vertical interfaces from face-registered data using piecewise constant interpolation to particle positions.
+
+        Parameters
+        ----------
+        grid_positions : dict
+            Grid indices and barycentric coordinates for each particle.
+        grid : UxGrid
+            Unstructured grid containing the time-varying vertical coordinate.
+        """
         return self._columns_from_scalar(UxConstantFaceConstantZC(), grid_positions, grid)
 
 
@@ -335,4 +411,13 @@ class UxVerticalCoordinateLinearNode(VerticalCoordinateInterpolator):
     def columns(
         self, grid_positions: dict[Literal["T", "Z", "FACE"], dict[str, np.ndarray]], grid: UxGrid
     ) -> np.ndarray:
+        """Return a column of vertical interfaces from node-registered data using barycentric interpolation to particle positions.
+
+        Parameters
+        ----------
+        grid_positions : dict
+            Grid indices and barycentric coordinates for each particle.
+        grid : UxGrid
+            Unstructured grid containing the time-varying vertical coordinate.
+        """
         return self._columns_from_scalar(UxLinearNodeConstantZC(), grid_positions, grid)

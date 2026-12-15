@@ -66,6 +66,7 @@ class Variable:
 
     @property
     def name(self):
+        """Name of the particle variable."""
         return self._name
 
     def __repr__(self):

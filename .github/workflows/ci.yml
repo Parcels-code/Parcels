@@ -300,8 +300,8 @@ jobs:
           pixi-version: ${{ needs.cache-pixi-lock.outputs.pixi-version }}
           cache: true
           cache-write: ${{ github.event_name == 'push' && github.ref_name == 'main' }}
-      - name: Check tutorial prose
-        run: pixi run docs-spelling
+      - name: Run additional QAQC
+        run: pixi run more-qaqc
   zizmor:
     name: GHA Security Analysis using Zizmor
     runs-on: ubuntu-latest

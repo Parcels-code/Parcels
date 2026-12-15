@@ -28,14 +28,30 @@ def rhs_uvw(fieldset, t, z, y, x, particles):
 
 
 def AdvectionRK2(particles, fieldset):  # pragma: no cover
-    """Advection of particles using second-order Runge-Kutta integration."""
+    """Advect particles in 2D with second-order Runge-Kutta integration.
+
+    Parameters
+    ----------
+    particles : ParticleSet
+        Particles to update.
+    fieldset : FieldSet
+        FieldSet containing the velocity fields.
+    """
     u, v = RK2(particles, fieldset, rhs_uv)
     particles.dx += u * particles.dt
     particles.dy += v * particles.dt
 
 
 def AdvectionRK2_3D(particles, fieldset):  # pragma: no cover
-    """Advection of particles using second-order Runge-Kutta integration including vertical velocity."""
+    """Advect particles in 3D with second-order Runge-Kutta integration.
+
+    Parameters
+    ----------
+    particles : ParticleSet
+        Particles to update.
+    fieldset : FieldSet
+        FieldSet containing the velocity fields.
+    """
     u, v, w = RK2(particles, fieldset, rhs_uvw)
     particles.dx += u * particles.dt
     particles.dy += v * particles.dt
@@ -43,14 +59,30 @@ def AdvectionRK2_3D(particles, fieldset):  # pragma: no cover
 
 
 def AdvectionRK4(particles, fieldset):  # pragma: no cover
-    """Advection of particles using fourth-order Runge-Kutta integration."""
+    """Advect particles in 2D with fourth-order Runge-Kutta integration.
+
+    Parameters
+    ----------
+    particles : ParticleSet
+        Particles to update.
+    fieldset : FieldSet
+        FieldSet containing the velocity fields.
+    """
     u, v = RK4(particles, fieldset, rhs_uv)
     particles.dx += u * particles.dt
     particles.dy += v * particles.dt
 
 
 def AdvectionRK4_3D(particles, fieldset):  # pragma: no cover
-    """Advection of particles using fourth-order Runge-Kutta integration including vertical velocity."""
+    """Advect particles in 3D with fourth-order Runge-Kutta integration.
+
+    Parameters
+    ----------
+    particles : ParticleSet
+        Particles to update.
+    fieldset : FieldSet
+        FieldSet containing the velocity fields.
+    """
     u, v, w = RK4(particles, fieldset, rhs_uvw)
     particles.dx += u * particles.dt
     particles.dy += v * particles.dt
@@ -58,7 +90,15 @@ def AdvectionRK4_3D(particles, fieldset):  # pragma: no cover
 
 
 def AdvectionEE(particles, fieldset):  # pragma: no cover
-    """Advection of particles using Explicit Euler (aka Euler Forward) integration."""
+    """Advect particles in 2D with explicit Euler integration.
+
+    Parameters
+    ----------
+    particles : ParticleSet
+        Particles to update.
+    fieldset : FieldSet
+        FieldSet containing the velocity fields.
+    """
     (u1, v1) = fieldset.UV[particles]
     particles.dx += u1 * particles.dt
     particles.dy += v1 * particles.dt
@@ -72,6 +112,13 @@ def AdvectionRK45(particles, fieldset):  # pragma: no cover
 
     Time-step dt is halved if error is larger than fieldset.RK45_tol,
     and doubled if error is smaller than 1/10th of tolerance.
+
+    Parameters
+    ----------
+    particles : ParticleSet
+        Particles to update.
+    fieldset : FieldSet
+        FieldSet containing the velocity fields and RK45 tolerances.
     """
     if "next_dt" not in particles._data.keys():
         particles.add_variable(Variable("next_dt", dtype=np.float32, initial=particles.dt, to_write=False))
@@ -146,6 +193,13 @@ def AdvectionAnalytical(particles, fieldset):  # pragma: no cover
     Based on Ariane/TRACMASS algorithm, as detailed in e.g. Doos et al (https://doi.org/10.5194/gmd-10-1733-2017).
     Note that the time-dependent scheme is currently implemented with 'intermediate timesteps'
     (default 10 per model timestep) and not yet with the full analytical time integration.
+
+    Parameters
+    ----------
+    particles : ParticleSet
+        Particles to update.
+    fieldset : FieldSet
+        FieldSet containing the velocity fields.
     """
     import numpy as np
 

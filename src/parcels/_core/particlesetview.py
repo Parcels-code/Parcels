@@ -51,6 +51,19 @@ class ParticleSetView:
 
         base = self._index
         xp = array_namespace(base)
+
+        if isinstance(index, (int, np.integer)):
+            if isinstance(base, np.ndarray) and base.dtype == bool:
+                particle_idxs = np.flatnonzero(base)
+            elif is_array(base) and xp.asarray(base).dtype == bool:
+                particle_idxs = xp.flatnonzero(base)
+            elif is_array(base):
+                particle_idxs = xp.asarray(base)
+            else:
+                particle_idxs = np.asarray(base)
+            sel = particle_idxs[index]
+            return ParticleSetView(self._data, int(sel), self._pclass, self._pset)
+
         new_index = np.zeros_like(base, dtype=bool)
 
         # Boolean mask (could be local-length or global-length)
@@ -90,6 +103,11 @@ class ParticleSetView:
             raise TypeError(f"Unsupported index type for ParticleSetView.__getitem__: {type(index)!r}") from e
 
     def __len__(self):
+        if isinstance(self._index, (int, np.integer)):
+            return 1
+        if is_array(self._index) and np.issubdtype(getattr(self._index, "dtype", None), np.bool_):
+            xp = array_namespace(self._index)
+            return int(xp.count_nonzero(self._index))
         return len(self._index)
 
 
