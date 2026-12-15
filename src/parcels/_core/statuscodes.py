@@ -33,7 +33,7 @@ class StatusCode:
     ErrorOutsideTimeInterval = 70
 
 
-def _get_locations(particles):
+def _print_particle_info(particles):
     return f"{len(particles)} particle(s):\n" + "\n".join(
         f"particle_id: {particles[i].particle_id:d} at (t={particles[i].t}, z={particles[i].z}, "
         f"y={particles[i].y}, x={particles[i].x})"
@@ -48,7 +48,7 @@ class FieldInterpolationError(RuntimeError):
 
 
 def _raise_field_interpolation_error(particles):
-    raise FieldInterpolationError(f"Field interpolation returned NaN for {_get_locations(particles)}")
+    raise FieldInterpolationError(f"Field interpolation returned NaN for {_print_particle_info(particles)}")
 
 
 class FieldOutOfBoundError(RuntimeError):
@@ -58,7 +58,7 @@ class FieldOutOfBoundError(RuntimeError):
 
 
 def _raise_field_out_of_bound_error(particles):
-    raise FieldOutOfBoundError(f"Field sampled out-of-bound for {_get_locations(particles)}")
+    raise FieldOutOfBoundError(f"Field sampled out-of-bound for {_print_particle_info(particles)}")
 
 
 class FieldOutOfBoundSurfaceError(RuntimeError):
@@ -68,7 +68,9 @@ class FieldOutOfBoundSurfaceError(RuntimeError):
 
 
 def _raise_field_out_of_bound_surface_error(particles) -> None:
-    raise FieldOutOfBoundSurfaceError(f"Field sampled out-of-bound at the surface for {_get_locations(particles)}")
+    raise FieldOutOfBoundSurfaceError(
+        f"Field sampled out-of-bound at the surface for {_print_particle_info(particles)}"
+    )
 
 
 class FieldSamplingError(RuntimeError):
@@ -84,7 +86,7 @@ class GridSearchingError(RuntimeError):
 
 
 def _raise_grid_searching_error(particles):
-    raise GridSearchingError(f"Grid searching failed for {_get_locations(particles)}")
+    raise GridSearchingError(f"Grid searching failed for {_print_particle_info(particles)}")
 
 
 class CalendarError(ValueError):
@@ -98,7 +100,7 @@ class GeneralError(RuntimeError):
 
 
 def _raise_general_error(particles):
-    raise GeneralError(f"General error occurred for {_get_locations(particles)}")
+    raise GeneralError(f"General error occurred for {_print_particle_info(particles)}")
 
 
 class OutsideTimeInterval(RuntimeError):
