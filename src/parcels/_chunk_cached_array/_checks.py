@@ -11,6 +11,9 @@ from dask.core import get_dependencies
 
 from parcels._core.warnings import FieldSetWarning, FileWarning
 
+# Report warnings at the user's `fieldset.to_chunk_cached_arrays()` line, five calls up:
+# warnings.warn -> check -> wrap_dataset -> ModelData.to_chunk_cached_arrays -> FieldSet.to_chunk_cached_arrays -> user.
+# Update this if that call chain changes (e.g. when wrapping becomes automatic, #3005).
 _STACKLEVEL = 5
 
 
