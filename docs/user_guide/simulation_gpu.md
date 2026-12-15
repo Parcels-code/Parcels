@@ -53,8 +53,8 @@ pset.execute(parcels.kernels.AdvectionRK2, runtime=runtime, dt=dt)
 The same works for a uxarray dataset and {py:func}`parcels.FieldSet.from_ugrid_conventions`.
 
 Since `ds[name].values` loads the whole variable, all field data has to fit in the memory of the GPU. We are currently working on expanding Parcels backends to integrate with GPU acceleration, which would allow you to run
-GPU-accelerated simulations on field data larger than GPU memory. Note that this also means that simulations that call {py:meth}`parcels.FieldSet.to_chunk_cached_arrays` are not GPU accelerated. Similarly, a {py:class}`parcels.FieldSet`
-with fields held in both NumPy and CuPy is not supported. Particle output is written as usual. Parcels copies the particle data to the host when it writes to a {py:class}`parcels.ParticleFile`.
+GPU-accelerated simulations on field data larger than GPU memory. Until then, only field data held in CuPy is GPU accelerated. Dask-backed field data (for example from `xarray.open_mfdataset`), which a {py:class}`parcels.FieldSet`
+wraps in chunk caches by default, runs on the CPU. The chunk caches leave CuPy-backed field data as it is. A {py:class}`parcels.FieldSet` with fields held in both NumPy and CuPy is not supported. Particle output is written as usual. Parcels copies the particle data to the host when it writes to a {py:class}`parcels.ParticleFile`.
 
 ## When to use a GPU
 
