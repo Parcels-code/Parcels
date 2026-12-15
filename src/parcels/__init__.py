@@ -17,7 +17,6 @@ from parcels._core.particle import (
     ParticleClass,
 )
 from parcels._core.field import Field, VectorField
-from parcels._core.basegrid import BaseGrid
 from parcels._core.uxgrid import UxGrid
 from parcels._core.xgrid import XGrid
 from parcels._core.mesh import SphericalMesh
@@ -52,7 +51,6 @@ __all__ = [  # noqa: RUF022
     "ParticleClass",
     "Field",
     "VectorField",
-    "BaseGrid",
     "UxGrid",
     "XGrid",
     "SphericalMesh",
