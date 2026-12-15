@@ -31,6 +31,7 @@ def run_global_copernicusmarine():
         variables=["uo", "vo"],
         minimum_depth=0.5,
         maximum_depth=0.5,
+        service="arco-geo-series",
         chunk_size_limit=5,
     )
 

@@ -184,6 +184,16 @@ def test_wrap_dataset_culls_graph_and_keeps_values():
     np.testing.assert_array_equal(arr.compute(), data[:4])
 
 
+def test_wrap_dataset_twice_applies_new_settings():
+    ds = xr.Dataset({"U": (("time", "lat", "lon"), da.zeros((4, 4, 4), chunks=2))})
+    once = wrap_dataset(ds, max_cache_bytes=10**9, prefetch=True)
+    twice = wrap_dataset(once, max_cache_bytes=10**6, prefetch=False)
+    cca = twice.variables["U"]._data
+    assert isinstance(cca.array, da.Array)  # wraps the source, not the old wrapper
+    assert not cca.prefetch
+    assert cca.cache._max_bytes == 10**6
+
+
 # --- prefetching ---
 
 
@@ -282,7 +292,7 @@ def stored_daily(tmp_path):
 
 def test_warns_on_misaligned_time_chunks(stored_daily):
     ds = stored_daily.isel(time=slice(1, 13)).chunk(time=2)  # starts mid-piece
-    with pytest.warns(FileWarning, match="don't line up"):
+    with pytest.warns(FileWarning, match=r"don't line up.*up to \d\.\dx"):
         wrap_dataset(ds, max_cache_bytes=10**9)
 
 

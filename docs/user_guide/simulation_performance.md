@@ -54,7 +54,7 @@ fieldset.to_chunk_cached_arrays()
 
 ### Parallel downloads and prefetching
 
-When a simulation step needs chunks that aren't in the cache, Parcels downloads them all at once, in parallel. While particles move, it also downloads the next time chunk in the background. Both are on by default. Switch them off with:
+When a simulation step needs chunks that aren't in the cache, Parcels downloads them all at once, in parallel. While kernels are executed, it also downloads the next time chunk in the background. Both are on by default. Switch them off with:
 
 ```{code-block} python
 fieldset.to_chunk_cached_arrays(parallel=False, prefetch=False)
