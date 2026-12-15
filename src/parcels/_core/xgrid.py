@@ -109,7 +109,7 @@ def _transpose_xfield_data_to_tzyx(da: xr.DataArray, sgrid_metadata: sgrid.SGrid
 class XGrid(BaseGrid):
     """Class representing a structured grid in Parcels.
 
-    This class provides methods and properties required for indexing and interpolating on the grid.
+    This class provides methods and properties required for indexing and interpolating on a structured grid.
     Grid topology is derived directly from SGRID metadata attached to the dataset.
 
     Parameters
