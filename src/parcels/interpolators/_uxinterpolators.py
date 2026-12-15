@@ -393,7 +393,7 @@ class UxVerticalCoordinateConstantFace(VerticalCoordinateInterpolator):
     def columns(
         self, grid_positions: dict[Literal["T", "Z", "FACE"], dict[str, np.ndarray]], grid: UxGrid
     ) -> np.ndarray:
-        """Return face-registered vertical coordinates.
+        """Return a column of vertical interfaces from face-registered data using piecewise constant interpolation to particle positions.
 
         Parameters
         ----------
@@ -411,7 +411,7 @@ class UxVerticalCoordinateLinearNode(VerticalCoordinateInterpolator):
     def columns(
         self, grid_positions: dict[Literal["T", "Z", "FACE"], dict[str, np.ndarray]], grid: UxGrid
     ) -> np.ndarray:
-        """Return node-registered vertical coordinates interpolated barycentrically.
+        """Return a column of vertical interfaces from node-registered data using barycentric interpolation to particle positions.
 
         Parameters
         ----------
