@@ -27,7 +27,6 @@ from parcels._core.statuscodes import (
     FieldInterpolationError,
     FieldOutOfBoundError,
     FieldSamplingError,
-    KernelError,
     OutsideTimeInterval,
     StatusCode,
 )
@@ -62,7 +61,6 @@ __all__ = [  # noqa: RUF022
     "FieldInterpolationError",
     "FieldOutOfBoundError",
     "FieldSamplingError",
-    "KernelError",
     "OutsideTimeInterval",
     "StatusCode",
     # Warnings

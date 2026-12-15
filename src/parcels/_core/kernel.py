@@ -261,9 +261,6 @@ class Kernel:
             for error_code, error_func in ErrorsToThrow.items():
                 if np.any(pset.state == error_code):
                     inds = pset.state == error_code
-                    if error_code == StatusCode.ErrorOutsideTimeInterval:
-                        error_func(pset[inds].t)
-                    else:
-                        error_func(pset[inds].z, pset[inds].y, pset[inds].x)
+                    error_func(pset[inds])
 
         return pset

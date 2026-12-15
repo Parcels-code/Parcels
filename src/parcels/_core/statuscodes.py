@@ -1,13 +1,10 @@
 """Handling of Errors and particle status codes"""
 
-import numpy as np
-
 __all__ = [
     "AllParcelsErrorCodes",
     "CalendarError",
     "FieldOutOfBoundError",
     "FieldSamplingError",
-    "KernelError",
     "OutsideTimeInterval",
     "StatusCode",
     "_raise_field_interpolation_error",
@@ -36,14 +33,22 @@ class StatusCode:
     ErrorOutsideTimeInterval = 70
 
 
+def _get_locations(particles):
+    return f"{len(particles)} particle(s):\n" + "\n".join(
+        f"particle_id: {particles[i].particle_id:d} at (t={particles[i].t}, z={particles[i].z}, "
+        f"y={particles[i].y}, x={particles[i].x})"
+        for i in range(len(particles))
+    )
+
+
 class FieldInterpolationError(RuntimeError):
     """Utility error class to propagate NaN field interpolation."""
 
     pass
 
 
-def _raise_field_interpolation_error(z, y, x):
-    raise FieldInterpolationError(f"Field interpolation returned NaN at (z={z}, y={y}, x={x})")
+def _raise_field_interpolation_error(particles):
+    raise FieldInterpolationError(f"Field interpolation returned NaN for {_get_locations(particles)}")
 
 
 class FieldOutOfBoundError(RuntimeError):
@@ -52,8 +57,8 @@ class FieldOutOfBoundError(RuntimeError):
     pass
 
 
-def _raise_field_out_of_bound_error(z, y, x):
-    raise FieldOutOfBoundError(f"Field sampled out-of-bound, at (z={z}, y={y}, x={x})")
+def _raise_field_out_of_bound_error(particles):
+    raise FieldOutOfBoundError(f"Field sampled out-of-bound for {_get_locations(particles)}")
 
 
 class FieldOutOfBoundSurfaceError(RuntimeError):
@@ -62,13 +67,8 @@ class FieldOutOfBoundSurfaceError(RuntimeError):
     pass
 
 
-def _raise_field_out_of_bound_surface_error(z: float | None, y: float | None, x: float | None) -> None:
-    def format_out(val):
-        return "unknown" if val is None else val
-
-    raise FieldOutOfBoundSurfaceError(
-        f"Field sampled out-of-bound at the surface, at (z={format_out(z)}, y={format_out(y)}, x={format_out(x)})"
-    )
+def _raise_field_out_of_bound_surface_error(particles) -> None:
+    raise FieldOutOfBoundSurfaceError(f"Field sampled out-of-bound at the surface for {_get_locations(particles)}")
 
 
 class FieldSamplingError(RuntimeError):
@@ -83,8 +83,8 @@ class GridSearchingError(RuntimeError):
     pass
 
 
-def _raise_grid_searching_error(z, y, x):
-    raise GridSearchingError(f"Grid searching failed at (z={z}, y={y}, x={x})")
+def _raise_grid_searching_error(particles):
+    raise GridSearchingError(f"Grid searching failed for {_get_locations(particles)}")
 
 
 class CalendarError(ValueError):
@@ -97,30 +97,20 @@ class GeneralError(RuntimeError):
     pass
 
 
-def _raise_general_error(z, y, x):
-    raise GeneralError(f"General error occurred at (z={z}, y={y}, x={x})")
+def _raise_general_error(particles):
+    raise GeneralError(f"General error occurred for {_get_locations(particles)}")
 
 
 class OutsideTimeInterval(RuntimeError):
     """Utility error class to propagate erroneous time extrapolation sampling."""
 
-    def __init__(self, time, field=None):
-        message = f"{field.name if field else 'Field'} sampled outside time domain at time {time}."
+    def __init__(self, time):
+        message = f"Particles sampled outside time domain at time {time}."
         super().__init__(message)
 
 
-def _raise_outside_time_interval_error(time: np.ndarray, field=None):
-    raise OutsideTimeInterval(time, field)
-
-
-class KernelError(RuntimeError):
-    """General particles kernel error with optional custom message."""
-
-    def __init__(self, particles, fieldset=None, msg=None):
-        message = f"{particles.state}\nParticle {particles}\nTime: {particles.time}\ntimestep dt: {particles.dt}\n"
-        if msg:
-            message += msg
-        super().__init__(message)
+def _raise_outside_time_interval_error(particles):
+    raise OutsideTimeInterval(particles.t)
 
 
 AllParcelsErrorCodes: dict[type[Exception], int] = {
@@ -129,6 +119,5 @@ AllParcelsErrorCodes: dict[type[Exception], int] = {
     FieldOutOfBoundSurfaceError: StatusCode.ErrorThroughSurface,
     GridSearchingError: StatusCode.ErrorGridSearching,
     OutsideTimeInterval: StatusCode.ErrorOutsideTimeInterval,
-    KernelError: StatusCode.Error,
     GeneralError: StatusCode.Error,
 }
