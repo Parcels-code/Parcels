@@ -481,7 +481,7 @@ def test_particlefile_readable_after_kernel_error(fieldset, tmp_parquet):
     pset = ParticleSet(fieldset, pclass=Particle, x=0, y=0)
     ofile = ParticleFile(tmp_parquet, outputdt=np.timedelta64(1, "s"))
 
-    with pytest.raises(RuntimeError, match="General error occurred at"):
+    with pytest.raises(RuntimeError, match="General error occurred for 1 particle(s)*"):
         pset.execute(ErrorKernel, runtime=np.timedelta64(10, "s"), dt=np.timedelta64(1, "s"), output_file=ofile)
 
     # File must be readable despite the crash
