@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib
 from abc import ABC, abstractmethod
 from collections.abc import Hashable, Sequence
 from functools import cached_property
@@ -169,6 +170,27 @@ class ModelData(ABC):
         self._replace_field_data(data)
         return self
 
+    def to_cupy_arrays(self) -> Self:
+        """Copy all field data to the GPU as CuPy arrays.
+
+        Field data held in dask arrays (also those wrapped in a ``ChunkCachedArray``) is computed first.
+        """
+        if cast("XGrid | UxGrid", self.grid).z_interp_method is not None:
+            raise NotImplementedError(
+                "Time-varying vertical coordinates are not supported yet with field data held in CuPy. Keep the "
+                "field data in NumPy to run this simulation on the CPU."
+            )
+        cupy = _import_cupy()
+        data = unwrap_dataset(self.data)
+        for name in self.scalar_field_names:
+            variable = data.variables[name]
+            values = variable.data
+            if is_dask_collection(values):
+                values = values.compute()
+            variable.data = cupy.asarray(values)
+        self._replace_field_data(data)
+        return self
+
     @property
     def time_interval(self) -> TimeInterval | None:
         try:
@@ -179,6 +201,16 @@ class ModelData(ABC):
             )
             raise e
         return time_interval
+
+
+def _import_cupy() -> ModuleType:
+    try:
+        return importlib.import_module("cupy")
+    except ImportError as e:
+        raise ImportError(
+            "Holding field data in CuPy needs CuPy. See the GPU acceleration guide in the Parcels documentation "
+            "for how to install it."
+        ) from e
 
 
 def preprocess_sgrid_model_data(ds: xr.Dataset) -> xr.Dataset:

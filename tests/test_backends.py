@@ -8,12 +8,15 @@ import pytest
 import xarray as xr
 
 import parcels
+import parcels._core.model
 import parcels.tutorial
 from parcels._core.mesh import FlatMesh, SphericalMesh
+from parcels._core.utils.array_backend import to_numpy
 from parcels._datasets.structured.generated import simple_UV_dataset
 from parcels._datasets.unstructured.generated import simple_small_delaunay
 from parcels._datasets.unstructured.generic import _ux_constant_flow_face_centered_2D
 from parcels.kernels import AdvectionRK2, AdvectionRK4
+from tests.mock_cupy_arrays import MockCuPyArray, accept_mock_cupy_arrays, mock_cupy_namespace
 
 BackendT = Literal["Dask", "NumPy", "ChunkCachedArray"]
 BACKENDS: set[BackendT] = {"Dask", "NumPy", "ChunkCachedArray"}
@@ -261,7 +264,7 @@ def _flat_constant_flow_case(grid: str):
 def _advect(fieldset: parcels.FieldSet, x: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     pset = parcels.ParticleSet(fieldset, x=x, y=y)
     pset.execute(AdvectionRK2, runtime=3600, dt=np.timedelta64(15, "m"))
-    return np.array(pset.x), np.array(pset.y)
+    return to_numpy(pset.x), to_numpy(pset.y)
 
 
 @pytest.mark.parametrize("backend", BACKENDS - {"NumPy"})
@@ -278,6 +281,64 @@ def test_to_numpy_arrays_loads_field_data(backend: BackendT, grid):
     assert fieldset.to_numpy_arrays() is fieldset
     assert fieldset_uses_backend(fieldset, "NumPy")
 
+    x_out, y_out = _advect(fieldset, x, y)
+    np.testing.assert_allclose(x_out, x_ref, atol=1e-9)
+    np.testing.assert_allclose(y_out, y_ref, atol=1e-9)
+
+
+def _cupy_array_type(library: str, monkeypatch) -> type:
+    """The array type that ``to_cupy_arrays`` gives for ``library``.
+
+    For "MockCuPy", ``to_cupy_arrays`` is patched to use the mock CuPy library of ``tests.mock_cupy_arrays``, so
+    that this runs without a GPU. "CuPy" needs CuPy and a GPU.
+    """
+    if library == "MockCuPy":
+        accept_mock_cupy_arrays(monkeypatch)
+        monkeypatch.setattr(parcels._core.model, "_import_cupy", lambda: mock_cupy_namespace)
+        return MockCuPyArray
+    cupy = pytest.importorskip("cupy")
+    try:
+        n_devices = cupy.cuda.runtime.getDeviceCount()
+    except cupy.cuda.runtime.CUDARuntimeError:
+        n_devices = 0
+    if n_devices == 0:
+        pytest.skip("needs a GPU")
+    return cupy.ndarray
+
+
+@pytest.mark.parametrize("library", ["MockCuPy", "CuPy"])
+@pytest.mark.parametrize("backend", BACKENDS)
+@pytest.mark.parametrize("grid", ["structured", "unstructured"])
+def test_to_cupy_arrays_moves_field_data_to_cupy(library, backend: BackendT, grid, monkeypatch, request):
+    ds, from_conventions, x, y = _flat_constant_flow_case(grid)
+    x_ref, y_ref = _advect(from_conventions(ds), x, y)
+    array_type = _cupy_array_type(library, monkeypatch)
+    if library == "CuPy" and grid == "unstructured":
+        request.applymarker(
+            pytest.mark.xfail(
+                raises=TypeError,
+                strict=True,
+                reason="The spatial hash of a flat UxGrid holds its bounds in 0-d NumPy arrays, which CuPy refuses "
+                "to combine with CuPy arrays (MockCuPyArray accepts them)",
+            )
+        )
+
+    fieldset = from_conventions(ds if backend == "NumPy" else ds.chunk({"time": 1}))
+    if backend == "Dask":
+        fieldset.to_dask_arrays()
+    assert fieldset_uses_backend(fieldset, backend)
+
+    assert fieldset.to_cupy_arrays() is fieldset
+    for name in ("U", "V"):
+        assert isinstance(getattr(fieldset, name).data.variable._data, array_type), name
+
+    x_out, y_out = _advect(fieldset, x, y)
+    np.testing.assert_allclose(x_out, x_ref, atol=1e-9)
+    np.testing.assert_allclose(y_out, y_ref, atol=1e-9)
+
+    # and back to the CPU
+    fieldset.to_numpy_arrays()
+    assert fieldset_uses_backend(fieldset, "NumPy")
     x_out, y_out = _advect(fieldset, x, y)
     np.testing.assert_allclose(x_out, x_ref, atol=1e-9)
     np.testing.assert_allclose(y_out, y_ref, atol=1e-9)

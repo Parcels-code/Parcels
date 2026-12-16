@@ -261,6 +261,23 @@ class FieldSet:
             model.to_numpy_arrays()
         return self
 
+    def to_cupy_arrays(self):
+        """Copy all field data to the GPU as CuPy arrays, so that simulations run on the GPU.
+
+        Field data held in dask arrays (also those wrapped in chunk-level LRU caches by
+        :meth:`to_chunk_cached_arrays`) is computed first, so all field data has to fit in the memory of the GPU.
+        Call this before creating a :class:`parcels.ParticleSet`, which holds its particle data in the array
+        library of the field data. Needs CuPy; see the GPU acceleration guide for how to install it.
+
+        Returns
+        -------
+        FieldSet
+            ``self``, to allow chaining.
+        """
+        for model in self._models_with_constant_model():
+            model.to_cupy_arrays()
+        return self
+
     def _models_with_constant_model(self) -> list[ModelData]:
         if self.constant_model is None:
             return list(self.models)
