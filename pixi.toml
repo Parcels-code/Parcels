@@ -96,6 +96,8 @@ gsw = "*"
 py-triangle = "*"
 cmocean = "*"
 cartopy = "*"
+shapely = ">=2.2.0,<3"
+svgpathtools = ">=1.8.0,<2"
 xroms = "*"
 xgcm = ">=0.10.0"
 
