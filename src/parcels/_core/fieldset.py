@@ -244,6 +244,28 @@ class FieldSet:
             model.to_dask_arrays()
         return self
 
+    def to_numpy_arrays(self):
+        """Load all field data into memory as NumPy arrays.
+
+        Field data held in dask arrays (also those wrapped in chunk-level LRU caches by
+        :meth:`to_chunk_cached_arrays`) is computed, and field data held in CuPy is copied to the host.
+        All field data then has to fit in memory. Call this before creating a :class:`parcels.ParticleSet`,
+        which holds its particle data in the array library of the field data.
+
+        Returns
+        -------
+        FieldSet
+            ``self``, to allow chaining.
+        """
+        for model in self._models_with_constant_model():
+            model.to_numpy_arrays()
+        return self
+
+    def _models_with_constant_model(self) -> list[ModelData]:
+        if self.constant_model is None:
+            return list(self.models)
+        return [*self.models, self.constant_model]
+
     def add_constant_field(self, name: str, value):
         """Wrapper function to add a Field that is constant in space,
            useful e.g. when using constant horizontal diffusivity

@@ -18,7 +18,7 @@ from parcels._chunk_cached_array import unwrap_dataset, wrap_dataset
 from parcels._core.basegrid import BaseGrid
 from parcels._core.field import Field, VectorField
 from parcels._core.mesh import FlatMesh, SphericalMesh, _infer_mesh_from_coordinates
-from parcels._core.utils.array_backend import array_namespace
+from parcels._core.utils.array_backend import array_namespace, to_numpy
 from parcels._core.utils.time import TimeInterval, timedelta_to_float
 from parcels._core.uxgrid import UxGrid, _transpose_uxfield_data
 from parcels._core.xgrid import (
@@ -101,6 +101,20 @@ class ModelData(ABC):
                 )
         self._xp = self.grid._xp = namespace
 
+    def _replace_field_data(self, data: Any) -> None:
+        """Hold ``data`` as the field data, and update the array library that follows from it.
+
+        Sets ``_xp`` again and drops the cached ``_xp_*`` arrays of this model, its grid and the grid's spatial
+        hash, so that they are created again in the array library of the new field data.
+        """
+        self.data = data
+        self._set_xp_from_field_data()
+        for owner in (self, self.grid, self.grid._spatialhash):
+            if owner is None:
+                continue
+            for name in [name for name in vars(owner) if name.startswith("_xp_")]:
+                del vars(owner)[name]
+
     @cached_property
     def _xp_time_since_start_s(self):
         """The time axis, in seconds since the start of the time interval, in the array library of the field data."""
@@ -140,6 +154,19 @@ class ModelData(ABC):
         Coordinates that were loaded into memory stay loaded.
         """
         self.data = unwrap_dataset(self.data)
+        return self
+
+    def to_numpy_arrays(self) -> Self:
+        """Load all field data into memory as NumPy arrays.
+
+        Field data held in dask arrays (also those wrapped in a ``ChunkCachedArray``) is computed, and field data
+        held in another array library (such as CuPy) is copied to the host.
+        """
+        data = unwrap_dataset(self.data)
+        for name in self.scalar_field_names:
+            variable = data.variables[name]
+            variable.data = to_numpy(variable.data)
+        self._replace_field_data(data)
         return self
 
     @property

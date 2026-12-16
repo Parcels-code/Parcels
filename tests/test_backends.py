@@ -243,3 +243,41 @@ def test_to_windowed_arrays_is_deprecated_alias_for_chunk_cached_arrays():
     with pytest.warns(FutureWarning, match="to_chunk_cached_arrays"):
         assert fset.to_windowed_arrays(max_levels=3) is fset
     assert fieldset_uses_backend(fset, "ChunkCachedArray")
+
+
+def _flat_constant_flow_case(grid: str):
+    """A dataset with a constant flow, a function that creates a FieldSet from it and particle release positions."""
+    if grid == "structured":
+        ds = simple_UV_dataset(mesh_str="flat")
+        ds["U"].data[:] = 1.0  # steady zonal flow -> in-bounds, deterministic
+        return ds, parcels.FieldSet.from_sgrid_conventions, np.zeros(10), np.linspace(-10, 10, 10)
+
+    def from_ugrid_conventions(ds):
+        return parcels.FieldSet.from_ugrid_conventions(ds, mesh=FlatMesh())
+
+    return _ux_constant_flow_face_centered_2D(), from_ugrid_conventions, 10 * np.ones(10), np.linspace(5, 15, 10)
+
+
+def _advect(fieldset: parcels.FieldSet, x: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    pset = parcels.ParticleSet(fieldset, x=x, y=y)
+    pset.execute(AdvectionRK2, runtime=3600, dt=np.timedelta64(15, "m"))
+    return np.array(pset.x), np.array(pset.y)
+
+
+@pytest.mark.parametrize("backend", BACKENDS - {"NumPy"})
+@pytest.mark.parametrize("grid", ["structured", "unstructured"])
+def test_to_numpy_arrays_loads_field_data(backend: BackendT, grid):
+    ds, from_conventions, x, y = _flat_constant_flow_case(grid)
+    x_ref, y_ref = _advect(from_conventions(ds), x, y)
+
+    fieldset = from_conventions(ds.chunk({"time": 1}))
+    if backend == "Dask":
+        fieldset.to_dask_arrays()
+    assert fieldset_uses_backend(fieldset, backend)
+
+    assert fieldset.to_numpy_arrays() is fieldset
+    assert fieldset_uses_backend(fieldset, "NumPy")
+
+    x_out, y_out = _advect(fieldset, x, y)
+    np.testing.assert_allclose(x_out, x_ref, atol=1e-9)
+    np.testing.assert_allclose(y_out, y_ref, atol=1e-9)
