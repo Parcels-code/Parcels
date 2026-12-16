@@ -22,10 +22,12 @@ You can check which Backend Parcels is using by calling {py:func}`parcels.FieldS
 
 _Uses Parcels Backend: Numpy_
 
-For relatively small Datasets (less than a few GB), it is possible to load the entire FieldSet into memory. This can be done by calling the `load()` method on the `xarray.Dataset` object:
+For relatively small Datasets (less than a few GB), it is possible to load the entire FieldSet into memory. This can be done by calling the `load()` method on the `xarray.Dataset` object before you create the FieldSet, or {py:func}`parcels.FieldSet.to_numpy_arrays()` after:
 
 ```{code-block} python
 ds = ds.load()
+# or
+fieldset.to_numpy_arrays()
 ```
 
 This will make Parcels use `numpy` functions in the interpolation routines, which are much faster than the `xarray` functions. However, this will also increase the memory usage of your simulation, so it is not always possible to use this option.
@@ -42,14 +44,15 @@ _Uses Parcels Backend: ChunkCachedArray_
 
 **Best for: large Datasets (more than a few GB) and particles in only a small region of the domain**
 
-If your Dataset is so large that it doesn't fit into memory, you can use the {py:func}`parcels.FieldSet.to_chunk_cached_arrays()`.
-This constructs a cache where individual (dask) chunks of data are stored.
+This is the default for a Dataset that is held in dask arrays (for example one opened with `xarray.open_mfdataset` or `xarray.open_zarr`): a {py:class}`parcels.FieldSet` constructs a cache where individual (dask) chunks of data are stored.
 During a simulation, Parcels fetches data from the chunk cache and, only if the data is not loaded in the cache, retrieves data from disk to use and store in the cache.
 
 Because only the chunks that particles actually touch are held in memory, the memory footprint stays small, especially if the particles aren't distributed over the whole spatial domain.
 
+The cache holds up to 600 MB per variable. Change that with {py:func}`parcels.FieldSet.to_chunk_cached_arrays()`, which empties the caches:
+
 ```{code-block} python
-fieldset.to_chunk_cached_arrays()
+fieldset.to_chunk_cached_arrays(max_cache_bytes=2_000_000_000)
 ```
 
 ### Advantages and disadvantages
@@ -65,7 +68,11 @@ fieldset.to_chunk_cached_arrays()
 
 _Uses Parcels Backend: Dask_
 
-If your Dataset is so large that it doesn't fit into memory, and you have very few particles, you can use Dask to perform the interpolation operations. In this case, you don't have to do any special setup, as Parcels will automatically use Dask if the `xarray.Dataset` is a Dask array.
+If your Dataset is so large that it doesn't fit into memory, and you have very few particles, you can use Dask to perform the interpolation operations. As a FieldSet wraps dask-backed field data in chunk caches by default (Option 2), switch back to Dask with {py:func}`parcels.FieldSet.to_dask_arrays()`:
+
+```{code-block} python
+fieldset.to_dask_arrays()
+```
 
 ### Advantages and disadvantages
 
