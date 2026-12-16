@@ -124,27 +124,28 @@ class ModelData(ABC):
             raise ValueError("This model does not have fields or a time axis.")
         return self._xp.asarray(timedelta_to_float(self.data.time.data - time_interval.left))
 
-    def to_chunk_cached_arrays(self, *, max_cache_bytes: int = 600_000_000) -> Self:
+    def to_chunk_cached_arrays(self, *, max_cache_bytes: int = 600_000_000, rewrap: bool = True) -> Self:
         """Wrap dask-backed field data in chunk-level LRU caches.
 
-        Opt-in optimization that replaces each dask-backed data variable's
-        internal storage with a :class:`~parcels._chunk_cached_array.ChunkCachedArray`.
-        Repeated vectorized ``.isel()`` calls then hit an in-memory LRU cache
-        keyed by chunk coordinates instead of recomputing dask task graphs.
+        Replaces each dask-backed data variable's internal storage with a
+        :class:`~parcels._chunk_cached_array.ChunkCachedArray`. Repeated
+        vectorized ``.isel()`` calls then hit an in-memory LRU cache keyed by
+        chunk coordinates instead of recomputing dask task graphs.
 
         Coordinate variables are loaded eagerly into memory (they are small 1D
         arrays) to avoid dask task-graph construction overhead on every
         ``.isel()`` call.
 
-        Idempotent: re-invoking is safe — ``wrap_dataset`` skips variables
-        whose storage is already a ``ChunkCachedArray``.
-
         Parameters
         ----------
         max_cache_bytes : int, optional
             Maximum cache size in bytes, per variable. Defaults to 600 MB.
+        rewrap : bool, optional
+            Wrap field data that is already ``ChunkCachedArray``-backed again with
+            these settings, which empties its caches. Defaults to True. With False,
+            such field data keeps its cache and settings.
         """
-        self.data = wrap_dataset(self.data, max_cache_bytes=max_cache_bytes)
+        self.data = wrap_dataset(self.data, max_cache_bytes=max_cache_bytes, rewrap=rewrap)
         return self
 
     def to_dask_arrays(self) -> Self:

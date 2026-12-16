@@ -92,7 +92,10 @@ class FieldSet:
         assert_compatible_calendars(self.fields.values())
         self.context: dict[str, float] = {}
         assert_models_have_same_mesh(self.models)
-        self.to_chunk_cached_arrays()
+        # Wrap dask-backed field data in chunk caches by default. Field data that is already wrapped (e.g. of a model
+        # that another FieldSet holds too, after `+`) keeps its cache and the settings it was wrapped with.
+        for model in self.models:
+            model.to_chunk_cached_arrays(rewrap=False)
 
     @property
     def mesh(self) -> FlatMesh | SphericalMesh:
@@ -205,12 +208,16 @@ class FieldSet:
     def to_chunk_cached_arrays(self, *, max_cache_bytes: int = 600_000_000):
         """Wrap dask-backed field data in chunk-level LRU caches.
 
-        Opt-in optimization that replaces each dask-backed data variable's
-        internal storage with a :class:`~parcels._chunk_cached_array.ChunkCachedArray`.
-        Delegates to each underlying model; repeated vectorized ``.isel()``
-        calls then hit an in-memory LRU cache instead of recomputing dask task
-        graphs. NumPy-backed (eager) fields are left unchanged, and re-invoking
-        is idempotent.
+        Replaces each dask-backed data variable's internal storage with a
+        :class:`~parcels._chunk_cached_array.ChunkCachedArray`. Delegates to each
+        underlying model; repeated vectorized ``.isel()`` calls then hit an
+        in-memory LRU cache instead of recomputing dask task graphs. NumPy-backed
+        (eager) fields are left unchanged.
+
+        A FieldSet wraps its dask-backed field data with the default settings when
+        it is created, so call this only to change the settings: field data that
+        is already wrapped is wrapped again with the settings given here, which
+        empties its caches.
 
         Parameters
         ----------

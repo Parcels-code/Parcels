@@ -342,3 +342,29 @@ def test_to_cupy_arrays_moves_field_data_to_cupy(library, backend: BackendT, gri
     x_out, y_out = _advect(fieldset, x, y)
     np.testing.assert_allclose(x_out, x_ref, atol=1e-9)
     np.testing.assert_allclose(y_out, y_ref, atol=1e-9)
+
+
+def _max_cache_bytes(fieldset: parcels.FieldSet, name: str) -> int:
+    return getattr(fieldset, name).data.variable._data.cache._max_bytes
+
+
+def test_to_chunk_cached_arrays_applies_new_settings():
+    ds = simple_UV_dataset(n_times=4, nz=1, ny=10, nx=10, mesh_str="flat").chunk({"time": 1})
+    fieldset = parcels.FieldSet.from_sgrid_conventions(ds)
+    for name in ("U", "V"):
+        assert _max_cache_bytes(fieldset, name) == 600_000_000  # wrapped with the default settings at creation
+
+    assert fieldset.to_chunk_cached_arrays(max_cache_bytes=1_000_000) is fieldset
+    for name in ("U", "V"):
+        assert _max_cache_bytes(fieldset, name) == 1_000_000
+
+    # A new FieldSet of the same models (as `+` creates) keeps the settings
+    combined = parcels.FieldSet(fieldset.models)
+    for name in ("U", "V"):
+        assert _max_cache_bytes(combined, name) == 1_000_000
+
+    x, y = np.zeros(10), np.linspace(-10, 10, 10)
+    x_ref, y_ref = _advect(parcels.FieldSet.from_sgrid_conventions(ds.compute()), x, y)
+    x_out, y_out = _advect(fieldset, x, y)
+    np.testing.assert_allclose(x_out, x_ref, atol=1e-9)
+    np.testing.assert_allclose(y_out, y_ref, atol=1e-9)
