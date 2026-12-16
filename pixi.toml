@@ -96,6 +96,8 @@ gsw = "*"
 py-triangle = "*"
 cmocean = "*"
 cartopy = "*"
+shapely = ">=2.2.0,<3"
+svgpathtools = ">=1.8.0,<2"
 xroms = "*"
 xgcm = ">=0.10.0"
 
@@ -154,6 +156,7 @@ docs-linkcheck = { cmd = "make linkcheck", cwd = "docs", description = "Verify a
 docs-spelling = { cmd = "python tools/lint_british_english.py docs/user_guide/*.ipynb docs/user_guide/*.md docs/user_guide/*.ipynb docs/user_guide/*.md", description = "Check tutorial prose uses British English." }
 more-qaqc = { depends-on = [
   "docs-spelling",
+  "numpydoc-lint",
 ], description = "Additional QAQC tooling separate to pre-commit hooks" }
 
 [feature.pre-commit.dependencies]

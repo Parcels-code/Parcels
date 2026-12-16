@@ -120,7 +120,17 @@ class XLinear(ScalarInterpolator):
         grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]],
         field: Field,
     ):
-        """Trilinear interpolation on a regular grid."""
+        """Interpolate a field trilinearly on a regular grid.
+
+        Parameters
+        ----------
+        particle_positions : dict
+            Particle positions and associated particle data.
+        grid_positions : dict
+            Grid indices and barycentric coordinates for each particle.
+        field : Field
+            Scalar field to interpolate.
+        """
         xi, xsi = grid_positions["X"]["index"], grid_positions["X"]["bcoord"]
         yi, eta = grid_positions["Y"]["index"], grid_positions["Y"]["bcoord"]
         zi, zeta = grid_positions["Z"]["index"], grid_positions["Z"]["bcoord"]
@@ -164,7 +174,17 @@ class XConstantField(ScalarInterpolator):
         grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]],
         field: Field,
     ):
-        """Returning the single value of a Constant Field (with a size=(1,1,1,1) array)"""
+        """Interpolate a constant scalar field.
+
+        Parameters
+        ----------
+        particle_positions : dict
+            Particle positions used to construct the output shape.
+        grid_positions : dict
+            Grid indices and barycentric coordinates for each particle.
+        field : Field
+            Constant scalar field to interpolate.
+        """
         return field.data[0, 0, 0, 0].data * np.ones_like(particle_positions["x"])
 
 
@@ -177,7 +197,17 @@ class XLinear_Velocity(VectorInterpolator):  # noqa:  N801
         grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]],
         vectorfield: VectorField,
     ):
-        """Trilinear interpolation on a regular grid for VectorFields of velocity."""
+        """Interpolate a velocity VectorField trilinearly.
+
+        Parameters
+        ----------
+        particle_positions : dict
+            Particle positions and associated particle data.
+        grid_positions : dict
+            Grid indices and barycentric coordinates for each particle.
+        vectorfield : VectorField
+            Velocity field to interpolate.
+        """
         _xlinear = XLinear()
         u = _xlinear.interp(particle_positions, grid_positions, vectorfield.U)
         v = _xlinear.interp(particle_positions, grid_positions, vectorfield.V)
@@ -205,10 +235,16 @@ class CGrid_Velocity(VectorInterpolator):  # noqa:  N801
         grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]],
         vectorfield: VectorField,
     ):
-        """
-        Interpolation kernel for velocity fields on a C-Grid.
-        Following Delandmeter and Van Sebille (2019), velocity fields should be interpolated
-        only in the direction of the grid cell faces.
+        """Interpolate velocity fields on a C-grid.
+
+        Parameters
+        ----------
+        particle_positions : dict
+            Particle positions and associated particle data.
+        grid_positions : dict
+            Grid indices and barycentric coordinates for each particle.
+        vectorfield : VectorField
+            Velocity field to interpolate.
         """
         xi, xsi = grid_positions["X"]["index"], grid_positions["X"]["bcoord"]
         yi, eta = grid_positions["Y"]["index"], grid_positions["Y"]["bcoord"]
@@ -374,7 +410,17 @@ class BGrid_Velocity(VectorInterpolator):  # noqa:  N801
         grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]],
         vectorfield: VectorField,
     ):
-        """Interpolation kernel for velocity fields on a B-Grid."""
+        """Interpolate velocity fields on a B-grid.
+
+        Parameters
+        ----------
+        particle_positions : dict
+            Particle positions and associated particle data.
+        grid_positions : dict
+            Grid indices and barycentric coordinates for each particle.
+        vectorfield : VectorField
+            Velocity field to interpolate.
+        """
         xi, xsi = grid_positions["X"]["index"], grid_positions["X"]["bcoord"]
         yi, eta = grid_positions["Y"]["index"], grid_positions["Y"]["bcoord"]
         zi, zeta = grid_positions["Z"]["index"], grid_positions["Z"]["bcoord"]
@@ -461,8 +507,14 @@ class CGrid_Tracer(ScalarInterpolator):  # noqa:  N801
     ):
         """Interpolation kernel for tracer fields on a C-Grid.
 
-        Following Delandmeter and Van Sebille (2019), tracer fields should be interpolated
-        constant over the grid cell
+        Parameters
+        ----------
+        particle_positions : dict
+            Particle positions and associated particle data.
+        grid_positions : dict
+            Grid indices and barycentric coordinates for each particle.
+        field : Field
+            Tracer field to interpolate.
         """
         xi = grid_positions["X"]["index"]
         yi = grid_positions["Y"]["index"]
@@ -626,7 +678,17 @@ class XFreeslip(VectorInterpolator):
         grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]],
         vectorfield: VectorField,
     ):
-        """Free-slip boundary condition interpolation for velocity fields."""
+        """Interpolate velocity fields with a free-slip boundary condition.
+
+        Parameters
+        ----------
+        particle_positions : dict
+            Particle positions and associated particle data.
+        grid_positions : dict
+            Grid indices and barycentric coordinates for each particle.
+        vectorfield : VectorField
+            Velocity field to interpolate.
+        """
         return _Spatialslip(particle_positions, grid_positions, vectorfield, a=1.0, b=0.0)
 
 
@@ -639,7 +701,17 @@ class XPartialslip(VectorInterpolator):
         grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]],
         vectorfield: VectorField,
     ):
-        """Partial-slip boundary condition interpolation for velocity fields."""
+        """Interpolate velocity fields with a partial-slip boundary condition.
+
+        Parameters
+        ----------
+        particle_positions : dict
+            Particle positions and associated particle data.
+        grid_positions : dict
+            Grid indices and barycentric coordinates for each particle.
+        vectorfield : VectorField
+            Velocity field to interpolate.
+        """
         return _Spatialslip(particle_positions, grid_positions, vectorfield, a=0.5, b=0.5)
 
 
@@ -655,9 +727,18 @@ class XNearest(ScalarInterpolator):
         grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]],
         field: Field,
     ):
-        """
-        Nearest-Neighbour spatial interpolation on a regular grid.
-        Note that this still uses linear interpolation in time.
+        """Interpolate a field using nearest-neighbour spatial interpolation.
+
+        Time is interpolated linearly.
+
+        Parameters
+        ----------
+        particle_positions : dict
+            Particle positions and associated particle data.
+        grid_positions : dict
+            Grid indices and barycentric coordinates for each particle.
+        field : Field
+            Scalar field to interpolate.
         """
         xi, xsi = grid_positions["X"]["index"], grid_positions["X"]["bcoord"]
         yi, eta = grid_positions["Y"]["index"], grid_positions["Y"]["bcoord"]
@@ -703,7 +784,17 @@ class XLinearInvdistLandTracer(ScalarInterpolator):
         grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]],
         field: Field,
     ):
-        """Linear spatial interpolation on a regular grid, where points on land are not used."""
+        """Interpolate tracer data using inverse-distance weighting on land.
+
+        Parameters
+        ----------
+        particle_positions : dict
+            Particle positions and associated particle data.
+        grid_positions : dict
+            Grid indices and barycentric coordinates for each particle.
+        field : Field
+            Tracer field to interpolate.
+        """
         values = XLinear().interp(particle_positions, grid_positions, field)
 
         xi, xsi = grid_positions["X"]["index"], grid_positions["X"]["bcoord"]
@@ -764,6 +855,15 @@ class XVerticalCoordinateConstant(VerticalCoordinateInterpolator):
     def columns(
         self, grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]], grid: XGrid
     ) -> np.ndarray:
+        """Return piecewise-constant face-registered vertical coordinates.
+
+        Parameters
+        ----------
+        grid_positions : dict
+            Grid indices and barycentric coordinates for each particle.
+        grid : XGrid
+            Structured grid containing the time-varying vertical coordinate.
+        """
         # Search indices are cells (indexed by their lower node). Point each particle exactly (bcoord 0) at its cell's
         # face, so XNearest picks that single column.
         offsets = _get_offsets_dictionary(grid)
@@ -803,6 +903,15 @@ class XVerticalCoordinateLinear(VerticalCoordinateInterpolator):
     def columns(
         self, grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]], grid: XGrid
     ) -> np.ndarray:
+        """Return bilinearly interpolated vertical coordinates.
+
+        Parameters
+        ----------
+        grid_positions : dict
+            Grid indices and barycentric coordinates for each particle.
+        grid : XGrid
+            Structured grid containing the time-varying vertical coordinate.
+        """
         if get_dim_position(grid.sgrid_metadata, grid.z.dims[-1]) == "face":
             offsets = _get_offsets_dictionary(grid)
             yi, eta = _position_between_cell_centres(
@@ -829,6 +938,15 @@ class XVerticalCoordinateNearest(VerticalCoordinateInterpolator):
     def columns(
         self, grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]], grid: XGrid
     ) -> np.ndarray:
+        """Return the nearest vertical-coordinate column.
+
+        Parameters
+        ----------
+        grid_positions : dict
+            Grid indices and barycentric coordinates for each particle.
+        grid : XGrid
+            Structured grid containing the time-varying vertical coordinate.
+        """
         if get_dim_position(grid.sgrid_metadata, grid.z.dims[-1]) == "face":
             return XVerticalCoordinateConstant().columns(grid_positions, grid)
         return self._columns_from_scalar(XNearest(), grid_positions, grid)
