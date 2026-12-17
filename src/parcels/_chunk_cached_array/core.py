@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from concurrent.futures import Future, ThreadPoolExecutor
 from typing import TYPE_CHECKING
 
@@ -16,7 +17,8 @@ if TYPE_CHECKING:
     import dask.array
     import xarray as xr
 
-_PREFETCH_WORKERS = 4  # background prefetch jobs at once (about one per field); the downloads run on dask's own pool
+# background prefetch jobs at once (about one per field); the downloads run on dask's own pool
+_CPU_COUNT = min(4, os.cpu_count() or 1)
 _PREFETCH_POOL: ThreadPoolExecutor | None = None
 
 
@@ -24,7 +26,7 @@ def _prefetch_pool() -> ThreadPoolExecutor:
     """One small pool for all chunk caches"""
     global _PREFETCH_POOL
     if _PREFETCH_POOL is None:
-        _PREFETCH_POOL = ThreadPoolExecutor(max_workers=_PREFETCH_WORKERS, thread_name_prefix="parcels-prefetch")
+        _PREFETCH_POOL = ThreadPoolExecutor(max_workers=_CPU_COUNT, thread_name_prefix="parcels-prefetch")
     return _PREFETCH_POOL
 
 
