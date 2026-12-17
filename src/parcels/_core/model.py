@@ -109,7 +109,9 @@ class ModelData(ABC):
             raise ValueError("This model does not have fields or a time axis.")
         return self._xp.asarray(timedelta_to_float(self.data.time.data - time_interval.left))
 
-    def to_chunk_cached_arrays(self, *, max_cache_bytes: int = 600_000_000, array_module=array_api_compat.numpy) -> Self:
+    def to_chunk_cached_arrays(
+        self, *, max_cache_bytes: int = 600_000_000, array_module=array_api_compat.numpy
+    ) -> Self:
         """Wrap dask-backed field data in chunk-level LRU caches.
 
         Opt-in optimization that replaces each dask-backed data variable's

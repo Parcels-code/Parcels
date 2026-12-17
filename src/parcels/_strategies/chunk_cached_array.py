@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import itertools
 
+import array_api_compat.numpy
 import dask.array as da
 import numpy as np
 from hypothesis import strategies as st
 from hypothesis.extra import numpy as npst
 from xarray.core.indexing import VectorizedIndexer
-import array_api_compat.numpy
 
 from parcels._chunk_cached_array import ChunkCachedArray
 

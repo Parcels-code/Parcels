@@ -1,3 +1,4 @@
+import array_api_compat.numpy
 import dask.array as da
 import numpy as np
 import pytest
@@ -5,11 +6,11 @@ import xarray as xr
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from xarray.core.indexing import NumpyIndexingAdapter, VectorizedIndexer
-import array_api_compat.numpy
 
 import parcels._strategies.chunk_cached_array as ccast
 from parcels._chunk_cached_array import ChunkCachedArray, wrap_dataset
 from parcels._core.utils.array_backend import to_numpy
+
 from .mock_cupy_arrays import MockCuPyArray, accept_mock_cupy_arrays, mock_cupy_namespace
 
 
@@ -24,9 +25,11 @@ def cca_and_vectorized_indexer(draw, **kwargs) -> tuple[ChunkCachedArray, Vector
     indexer = draw(ccast.vectorized_indexer(cca.shape, **kwargs))
     return cca, indexer
 
+
 @pytest.fixture(autouse=True)
 def _array_namespace_accepts_mock_cupy_arrays(monkeypatch):
     accept_mock_cupy_arrays(monkeypatch)
+
 
 # Dask can be slow on first call, which would otherwise trip Hypothesis' deadline
 no_deadline = settings(deadline=None)
@@ -40,6 +43,7 @@ no_deadline = settings(deadline=None)
 def test_chunk_cached_array_strategy(cca):
     assert isinstance(cca, ChunkCachedArray)
     assert isinstance(cca.array, da.Array)
+
 
 @given(ccast.numpy_array().flatmap(lambda arr: st.tuples(st.just(arr), ccast.dask_array(arr))))
 @no_deadline

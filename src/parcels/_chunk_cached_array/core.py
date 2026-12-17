@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     import dask.array
     import xarray as xr
 
+
 def wrap_dataset(ds: xr.Dataset, max_cache_bytes: int, array_module: ModuleType) -> xr.Dataset:
     """Replace all dask-backed data variables with ChunkCachedArray wrappers.
     Or if a ChunkCachedArray data variable has a different array_module than requested,
@@ -59,10 +60,10 @@ def wrap_dataset(ds: xr.Dataset, max_cache_bytes: int, array_module: ModuleType)
             var._data = ChunkCachedArray(var._data.source, max_cache_bytes, array_module)  # type: ignore[assignment, arg-type]
         elif var.ndim > 0 and is_duck_array(var._data) and not isinstance(var._data, array_module.ndarray):
             raise TypeError(
-                    f"Variable {name} is held in a {type(var._data).__name__}, which can't be used "
-                    f"with .to_chunk_cached_arrays(... array_module={array_module.__name__}). Use "
-                    f"parcels.FieldSet.to_dask() to convert to dask."
-                    )
+                f"Variable {name} is held in a {type(var._data).__name__}, which can't be used "
+                f"with .to_chunk_cached_arrays(... array_module={array_module.__name__}). Use "
+                f"parcels.FieldSet.to_dask() to convert to dask."
+            )
     return ds
 
 

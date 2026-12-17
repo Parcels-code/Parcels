@@ -2,11 +2,11 @@ from collections.abc import Hashable, Sequence
 from functools import cached_property
 from typing import Any, Literal, cast, overload
 
+import array_api_compat.numpy
 import numpy as np
 import numpy.typing as npt
 import xarray as xr
 from dask import is_dask_collection
-import array_api_compat.numpy
 
 import parcels._sgrid as sgrid
 import parcels._typing as ptyping
