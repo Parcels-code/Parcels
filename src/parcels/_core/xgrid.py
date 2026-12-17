@@ -412,12 +412,16 @@ class XGrid(BaseGrid):
         xsi: np.ndarray
         if "X" not in self.axes or x_coordinates is None or x_coordinates.ndim == 1:
             if "Y" in self.axes:
-                yi, eta = _search_1d_array(self._xp_lat, y)
+                y_position = _search_1d_array(self._xp_lat, y)
+                yi = y_position["index"]
+                eta = y_position["bcoord"]
             else:
                 yi, eta = xp.zeros(y.shape, dtype=int), xp.zeros(y.shape, dtype=float)
 
             if "X" in self.axes:
-                xi, xsi = _search_1d_array(self._xp_lon, x)
+                x_position = _search_1d_array(self._xp_lon, x)
+                xi = x_position["index"]
+                xsi = x_position["bcoord"]
             else:
                 xi, xsi = xp.zeros(x.shape, dtype=int), xp.zeros(x.shape, dtype=float)
         elif x_coordinates is not None and x_coordinates.ndim == 2:
@@ -428,14 +432,20 @@ class XGrid(BaseGrid):
                 xi = axis_indices.get("X")
                 yi = axis_indices.get("Y")
 
-            yi, eta, xi, xsi = _search_indices_curvilinear_2d(self, y, x, yi, xi)
+            horizontal = _search_indices_curvilinear_2d(self, y, x, yi, xi)
+            yi = horizontal["Y"]["index"]
+            eta = horizontal["Y"]["bcoord"]
+            xi = horizontal["X"]["index"]
+            xsi = horizontal["X"]["bcoord"]
         else:
             raise NotImplementedError("Searching in >2D lon/lat arrays is not implemented yet.")
 
         if "Z" in self.axes and self.z.ndim == 4:
             zi, zeta = self._search_time_varying_z(z, ti, tau, yi, eta, xi, xsi)
         elif "Z" in self.axes:
-            zi, zeta = _search_1d_array(self._xp_z, z)
+            z_position = _search_1d_array(self._xp_z, z)
+            zi = z_position["index"]
+            zeta = z_position["bcoord"]
         else:
             zi, zeta = xp.zeros(z.shape, dtype=int), xp.zeros(z.shape, dtype=float)
 
@@ -476,7 +486,9 @@ class XGrid(BaseGrid):
         columns = np.full((yi.size, self.z.shape[1]), np.nan)
         assert self.z_interp_method is not None
         columns[found] = self.z_interp_method.columns(grid_positions, self)
-        zi, zeta = _search_1d_columns(columns, z)
+        z_position = _search_1d_columns(columns, z)
+        zi = z_position["index"]
+        zeta = z_position["bcoord"]
 
         # Particles outside the grid are given a 0 vertical index and a NaN vertical barycentric coordinate
         return np.where(found, zi, 0), np.where(found, zeta, np.nan)
