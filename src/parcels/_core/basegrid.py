@@ -17,6 +17,8 @@ from parcels._core.utils.array_backend import array_namespace
 if TYPE_CHECKING:
     import numpy as np
 
+    from parcels.interpolators._base import VerticalCoordinateInterpolator
+
 
 class GridType(IntEnum):
     RectilinearZGrid = 0
@@ -36,6 +38,11 @@ class BaseGrid(ABC):
     @property
     def depth_positive_direction(self) -> str:
         """Direction of positive vertical coordinates."""
+        raise NotImplementedError
+
+    @property
+    def z_interp_method(self) -> VerticalCoordinateInterpolator | None:
+        """The interpolator that builds each particle's z column, None if z does not vary in time."""
         raise NotImplementedError
 
     @abstractmethod
