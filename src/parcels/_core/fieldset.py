@@ -20,6 +20,7 @@ from parcels._core.model import (
     create_empty_constant_field_model,
 )
 from parcels._core.statuscodes import CalendarError
+from parcels._core.utils.array_backend import to_numpy
 from parcels._core.utils.string import _assert_str_and_python_varname
 from parcels._core.utils.time import TimeInterval, get_datetime_type_calendar
 from parcels._core.utils.time import is_compatible as datetime_is_compatible
@@ -201,7 +202,7 @@ class FieldSet:
         """
         return self.to_chunk_cached_arrays()
 
-    def to_chunk_cached_arrays(self, *, max_cache_bytes: int = 600_000_000):
+    def to_chunk_cached_arrays(self, *, max_cache_bytes: int = 600_000_000, array_module=array_api_compat.numpy):
         """Wrap dask-backed field data in chunk-level LRU caches.
 
         Opt-in optimization that replaces each dask-backed data variable's
@@ -214,7 +215,11 @@ class FieldSet:
         Parameters
         ----------
         max_cache_bytes : int, optional
-            Maximum cache size in bytes, per variable. Defaults to 600 MB.
+            Maximum cache size in bytes, per variable. Defaults to 600 MB. The cache
+            is held in GPU memory if ``array_module`` is CuPy.
+        array_module : module, optional
+            The array library to load chunks into, e.g. ``cupy`` to run on a GPU.
+            Defaults to NumPy.
 
         Returns
         -------
@@ -222,7 +227,12 @@ class FieldSet:
             ``self``, to allow chaining.
         """
         for model in self.models:
-            model.to_chunk_cached_arrays(max_cache_bytes=max_cache_bytes)
+            model.to_chunk_cached_arrays(max_cache_bytes=max_cache_bytes, array_module=array_module)
+        if self.constant_model is not None:
+            for name in self.constant_model.scalar_field_names:
+                constant = self.constant_model.data[name]
+                self.constant_model.data[name] = constant.copy(data=array_module.asarray(to_numpy(constant.data)))
+            self.constant_model._xp = self.constant_model.grid._xp = array_module
         return self
 
     def add_constant_field(self, name: str, value):

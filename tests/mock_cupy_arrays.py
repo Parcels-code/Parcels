@@ -173,6 +173,7 @@ for _name in dir(array_api_compat.numpy):
     _attribute = getattr(array_api_compat.numpy, _name)
     _is_function = callable(_attribute) and not isinstance(_attribute, type)
     setattr(mock_cupy_namespace, _name, _mock_cupy_function(_name, _attribute) if _is_function else _attribute)
+mock_cupy_namespace.ndarray = MockCuPyArray
 
 
 def accept_mock_cupy_arrays(monkeypatch: pytest.MonkeyPatch) -> None:

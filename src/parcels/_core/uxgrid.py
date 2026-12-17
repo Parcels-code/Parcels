@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any, Literal, cast, overload
 import numpy as np
 import numpy.typing as npt
 from dask import is_dask_collection
+import array_api_compat.numpy
 
 from parcels._chunk_cached_array import ChunkCachedArray
 from parcels._core.basegrid import BaseGrid
@@ -93,7 +94,7 @@ class UxGrid(BaseGrid):
         self._z_coord = _transpose_uxfield_data(self._z_coord)
 
         if is_dask_collection(self.z.data):
-            self.z.variable._data = cast(Any, ChunkCachedArray(self.z.data, max_cache_bytes=600_000_000))
+            self.z.variable._data = cast(Any, ChunkCachedArray(self.z.data, max_cache_bytes=600_000_000, array_module=array_api_compat.numpy))
 
         if self.z.dims[-1] == "n_node":
             self.z_interp_method = UxVerticalCoordinateLinearNode()

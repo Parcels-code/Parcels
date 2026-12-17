@@ -6,6 +6,7 @@ import numpy as np
 import numpy.typing as npt
 import xarray as xr
 from dask import is_dask_collection
+import array_api_compat.numpy
 
 import parcels._sgrid as sgrid
 import parcels._typing as ptyping
@@ -180,7 +181,7 @@ class XGrid(BaseGrid):
         if is_dask_collection(self._z_coord.data):
             self._z_coord.variable._data = cast(
                 Any,
-                ChunkCachedArray(self._z_coord.data, max_cache_bytes=600_000_000),
+                ChunkCachedArray(self._z_coord.data, max_cache_bytes=600_000_000, array_module=array_api_compat.numpy),
             )
 
         self.z_interp_method = XVerticalCoordinateLinear()

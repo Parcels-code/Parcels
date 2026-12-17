@@ -109,7 +109,7 @@ class ModelData(ABC):
             raise ValueError("This model does not have fields or a time axis.")
         return self._xp.asarray(timedelta_to_float(self.data.time.data - time_interval.left))
 
-    def to_chunk_cached_arrays(self, *, max_cache_bytes: int = 600_000_000) -> Self:
+    def to_chunk_cached_arrays(self, *, max_cache_bytes: int = 600_000_000, array_module=array_api_compat.numpy) -> Self:
         """Wrap dask-backed field data in chunk-level LRU caches.
 
         Opt-in optimization that replaces each dask-backed data variable's
@@ -127,9 +127,30 @@ class ModelData(ABC):
         Parameters
         ----------
         max_cache_bytes : int, optional
-            Maximum cache size in bytes, per variable. Defaults to 600 MB.
+            Maximum cache size in bytes, per variable. Defaults to 600 MB. The cache
+            is held in GPU memory if ``array_module`` is CuPy.
+        array_module : module, optional
+            The array library to load chunks into, e.g. ``cupy`` to run on a GPU.
+            Defaults to NumPy.
         """
-        self.data = wrap_dataset(self.data, max_cache_bytes=max_cache_bytes)
+        if array_module.ndarray is not np.ndarray and self.grid.z_interp_method is not None:
+            raise NotImplementedError(
+                "Time-varying vertical coordinates (a 4D depth on structured grids, a 3D z on unstructured grids) are "
+                f"not supported yet with array_module={array_module.__name__}. Use the default array_module to run "
+                "this simulation on the CPU."
+            )
+        self.data = wrap_dataset(self.data, max_cache_bytes=max_cache_bytes, array_module=array_module)
+        self._xp = array_module
+        self.grid._xp = array_module
+
+        # Cached arrays are in the previous array library, deleting them rebuilds them in array_module on next use
+        objects_with_cached_arrays = [self, self.grid]
+        if self.grid._spatialhash is not None:
+            objects_with_cached_arrays.append(self.grid._spatialhash)
+        for obj in objects_with_cached_arrays:
+            for name in list(vars(obj)):
+                if name.startswith("_xp_"):
+                    delattr(obj, name)
         return self
 
     @property

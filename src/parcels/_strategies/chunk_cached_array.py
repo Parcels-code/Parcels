@@ -9,6 +9,7 @@ import numpy as np
 from hypothesis import strategies as st
 from hypothesis.extra import numpy as npst
 from xarray.core.indexing import VectorizedIndexer
+import array_api_compat.numpy
 
 from parcels._chunk_cached_array import ChunkCachedArray
 
@@ -81,7 +82,7 @@ def dask_array(draw, array=None) -> da.Array:
 
 
 @st.composite
-def chunk_cached_array(draw, array=None, max_cache_bytes=None) -> ChunkCachedArray:
+def chunk_cached_array(draw, array=None, max_cache_bytes=None, array_module=array_api_compat.numpy) -> ChunkCachedArray:
     """Strategy for generating ChunkCachedArray objects.
 
     The underlying numpy array can be recovered via ``cca.array.compute()``.
@@ -103,7 +104,7 @@ def chunk_cached_array(draw, array=None, max_cache_bytes=None) -> ChunkCachedArr
         array = draw(dask_array(array))
     if max_cache_bytes is None:
         max_cache_bytes = draw(st.integers(min_value=1, max_value=max(array.nbytes, 1)))
-    return ChunkCachedArray(array, max_cache_bytes)
+    return ChunkCachedArray(array, max_cache_bytes, array_module)
 
 
 @st.composite
