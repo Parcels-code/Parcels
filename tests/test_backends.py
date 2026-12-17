@@ -322,6 +322,8 @@ def test_to_cupy_arrays_moves_field_data_to_cupy(library, backend: BackendT, gri
     assert fieldset.to_cupy_arrays() is fieldset
     for name in ("U", "V"):
         assert isinstance(getattr(fieldset, name).data.variable._data, array_type), name
+    if library == "CuPy":
+        assert fieldset_uses_backend(fieldset, "CuPy")
 
     x_out, y_out = _advect(fieldset, x, y)
     np.testing.assert_allclose(x_out, x_ref, atol=1e-9)
