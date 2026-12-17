@@ -14,7 +14,7 @@ from tqdm import tqdm
 from parcels._core.kernel import Kernel
 from parcels._core.particle import Particle, Variable, _create_variable_data, create_particle_data
 from parcels._core.particlesetview import ParticleSetView, ParticleSetViewArray
-from parcels._core.utils.array_backend import asarray_like
+from parcels._core.utils.array_backend import asarray_like, to_numpy
 from parcels._core.utils.time import (
     TimeInterval,
     float_to_datelike,
@@ -376,6 +376,13 @@ class ParticleSet:
         # check if particleset is empty. If so, return immediately
         if len(self) == 0:
             return
+
+        # The field data can move to another array library after this ParticleSet is made (see
+        # FieldSet.to_chunk_cached_arrays), and kernels need the particle data in the same library
+        xp = self.fieldset._xp
+        for name, values in self._data.items():
+            if not isinstance(values, xp.ndarray):
+                self._data[name] = xp.asarray(to_numpy(values))
 
         if isinstance(kernels, Kernel):
             self._kernel = kernels

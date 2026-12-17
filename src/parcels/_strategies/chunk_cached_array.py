@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import itertools
 
+import array_api_compat.numpy
 import dask.array as da
 import numpy as np
 from hypothesis import strategies as st
@@ -81,7 +82,7 @@ def dask_array(draw, array=None) -> da.Array:
 
 
 @st.composite
-def chunk_cached_array(draw, array=None, max_cache_bytes=None) -> ChunkCachedArray:
+def chunk_cached_array(draw, array=None, max_cache_bytes=None, array_module=array_api_compat.numpy) -> ChunkCachedArray:
     """Strategy for generating ChunkCachedArray objects.
 
     The underlying numpy array can be recovered via ``cca.array.compute()``.
@@ -103,7 +104,7 @@ def chunk_cached_array(draw, array=None, max_cache_bytes=None) -> ChunkCachedArr
         array = draw(dask_array(array))
     if max_cache_bytes is None:
         max_cache_bytes = draw(st.integers(min_value=1, max_value=max(array.nbytes, 1)))
-    return ChunkCachedArray(array, max_cache_bytes)
+    return ChunkCachedArray(array, max_cache_bytes, array_module)
 
 
 @st.composite

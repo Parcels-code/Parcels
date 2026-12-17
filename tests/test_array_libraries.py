@@ -2,6 +2,7 @@
 field data held in a different type of array that does not support implicit conversion (i.e. CuPy).
 """
 
+import array_api_compat.numpy
 import numpy as np
 import pytest
 
@@ -13,7 +14,12 @@ from parcels._datasets.structured.generated import simple_UV_dataset, simple_UV_
 from parcels._datasets.structured.generic import datasets as datasets_structured
 from parcels._datasets.unstructured.generated import sigma_coordinate_lattice_dataset
 from parcels._datasets.unstructured.generic import datasets as datasets_unstructured
-from tests.mock_cupy_arrays import MockCuPyArray, accept_mock_cupy_arrays, with_field_data_as_mock_cupy_arrays
+from tests.mock_cupy_arrays import (
+    MockCuPyArray,
+    accept_mock_cupy_arrays,
+    mock_cupy_namespace,
+    with_field_data_as_mock_cupy_arrays,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -24,26 +30,26 @@ def _array_namespace_accepts_mock_cupy_arrays(monkeypatch):
 # ------------------------------------------------------------------------------------------------
 # FieldSet creation functions that return FieldSets with their field data in MockCuPyArrays
 # ------------------------------------------------------------------------------------------------
-def _rectilinear_fieldset():
-    ds = with_field_data_as_mock_cupy_arrays(simple_UV_dataset(mesh_str="flat"), ("U", "V"))
+def _rectilinear_fieldset(hold_field_data=with_field_data_as_mock_cupy_arrays):
+    ds = hold_field_data(simple_UV_dataset(mesh_str="flat"), ("U", "V"))
     return parcels.FieldSet.from_sgrid_conventions(ds, mesh=FlatMesh())
 
 
-def _curvilinear_fieldset():
+def _curvilinear_fieldset(hold_field_data=with_field_data_as_mock_cupy_arrays):
     ds = datasets_structured["2d_left_rotated"].copy()
     ds = ds[["U_A_grid", "V_A_grid", "grid"]].rename({"U_A_grid": "U", "V_A_grid": "V"})
-    return parcels.FieldSet.from_sgrid_conventions(with_field_data_as_mock_cupy_arrays(ds, ("U", "V")))
+    return parcels.FieldSet.from_sgrid_conventions(hold_field_data(ds, ("U", "V")))
 
 
-def _bgrid_with_depth_fieldset():
+def _bgrid_with_depth_fieldset(hold_field_data=with_field_data_as_mock_cupy_arrays):
     ds_mom5 = datasets_circulation_models["ds_MOM5"]
     ds = parcels.convert.mom5_to_sgrid(fields={"U": ds_mom5["u"], "V": ds_mom5["v"], "W": ds_mom5["wt"]})
-    return parcels.FieldSet.from_sgrid_conventions(with_field_data_as_mock_cupy_arrays(ds, ("U", "V", "W")))
+    return parcels.FieldSet.from_sgrid_conventions(hold_field_data(ds, ("U", "V", "W")))
 
 
-def _unstructured_fieldset():
+def _unstructured_fieldset(hold_field_data=with_field_data_as_mock_cupy_arrays):
     ds = datasets_unstructured["stommel_gyre_delaunay"].copy()
-    return parcels.FieldSet.from_ugrid_conventions(with_field_data_as_mock_cupy_arrays(ds, ("U", "V", "W", "p")))
+    return parcels.FieldSet.from_ugrid_conventions(hold_field_data(ds, ("U", "V", "W", "p")))
 
 
 FIELDSET_AND_GRID_ARRAY_NAMES = {
@@ -179,3 +185,78 @@ def _unstructured_dataset_with_time_varying_z():
 def test_time_varying_vertical_coordinate_with_field_data_outside_numpy_raises(make_dataset, build_fieldset):
     with pytest.raises(NotImplementedError, match="Time-varying vertical coordinates"):
         build_fieldset(with_field_data_as_mock_cupy_arrays(make_dataset(), ("U", "V", "W")))
+
+
+# ------------------------------------------------------------------------------------------------
+# Dask-backed field data is loaded into MockCuPyArrays by to_chunk_cached_arrays
+# ------------------------------------------------------------------------------------------------
+def _with_field_data_as_dask_arrays(ds, field_names):
+    for name in field_names:
+        ds[name] = ds[name].chunk()
+    return ds
+
+
+@pytest.mark.parametrize("case_name", FIELDSET_AND_RELEASE_POSITIONS)
+def test_pset_execute_on_chunk_cached_arrays(case_name):
+    make_fieldset, release_positions = FIELDSET_AND_RELEASE_POSITIONS[case_name]
+    particle_data = {}
+    for array_module in (array_api_compat.numpy, mock_cupy_namespace):
+        fieldset = make_fieldset(_with_field_data_as_dask_arrays).to_chunk_cached_arrays(array_module=array_module)
+        pset = parcels.ParticleSet(fieldset, **release_positions)
+        pset.execute(
+            parcels.kernels.AdvectionRK2,
+            runtime=np.timedelta64(5, "s"),
+            dt=np.timedelta64(1, "s"),
+            verbose_progress=False,
+        )
+        particle_data[array_module] = pset._data
+    for name, values in particle_data[mock_cupy_namespace].items():
+        assert isinstance(values, MockCuPyArray), name
+        np.testing.assert_array_equal(to_numpy(values), particle_data[array_api_compat.numpy][name], err_msg=name)
+
+
+def test_constant_field_added_before_to_chunk_cached_arrays():
+    fieldset = _rectilinear_fieldset(_with_field_data_as_dask_arrays)
+    fieldset.add_constant_field("C", 2.0)
+    fieldset.to_chunk_cached_arrays(array_module=mock_cupy_namespace)
+    constant = fieldset.constant_model.data["C"].data
+    assert isinstance(constant, MockCuPyArray)
+    np.testing.assert_array_equal(to_numpy(constant), 2.0)
+    assert fieldset.constant_model._xp is mock_cupy_namespace
+    assert fieldset.constant_model.grid._xp is mock_cupy_namespace
+
+
+@pytest.mark.parametrize(
+    "make_dataset, build_fieldset",
+    [
+        (_structured_dataset_with_time_varying_depth, parcels.FieldSet.from_sgrid_conventions),
+        (_unstructured_dataset_with_time_varying_z, parcels.FieldSet.from_ugrid_conventions),
+    ],
+)
+def test_time_varying_vertical_coordinate_to_chunk_cached_arrays_outside_numpy_raises(make_dataset, build_fieldset):
+    fieldset = build_fieldset(_with_field_data_as_dask_arrays(make_dataset(), ("U", "V", "W")))
+    with pytest.raises(NotImplementedError, match="Time-varying vertical coordinates"):
+        fieldset.to_chunk_cached_arrays(array_module=mock_cupy_namespace)
+
+
+@pytest.mark.parametrize("case_name", FIELDSET_AND_RELEASE_POSITIONS)
+@pytest.mark.parametrize(
+    "array_modules",
+    [(array_api_compat.numpy, mock_cupy_namespace), (mock_cupy_namespace, array_api_compat.numpy)],
+    ids=["numpy_to_mock_cupy", "mock_cupy_to_numpy"],
+)
+def test_pset_execute_after_switching_array_module(array_modules, case_name):
+    make_fieldset, release_positions = FIELDSET_AND_RELEASE_POSITIONS[case_name]
+    fieldset = make_fieldset(_with_field_data_as_dask_arrays)
+    fieldset.add_constant_field("C", 2.0)
+    pset = parcels.ParticleSet(fieldset, **release_positions)
+    for array_module in array_modules:
+        fieldset.to_chunk_cached_arrays(array_module=array_module)
+        pset.execute(
+            parcels.kernels.AdvectionRK2,
+            runtime=np.timedelta64(5, "s"),
+            dt=np.timedelta64(1, "s"),
+            verbose_progress=False,
+        )
+        for name, values in pset._data.items():
+            assert isinstance(values, array_module.ndarray), name

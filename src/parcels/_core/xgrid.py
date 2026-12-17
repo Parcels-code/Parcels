@@ -2,6 +2,7 @@ from collections.abc import Hashable, Sequence
 from functools import cached_property
 from typing import Any, Literal, cast, overload
 
+import array_api_compat.numpy
 import numpy as np
 import numpy.typing as npt
 import xarray as xr
@@ -188,7 +189,7 @@ class XGrid(BaseGrid):
         if is_dask_collection(self._z_coord.data):
             self._z_coord.variable._data = cast(
                 Any,
-                ChunkCachedArray(self._z_coord.data, max_cache_bytes=600_000_000),
+                ChunkCachedArray(self._z_coord.data, max_cache_bytes=600_000_000, array_module=array_api_compat.numpy),
             )
 
         self.z_interp_method = XVerticalCoordinateLinear()
