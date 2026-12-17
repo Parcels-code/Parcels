@@ -352,9 +352,9 @@ SEARCH_1D_FUNCTIONS = [
     ],
 )
 def test_search_1d_array(search_1d, array, x, expected_xi, expected_xsi):
-    xi, xsi = search_1d(array, np.atleast_1d(x))
-    np.testing.assert_array_equal(xi, expected_xi)
-    np.testing.assert_allclose(xsi, expected_xsi)
+    position = search_1d(array, np.atleast_1d(x))
+    np.testing.assert_array_equal(position["index"], expected_xi)
+    np.testing.assert_allclose(position["bcoord"], expected_xsi)
 
 
 @pytest.mark.parametrize("search_1d", SEARCH_1D_FUNCTIONS)
@@ -366,8 +366,8 @@ def test_search_1d_array(search_1d, array, x, expected_xi, expected_xsi):
     ],
 )
 def test_search_1d_array_out_of_bounds(search_1d, array, x, expected_xi):
-    xi, _xsi = search_1d(array, np.atleast_1d(x))
-    assert xi == expected_xi
+    position = search_1d(array, np.atleast_1d(x))
+    assert position["index"] == expected_xi
 
 
 @pytest.mark.parametrize("search_1d", SEARCH_1D_FUNCTIONS)
@@ -379,8 +379,8 @@ def test_search_1d_array_out_of_bounds(search_1d, array, x, expected_xi):
     ],
 )
 def test_search_1d_array_some_out_of_bounds(search_1d, array, x, expected_xi):
-    xi, _ = search_1d(array, np.atleast_1d(x))
-    np.testing.assert_array_equal(xi, expected_xi)
+    position = search_1d(array, np.atleast_1d(x))
+    np.testing.assert_array_equal(position["index"], expected_xi)
 
 
 @pytest.mark.parametrize(

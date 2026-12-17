@@ -279,7 +279,9 @@ class UxGrid(BaseGrid):
         if self.z.ndim == 3:
             zi, zeta = self._search_time_varying_z(z, ti, tau, fi, coords)
         else:
-            zi, zeta = _search_1d_array(self._xp_z, z)
+            z_position = _search_1d_array(self._xp_z, z)
+            zi = z_position["index"]
+            zeta = z_position["bcoord"]
 
         return {"Z": {"index": zi, "bcoord": zeta}, "FACE": {"index": fi, "bcoord": coords}}
 
@@ -307,7 +309,9 @@ class UxGrid(BaseGrid):
         columns = np.full((fi.size, self.z.sizes["ZG"]), np.nan)
         assert self.z_interp_method is not None
         columns[found] = self.z_interp_method.columns(grid_positions, self)
-        zi, zeta = _search_1d_columns(columns, z)
+        z_position = _search_1d_columns(columns, z)
+        zi = z_position["index"]
+        zeta = z_position["bcoord"]
 
         # Particles outside the mesh are given a 0 vertical index and a NaN vertical barycentric coordinate
         return np.where(found, zi, 0), np.where(found, zeta, np.nan)
