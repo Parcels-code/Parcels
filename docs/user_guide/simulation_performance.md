@@ -22,11 +22,9 @@ You can check which Backend Parcels is using by calling {py:func}`parcels.FieldS
 
 _Uses Parcels Backend: Numpy_
 
-For relatively small Datasets (less than a few GB), it is possible to load the entire FieldSet into memory. This can be done by calling the `load()` method on the `xarray.Dataset` object before you create the FieldSet, or {py:func}`parcels.FieldSet.to_numpy_arrays()` after:
+For relatively small Datasets (less than a few GB), it is possible to load the entire FieldSet into memory. This can be done by calling {py:func}`parcels.FieldSet.to_numpy_arrays()` after you create the FieldSet (or the `load()` method on the `xarray.Dataset` object before you create the FieldSet):
 
 ```{code-block} python
-ds = ds.load()
-# or
 fieldset.to_numpy_arrays()
 ```
 
@@ -44,12 +42,12 @@ _Uses Parcels Backend: ChunkCachedArray_
 
 **Best for: large Datasets (more than a few GB) and particles in only a small region of the domain**
 
-This is the default for a Dataset that is held in dask arrays (for example one opened with `xarray.open_mfdataset` or `xarray.open_zarr`): a {py:class}`parcels.FieldSet` constructs a cache where individual (dask) chunks of data are stored.
+This is the default for a Dataset that is held in dask arrays (for example one opened with `xarray.open_mfdataset(..., chunks={})` or `xarray.open_zarr`): a {py:class}`parcels.FieldSet` constructs a cache where individual (dask) chunks of data are stored.
 During a simulation, Parcels fetches data from the chunk cache and, only if the data is not loaded in the cache, retrieves data from disk to use and store in the cache.
 
 Because only the chunks that particles actually touch are held in memory, the memory footprint stays small, especially if the particles aren't distributed over the whole spatial domain.
 
-The cache holds up to 600 MB per variable. Change that with {py:func}`parcels.FieldSet.to_chunk_cached_arrays()`, which empties the caches:
+The cache holds up to 600 MB per variable. Change that with {py:func}`parcels.FieldSet.to_chunk_cached_arrays()`, which resets the caches:
 
 ```{code-block} python
 fieldset.to_chunk_cached_arrays(max_cache_bytes=2_000_000_000)
