@@ -26,7 +26,11 @@ def test_grid_indexing_fpoints(field_cone):
             x = np.array([grid.lon[yi_expected, xi_expected] + 0.00001])
             y = np.array([grid.lat[yi_expected, xi_expected] + 0.00001])
 
-            yi, eta, xi, xsi = _search_indices_curvilinear_2d(grid, y, x)
+            position = _search_indices_curvilinear_2d(grid, y, x)
+            yi = position["Y"]["index"]
+            eta = position["Y"]["bcoord"]
+            xi = position["X"]["index"]
+            xsi = position["X"]["bcoord"]
             if eta > 0.9:
                 yi_expected -= 1
             if xsi > 0.9:
