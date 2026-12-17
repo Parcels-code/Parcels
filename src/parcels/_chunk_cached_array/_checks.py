@@ -18,11 +18,11 @@ _STACKLEVEL = 5
 
 
 def required_cache_bytes_per_field(arr, time_axis: int | None) -> int:
-    """Bytes one field's cache needs: two consecutive time chunks across the whole domain (a step interpolates between two times)."""
+    """Bytes one field's cache needs: three consecutive time chunks across the whole domain (a step interpolates between two times, and one for prefetching)."""
     if time_axis is None:
         return arr.nbytes
     rest = math.prod(n for d, n in enumerate(arr.shape) if d != time_axis)
-    return 2 * max(arr.chunks[time_axis]) * rest * arr.dtype.itemsize
+    return 3 * max(arr.chunks[time_axis]) * rest * arr.dtype.itemsize
 
 
 def warn_if_cache_too_small(name: Hashable, arr, max_cache_bytes: int, time_axis: int | None) -> None:
