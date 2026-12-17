@@ -232,7 +232,7 @@ class FieldSet:
         FieldSet
             ``self``, to allow chaining.
         """
-        for model in self.models:
+        for model in self._models_with_constant_model():
             model.to_chunk_cached_arrays(max_cache_bytes=max_cache_bytes)
         return self
 
@@ -250,7 +250,7 @@ class FieldSet:
         FieldSet
             ``self``, to allow chaining.
         """
-        for model in self.models:
+        for model in self._models_with_constant_model():
             model.to_dask_arrays()
         return self
 
