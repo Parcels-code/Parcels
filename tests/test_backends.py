@@ -309,19 +309,10 @@ def _cupy_array_type(library: str, monkeypatch) -> type:
 @pytest.mark.parametrize("library", ["MockCuPy", "CuPy"])
 @pytest.mark.parametrize("backend", BACKENDS)
 @pytest.mark.parametrize("grid", ["structured", "unstructured"])
-def test_to_cupy_arrays_moves_field_data_to_cupy(library, backend: BackendT, grid, monkeypatch, request):
+def test_to_cupy_arrays_moves_field_data_to_cupy(library, backend: BackendT, grid, monkeypatch):
     ds, from_conventions, x, y = _flat_constant_flow_case(grid)
     x_ref, y_ref = _advect(from_conventions(ds), x, y)
     array_type = _cupy_array_type(library, monkeypatch)
-    if library == "CuPy" and grid == "unstructured":
-        request.applymarker(
-            pytest.mark.xfail(
-                raises=TypeError,
-                strict=True,
-                reason="The spatial hash of a flat UxGrid holds its bounds in 0-d NumPy arrays, which CuPy refuses "
-                "to combine with CuPy arrays (MockCuPyArray accepts them)",
-            )
-        )
 
     fieldset = from_conventions(ds if backend == "NumPy" else ds.chunk({"time": 1}))
     if backend == "Dask":
