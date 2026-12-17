@@ -92,10 +92,11 @@ class FieldSet:
         assert_compatible_calendars(self.fields.values())
         self.context: dict[str, float] = {}
         assert_models_have_same_mesh(self.models)
-        # Wrap dask-backed field data in chunk caches by default. Field data that is already wrapped (e.g. of a model
-        # that another FieldSet holds too, after `+`) keeps its cache and the settings it was wrapped with.
+        # Wrap dask-backed field data in chunk caches by default. A model that is already wrapped (e.g. one that another
+        # FieldSet holds too, after `+`) keeps its caches and the settings it was wrapped with.
         for model in self.models:
-            model.to_chunk_cached_arrays(rewrap=False)
+            if not model._holds_chunk_cached_arrays():
+                model.to_chunk_cached_arrays()
 
     @property
     def mesh(self) -> FlatMesh | SphericalMesh:
@@ -220,7 +221,7 @@ class FieldSet:
         A FieldSet wraps its dask-backed field data with the default settings when
         it is created, so call this only to change the settings: field data that
         is already wrapped is wrapped again with the settings given here, which
-        empties its caches.
+        resets its caches.
 
         Parameters
         ----------

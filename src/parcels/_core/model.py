@@ -15,7 +15,7 @@ from dask import is_dask_collection
 
 import parcels._sgrid as sgrid
 import parcels._typing as ptyping
-from parcels._chunk_cached_array import unwrap_dataset, wrap_dataset
+from parcels._chunk_cached_array import ChunkCachedArray, unwrap_dataset, wrap_dataset
 from parcels._core.basegrid import BaseGrid
 from parcels._core.field import Field, VectorField
 from parcels._core.mesh import FlatMesh, SphericalMesh, _infer_mesh_from_coordinates
@@ -124,7 +124,7 @@ class ModelData(ABC):
             raise ValueError("This model does not have fields or a time axis.")
         return self._xp.asarray(timedelta_to_float(self.data.time.data - time_interval.left))
 
-    def to_chunk_cached_arrays(self, *, max_cache_bytes: int = 600_000_000, rewrap: bool = True) -> Self:
+    def to_chunk_cached_arrays(self, *, max_cache_bytes: int = 600_000_000) -> Self:
         """Wrap dask-backed field data in chunk-level LRU caches.
 
         Replaces each dask-backed data variable's internal storage with a
@@ -136,17 +136,19 @@ class ModelData(ABC):
         arrays) to avoid dask task-graph construction overhead on every
         ``.isel()`` call.
 
+        Field data that is already ``ChunkCachedArray``-backed is wrapped again
+        with these settings, which resets its caches.
+
         Parameters
         ----------
         max_cache_bytes : int, optional
             Maximum cache size in bytes, per variable. Defaults to 600 MB.
-        rewrap : bool, optional
-            Wrap field data that is already ``ChunkCachedArray``-backed again with
-            these settings, which empties its caches. Defaults to True. With False,
-            such field data keeps its cache and settings.
         """
-        self.data = wrap_dataset(self.data, max_cache_bytes=max_cache_bytes, rewrap=rewrap)
+        self.data = wrap_dataset(self.data, max_cache_bytes=max_cache_bytes)
         return self
+
+    def _holds_chunk_cached_arrays(self) -> bool:
+        return any(isinstance(self.data.variables[name]._data, ChunkCachedArray) for name in self.scalar_field_names)
 
     def to_dask_arrays(self) -> Self:
         """Restore ChunkCachedArray-backed field data to the dask arrays they wrap.

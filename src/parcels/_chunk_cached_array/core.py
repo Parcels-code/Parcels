@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     import xarray as xr
 
 
-def wrap_dataset(ds: xr.Dataset, max_cache_bytes: int, *, rewrap: bool = False) -> xr.Dataset:
+def wrap_dataset(ds: xr.Dataset, max_cache_bytes: int) -> xr.Dataset:
     """Replace all dask-backed data variables with ChunkCachedArray wrappers.
 
     Returns a shallow copy of the dataset. Each dask-backed data variable's
@@ -28,15 +28,13 @@ def wrap_dataset(ds: xr.Dataset, max_cache_bytes: int, *, rewrap: bool = False) 
         Source dataset (not modified).
     max_cache_bytes : int
         Maximum cache size in bytes, per variable.
-    rewrap : bool, optional
-        Also wrap data variables that are already ChunkCachedArray-backed again, around the dask array they
-        wrap, with ``max_cache_bytes``. This empties their caches. Defaults to False, which leaves them as they
-        are.
 
     Returns
     -------
     xr.Dataset
-        Copy with dask arrays wrapped in ChunkCachedArray.
+        Copy with dask arrays wrapped in ChunkCachedArray. Data variables that
+        were already ChunkCachedArray-backed are wrapped again, around the dask
+        array they wrap, with ``max_cache_bytes``; their caches are reset.
     """
     from dask.base import is_dask_collection
 
@@ -53,8 +51,6 @@ def wrap_dataset(ds: xr.Dataset, max_cache_bytes: int, *, rewrap: bool = False) 
         var = ds.variables[name]
         data: Any = var._data
         if isinstance(data, ChunkCachedArray):
-            if not rewrap:
-                continue
             data = data.array
         if is_duck_array(data) and is_dask_collection(data):
             var._data = ChunkCachedArray(data, max_cache_bytes)  # type: ignore[assignment, arg-type]
