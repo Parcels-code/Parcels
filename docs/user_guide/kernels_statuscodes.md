@@ -55,9 +55,29 @@ def KeepInOcean(particles, fieldset):
     particles[through_surface].state = parcels.StatusCode.Success
 ```
 
+Note that the `KeepInOcean` Kernel above may move particles horizontally erroneously if they are at the surface, as it only corrects the vertical position. If you want to have more control over particle positions near the surface, you will need to implement additional logic in your Kernel to handle horizontal movement appropriately.
+
+```{code-cell}
+def KeepInOcean_Move2D(particles, fieldset):
+    # find particles that move through the surface
+    surface_particles = particles[particles.state == parcels.StatusCode.ErrorThroughSurface]
+    surface_particles.state = parcels.StatusCode.Success
+
+    # move particles to surface
+    surface_particles.z = fieldset.surface
+
+    # reset horizontal and vertical displacements for surface particles
+    surface_particles.dx = 0
+    surface_particles.dy = 0
+    surface_particles.dz = 0
+
+    # do a 2D advection step for surface particles
+    parcels.kernels.AdvectionRK2(surface_particles, fieldset)
+```
+
 Kernel functions such as the ones above can then be added to the list of kernels in `pset.execute()`.
 
-Let's add the `KeepInOcean` Kernel to an particle simulation where particles move through the surface:
+Let's add the `KeepInOcean_Move2D` Kernel to an particle simulation where particles move through the surface:
 
 ```{code-cell}
 import numpy as np
@@ -83,12 +103,12 @@ kernels = [parcels.kernels.AdvectionRK2_3D]
 pset.execute(kernels, runtime=np.timedelta64(1, "m"), dt=np.timedelta64(1, "s"), verbose_progress=False)
 ```
 
-When we add the `KeepInOcean` Kernel, particles will stay at the surface:
+When we add the `KeepInOcean_Move2D` Kernel, particles will stay at the surface:
 
 ```{code-cell}
 pset = parcels.ParticleSet(fieldset, parcels.Particle, z=[0.5], y=[2], x=[1.5])
 
-kernels = [parcels.kernels.AdvectionRK2_3D, KeepInOcean]
+kernels = [parcels.kernels.AdvectionRK2_3D, KeepInOcean_Move2D]
 
 pset.execute(kernels,runtime=np.timedelta64(20, "s"), dt=np.timedelta64(1, "s"), verbose_progress=False)
 
