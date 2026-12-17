@@ -106,7 +106,7 @@ def chunk_cached_array(draw, array=None, max_cache_bytes=None) -> ChunkCachedArr
     return ChunkCachedArray(
         array,
         max_cache_bytes,
-        time_axis=0,
+        time_axis=draw(st.one_of(st.none(), st.integers(min_value=0, max_value=array.ndim - 1))),
         parallel=draw(st.booleans()),
         prefetch=draw(st.booleans()),
     )
