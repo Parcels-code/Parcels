@@ -383,33 +383,25 @@ def _update_particle_states_position(field, particles, grid_positions: dict):
     if particles:
         for dim in ["X", "Y", "FACE"]:
             if dim in grid_positions:
-                particles.state = np.maximum(
-                    np.where(grid_positions[dim]["index"] < 0, StatusCode.ErrorOutOfBounds, particles.state),
-                    particles.state,
-                )
-                particles.state = np.maximum(
-                    np.where(
-                        grid_positions[dim]["index"] == GRID_SEARCH_ERROR,
-                        StatusCode.ErrorGridSearching,
-                        particles.state,
-                    ),
-                    particles.state,
+                index = grid_positions[dim]["index"]
+                out_of_bounds = (index == RIGHT_OUT_OF_BOUNDS) | (index == LEFT_OUT_OF_BOUNDS)
+                particles.state[out_of_bounds] = np.maximum(particles.state[out_of_bounds], StatusCode.ErrorOutOfBounds)
+
+                grid_search_error = index == GRID_SEARCH_ERROR
+                particles.state[grid_search_error] = np.maximum(
+                    particles.state[grid_search_error], StatusCode.ErrorGridSearching
                 )
         if "Z" in grid_positions:
             positive = field.grid.depth_positive_direction.lower()
-            surface_bound = LEFT_OUT_OF_BOUNDS if positive == "down" else RIGHT_OUT_OF_BOUNDS
-            bottom_bound = RIGHT_OUT_OF_BOUNDS if positive == "down" else LEFT_OUT_OF_BOUNDS
+            index = grid_positions["Z"]["index"]
 
-            particles.state = np.maximum(
-                np.where(grid_positions["Z"]["index"] == bottom_bound, StatusCode.ErrorOutOfBounds, particles.state),
-                particles.state,
-            )
-            particles.state = np.maximum(
-                np.where(
-                    grid_positions["Z"]["index"] == surface_bound, StatusCode.ErrorThroughSurface, particles.state
-                ),
-                particles.state,
-            )
+            bottom_bound = RIGHT_OUT_OF_BOUNDS if positive == "down" else LEFT_OUT_OF_BOUNDS
+            bottom = index == bottom_bound
+            particles.state[bottom] = np.maximum(particles.state[bottom], StatusCode.ErrorOutOfBounds)
+
+            surface_bound = LEFT_OUT_OF_BOUNDS if positive == "down" else RIGHT_OUT_OF_BOUNDS
+            surface = index == surface_bound
+            particles.state[surface] = np.maximum(particles.state[surface], StatusCode.ErrorThroughSurface)
 
 
 def _mask_outofbounds_values(grid_positions: dict, value):
