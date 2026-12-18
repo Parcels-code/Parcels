@@ -170,6 +170,38 @@ def test_parallel_fetch_runs_shared_reads_once():
     assert reads["n"] == 1
 
 
+def test_parallel_fetch_limits_dask_workers(monkeypatch):
+    from parcels._chunk_cached_array import core
+
+    calls = {}
+
+    def fake_compute(*arrays, num_workers=None):
+        calls["num_workers"] = num_workers
+        return tuple(np.ones((1,), dtype="float32") for _ in arrays)
+
+    monkeypatch.setattr(core.dask, "compute", fake_compute)
+    arr = da.zeros((2,), chunks=1)
+    core._compute_blocks({(0,): arr.blocks[(0,)], (1,): arr.blocks[(1,)]}, parallel=True)
+    assert calls["num_workers"] == 1
+
+
+def test_sequential_fetch_limits_dask_workers():
+    from parcels._chunk_cached_array import core
+
+    class SingleBlock:
+        def __init__(self):
+            self.num_workers = None
+
+        def compute(self, num_workers=None):
+            self.num_workers = num_workers
+            return np.ones((1,), dtype="float32")
+
+    block = SingleBlock()
+    result = core._compute_blocks({(0,): block}, parallel=False)
+    assert block.num_workers == 1
+    assert result[(0,)].shape == (1,)
+
+
 # --- wrap_dataset ---
 
 

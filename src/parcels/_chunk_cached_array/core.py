@@ -17,7 +17,9 @@ if TYPE_CHECKING:
     import dask.array
     import xarray as xr
 
-# background prefetch jobs at once (about one per field); the downloads run on dask's own pool
+# Up to four concurrent prefetch batches (roughly one batch per field). Each Dask
+# batch is limited to one thread below, so this pool does not create nested
+# CPU-sized Dask thread pools.
 _CPU_COUNT = min(4, os.cpu_count() or 1)
 _PREFETCH_POOL: ThreadPoolExecutor | None = None
 
@@ -35,9 +37,9 @@ def _compute_blocks(
 ) -> dict[tuple[int, ...], np.ndarray]:
     """Compute {chunk key: lazy block} into {chunk key: numpy array}: all in one go, or one by one."""
     if parallel:
-        # One compute: dask runs the blocks on its thread pool, and runs any read shared between them once
-        return dict(zip(blocks, dask.compute(*blocks.values()), strict=True))
-    return {key: block.compute() for key, block in blocks.items()}
+        # One compute: Dask runs any read shared between blocks once, using one worker.
+        return dict(zip(blocks, dask.compute(*blocks.values(), num_workers=1), strict=True))
+    return {key: block.compute(num_workers=1) for key, block in blocks.items()}
 
 
 def wrap_dataset(ds: xr.Dataset, max_cache_bytes: int, *, parallel: bool = True, prefetch: bool = True) -> xr.Dataset:
@@ -56,7 +58,8 @@ def wrap_dataset(ds: xr.Dataset, max_cache_bytes: int, *, parallel: bool = True,
     max_cache_bytes : int
         Maximum cache size in bytes, per variable.
     parallel : bool, optional
-        Download all chunks that a lookup is missing at once in parallel. Defaults to True.
+        Download all missing chunks as one Dask compute batch. Defaults to True.
+        Dask is limited to one internal worker per batch.
     prefetch : bool, optional
         While kernels are executed, download the next time chunk in the background. Defaults to True.
 

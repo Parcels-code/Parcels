@@ -221,7 +221,8 @@ class FieldSet:
         max_cache_bytes : int, optional
             Maximum cache size in bytes, per variable. Defaults to 600 MB.
         parallel : bool, optional
-            Download all chunks that a lookup is missing at once in parallel. Defaults to True.
+            Download all missing chunks as one Dask compute batch. Defaults to True.
+            Dask is limited to one internal worker per batch.
         prefetch : bool, optional
             While kernels are executed, download the next time chunk in the background. Defaults to True.
 
