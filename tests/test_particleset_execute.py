@@ -17,7 +17,6 @@ from parcels import (
 )
 from parcels._core.mesh import FlatMesh
 from parcels._core.spatialhash import SpatialHash
-from parcels._core.statuscodes import GridSearchingError
 from parcels._core.utils.time import timedelta_to_float
 from parcels._datasets.structured.generated import simple_UV_dataset
 from parcels._datasets.structured.generic import datasets as datasets_structured
@@ -681,5 +680,5 @@ def test_uxgrid_particle_leaving_domain_raises():
     lon_max = float(ds.uxgrid.node_lon.max())
     pset = ParticleSet(fieldset, x=[lon_max - 0.1], y=[10.0], z=[0.5], pclass=Particle)
 
-    with pytest.raises(GridSearchingError):
+    with pytest.raises(FieldOutOfBoundError):
         pset.execute(AdvectionEE, runtime=np.timedelta64(120, "s"), dt=np.timedelta64(10, "s"))
