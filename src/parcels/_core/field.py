@@ -384,7 +384,11 @@ def _update_particle_states_position(field, particles, grid_positions: dict):
         for dim in ["X", "Y", "FACE"]:
             if dim in grid_positions:
                 particles.state = np.maximum(
-                    np.where(grid_positions[dim]["index"] == -1, StatusCode.ErrorOutOfBounds, particles.state),
+                    np.where(
+                        np.isin(grid_positions[dim]["index"], [LEFT_OUT_OF_BOUNDS, RIGHT_OUT_OF_BOUNDS]),
+                        StatusCode.ErrorOutOfBounds,
+                        particles.state,
+                    ),
                     particles.state,
                 )
                 particles.state = np.maximum(
