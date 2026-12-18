@@ -467,6 +467,15 @@ def _get_positions(
     grid_positions.update(
         field.grid.search(z, y, x, ei=_ei, ti=time_positions["T"]["index"], tau=time_positions["T"]["bcoord"])
     )
+
+    # Zero out Z positions if mockZ is present
+    if "mockZ" in field.data.dims:
+        xp = array_namespace(z)
+        grid_positions["Z"] = {
+            "index": xp.zeros(z.shape, dtype=int),
+            "bcoord": xp.zeros(z.shape, dtype=float),
+        }
+
     _update_particles_ei(particles, grid_positions, field)
     _update_particle_states_position(field, particles, grid_positions)
     return particle_positions, grid_positions
