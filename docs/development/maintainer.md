@@ -22,7 +22,7 @@
 Main workflow:
 
 - Run the validation test suite (`pixi run tests-validation`)
-- Go to GitHub, draft new release. Enter name of version and "create new tag" if it doesn't already exist. Click "Generate Release Notes". Currate release notes as needed. Look at a previous version release to match the format (title, header, section organisation etc.)
+- Go to GitHub, draft new release. Enter name of version and "create new tag" if it doesn't already exist. Click "Generate Release Notes". Curate release notes as needed. Look at a previous version release to match the format (title, header, section organisation etc.)
 - (optional - for fast conda releases) Go to [conda-forge/parcels-feedstock](https://github.com/conda-forge/parcels-feedstock), create a new issue (select the "Bot Commands" issue from the menu) with title `@conda-forge-admin, please update version`
   - Approve PR and merge on green
 - Check ["publish to PyPI" workflow](https://github.com/Parcels-code/Parcels/actions/workflows/pypi-release.yml) succeeded
@@ -33,5 +33,5 @@ Added considerations:
 - Update parcels-code.org
   - Parcels development status
   - Check feature tiles
-- (once package is available on conda) Re-build the Binder
-- Ask for the shared Parcels environment on [Lorenz](https://github.com/IMAU-oceans/Lorenz) to be updated
+- (once package is available on conda) Re-build the Binder by visiting https://mybinder.org/v2/gh/Parcels-code/parcels/main
+- check that an Issue has been created in the [virtualship repo](https://github.com/Parcels-code/virtualship) for the new release
