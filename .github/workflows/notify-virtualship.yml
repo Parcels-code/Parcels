@@ -1,0 +1,22 @@
+name: Notify virtualship of releases
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  create-issue:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create issue in virtualship
+        env:
+          GH_TOKEN: ${{ secrets.VIRTUALSHIP_ISSUES_TOKEN }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_URL: ${{ github.event.release.html_url }}
+        run: |
+          gh issue create \
+            --repo Parcels-code/virtualship \
+            --title "New Parcels release: $RELEASE_TAG" \
+            --body "A new Parcels release has been published: $RELEASE_URL. Please check that the virtualship code is compatible with this release."
