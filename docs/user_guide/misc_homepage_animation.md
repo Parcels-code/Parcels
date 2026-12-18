@@ -15,7 +15,7 @@ from matplotlib.animation import FuncAnimation, PillowWriter
 import parcels
 ```
 
-The cell below provides the code needed to run this simulation - but because it is a time-consuming run (~20 minutes) and requires a login on the Copernicus Marine Service, we also provide the output file for download [here](https://raw.githubusercontent.com/Parcels-code/parcels-data/refs/heads/main/data-parquet/copernicusmarine_globalsurface.parquet).
+The cell below provides the code needed to run this simulation - but because it is a time-consuming run (~8 minutes) and requires a login on the Copernicus Marine Service, we also provide the output file for download [here](https://raw.githubusercontent.com/Parcels-code/parcels-data/refs/heads/main/data-parquet/copernicusmarine_globalsurface.parquet).
 
 ```python
 particle_filename = "copernicusmarine_globalsurface.parquet"
@@ -24,15 +24,15 @@ particle_filename = "copernicusmarine_globalsurface.parquet"
 def run_global_copernicusmarine():
     import copernicusmarine
 
+    start_time = np.datetime64("2024-01-01")
+
     ds = copernicusmarine.open_dataset(
         dataset_id="cmems_mod_glo_phy-cur_anfc_0.083deg_P1D-m",
         variables=["uo", "vo"],
-        start_datetime="2024-01-01",
-        end_datetime="2024-12-31",
         minimum_depth=0.5,
         maximum_depth=0.5,
         service="arco-geo-series",
-        chunk_size_limit=1,
+        chunk_size_limit=5,
     )
 
     ds_wrap = xr.concat(
@@ -60,7 +60,7 @@ def run_global_copernicusmarine():
     speed = np.sqrt(u**2 + v**2)
     inocean = speed > 0
 
-    pset = parcels.ParticleSet(fieldset, x=lon[inocean], y=lat[inocean])
+    pset = parcels.ParticleSet(fieldset, x=lon[inocean], y=lat[inocean], t=start_time)
 
     oufile = parcels.ParticleFile(
         particle_filename,

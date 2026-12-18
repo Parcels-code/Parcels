@@ -19,6 +19,9 @@ class ByteBoundedLRUCache:
         self._cache: OrderedDict[Hashable, np.ndarray] = OrderedDict()
         self._current_bytes = 0
 
+    def __contains__(self, key: Hashable) -> bool:
+        return key in self._cache
+
     @property
     def current_bytes(self) -> int:
         return self._current_bytes
