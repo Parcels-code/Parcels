@@ -398,6 +398,19 @@ def test_some_particles_throw_outofbounds(zonal_flow_fieldset):
         pset.execute(AdvectionEE, runtime=np.timedelta64(1_000_000, "s"), dt=np.timedelta64(10_000, "s"))
 
 
+@pytest.mark.parametrize("offset", [-200, 200])
+def test_sample_outofbothbounds(offset):
+    fieldset = FieldSet.from_sgrid_conventions(simple_UV_dataset())
+
+    def SampleOutside(particles, fieldset):
+        fieldset.UV[particles.t, particles.z, particles.y, particles.x, particles]
+
+    pset = ParticleSet(fieldset, x=offset, y=[0], z=[0])
+
+    with pytest.raises(FieldOutOfBoundError):
+        pset.execute(SampleOutside, runtime=1, dt=1)
+
+
 def test_delete_on_all_errors(fieldset):
     def MoveRight(particles, fieldset):  # pragma: no cover
         particles.dx += 1
