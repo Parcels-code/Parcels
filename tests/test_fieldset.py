@@ -657,9 +657,9 @@ def test_fieldset_describe_backends(tmp_path):
     expected = """\
 | Name   | Type        |   Grid number | Interp method / value   | Parcels backend   |
 |:-------|:------------|--------------:|:------------------------|:------------------|
-| U      | Field       |             0 | XLinear(...)            | Dask              |
-| V      | Field       |             0 | XLinear(...)            | Dask              |
-| W      | Field       |             0 | XLinear(...)            | Dask              |
+| U      | Field       |             0 | XLinear(...)            | ChunkCachedArray  |
+| V      | Field       |             0 | XLinear(...)            | ChunkCachedArray  |
+| W      | Field       |             0 | XLinear(...)            | ChunkCachedArray  |
 | UV     | VectorField |             0 | CGrid_Velocity(...)     | -                 |
 | UVW    | VectorField |             0 | CGrid_Velocity(...)     | -                 |
 
@@ -670,17 +670,17 @@ time interval: (np.datetime64('2000-01-02T12:00:00.000000000'), np.datetime64('2
     actual = io.getvalue()
     assert actual == expected
 
-    # Also run with ChunkCachedArray backend (needs a new fieldset instance)
+    # Also run with the Dask backend (needs a new fieldset instance)
     fieldset = FieldSet.from_sgrid_conventions(ds_fset)
-    fieldset = fieldset.to_chunk_cached_arrays()
+    fieldset = fieldset.to_dask_arrays()
 
     io = StringIO()
     expected = """\
 | Name   | Type        |   Grid number | Interp method / value   | Parcels backend   |
 |:-------|:------------|--------------:|:------------------------|:------------------|
-| U      | Field       |             0 | XLinear(...)            | ChunkCachedArray  |
-| V      | Field       |             0 | XLinear(...)            | ChunkCachedArray  |
-| W      | Field       |             0 | XLinear(...)            | ChunkCachedArray  |
+| U      | Field       |             0 | XLinear(...)            | Dask              |
+| V      | Field       |             0 | XLinear(...)            | Dask              |
+| W      | Field       |             0 | XLinear(...)            | Dask              |
 | UV     | VectorField |             0 | CGrid_Velocity(...)     | -                 |
 | UVW    | VectorField |             0 | CGrid_Velocity(...)     | -                 |
 

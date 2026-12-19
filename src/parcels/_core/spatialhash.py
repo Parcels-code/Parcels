@@ -182,10 +182,11 @@ class SpatialHash:
 
             else:
                 # Boundaries of the hash grid are the bounding box of the source grid
-                self._xmin = self._source_grid.uxgrid.node_lon.min().values
-                self._xmax = self._source_grid.uxgrid.node_lon.max().values
-                self._ymin = self._source_grid.uxgrid.node_lat.min().values
-                self._ymax = self._source_grid.uxgrid.node_lat.max().values
+                # Python floats, not 0-d NumPy arrays: CuPy refuses to combine those with CuPy arrays
+                self._xmin = self._source_grid.uxgrid.node_lon.min().item()
+                self._xmax = self._source_grid.uxgrid.node_lon.max().item()
+                self._ymin = self._source_grid.uxgrid.node_lat.min().item()
+                self._ymax = self._source_grid.uxgrid.node_lat.max().item()
                 # setting min and max below is needed for mesh="flat"
                 self._zmin = 0.0
                 self._zmax = 0.0
