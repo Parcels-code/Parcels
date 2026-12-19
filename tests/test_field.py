@@ -227,7 +227,7 @@ def test_field_vertical_bounds_follow_positive_attribute(source, coordinate, exp
         # The converter expects high-padded horizontal dimensions of equal size.
         ds = ds.isel(XG=slice(0, -1), YG=slice(0, -1))
         ds_fset = convert.mitgcm_to_sgrid(
-            fields={"sample": ds.W, "U": ds.U.isel(Z=0, drop=True), "V": ds.V.isel(Z=0, drop=True)},
+            fields={"sample": ds.W, "U": ds.U, "V": ds.V},
             coords=ds,
         )
         x, y = 1000, 1000
