@@ -79,12 +79,6 @@ Now, you will have to set the interpolation method for the UV fields to `XFreesl
 fieldset.UV.interp_method = parcels.interpolators.XFreeslip()
 ```
 
-For [better performance](./simulation_performance.md), we should also use the `ChunkCachedArray` backend
-
-```
-fieldset.to_chunk_cached_arrays()
-```
-
 ```{note}
 While Parcels works with "streamed" data from the Copernicus Marine Data Store, streaming the data can be rather slow. It is often more efficient to first download the data and then use it locally. You can do that by (before you create the fieldset) doing a `ds.to_zarr("local_store.zarr")` and then opening the local store with `ds = xr.open_zarr("local_store.zarr")`.
 ```

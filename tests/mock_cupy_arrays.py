@@ -1,4 +1,4 @@
-"""A mock array library that behaves similarly to CuPy. ``MockCuPyArray`` wraps a NumPy array and implements NumPy's dispatch protocols (``__array_function__`` and ``__array_ufunc__``), computing with NumPy underneath. Like a CuPy array it refuses to be converted to NumPy implicitly and refuses to be combined with NumPy arrays, so Parcels fails on it wherever it would convert particle or field data to NumPy, or mix in a NumPy array that it should have created in the library of the particle data. Indexing it with NumPy index arrays and combining it with NumPy scalars and 0-d arrays are allowed, as CuPy allows them.
+"""A mock array library that behaves similarly to CuPy. ``MockCuPyArray`` wraps a NumPy array and implements NumPy's dispatch protocols (``__array_function__`` and ``__array_ufunc__``), computing with NumPy underneath. Like a CuPy array it refuses to be converted to NumPy implicitly and refuses to be combined with NumPy arrays, so Parcels fails on it wherever it would convert particle or field data to NumPy, or mix in a NumPy array that it should have created in the library of the particle data. Indexing it with NumPy index arrays and combining it with NumPy scalars are allowed, as CuPy allows them. Like CuPy's arithmetic ufuncs, its arithmetic ufuncs also refuse 0-d NumPy arrays; its comparisons and other functions accept them.
 
 ``accept_mock_cupy_arrays`` patches ``array_namespace`` to allow ``mock_cupy_namespace`` for MockCuPyArrays.
 """
@@ -29,9 +29,9 @@ def _unwrap(value: Any) -> Any:
     return value
 
 
-def _numpy_array_with_elements_in(value: Any) -> np.ndarray | None:
-    """Recursively searches any data structure for a NumPy array of at least one dimension, and returns the first one found (or None)"""
-    if isinstance(value, np.ndarray) and value.ndim > 0:
+def _numpy_array_with_elements_in(value: Any, min_ndim: int = 1) -> np.ndarray | None:
+    """Recursively searches any data structure for a NumPy array of at least ``min_ndim`` dimensions, and returns the first one found (or None)"""
+    if isinstance(value, np.ndarray) and value.ndim >= min_ndim:
         return value
     if isinstance(value, (list, tuple)):
         items = value
@@ -40,14 +40,14 @@ def _numpy_array_with_elements_in(value: Any) -> np.ndarray | None:
     else:
         return None
     for item in items:
-        found = _numpy_array_with_elements_in(item)
+        found = _numpy_array_with_elements_in(item, min_ndim)
         if found is not None:
             return found
     return None
 
 
-def _refuse_numpy_operands(name: str, operands: Any) -> None:
-    found = _numpy_array_with_elements_in(operands)
+def _refuse_numpy_operands(name: str, operands: Any, min_ndim: int = 1) -> None:
+    found = _numpy_array_with_elements_in(operands, min_ndim)
     if found is not None:
         raise TypeError(f"{name}: a MockCuPyArray cannot be combined with a NumPy array (shape {found.shape}).")
 
@@ -60,6 +60,9 @@ def _wrap(value: Any) -> Any:
     if isinstance(value, list):
         return [_wrap(item) for item in value]
     return value
+
+
+_COMPARISON_UFUNCS = {np.equal, np.not_equal, np.less, np.less_equal, np.greater, np.greater_equal}
 
 
 class MockCuPyArray(NDArrayOperatorsMixin):
@@ -76,7 +79,9 @@ class MockCuPyArray(NDArrayOperatorsMixin):
         return _wrap(func(*_unwrap(args), **_unwrap(kwargs)))
 
     def __array_ufunc__(self, ufunc, method, *inputs, **kwargs):
-        _refuse_numpy_operands(ufunc.__name__, inputs)
+        # CuPy's arithmetic ufuncs also refuse 0-d NumPy arrays, but its comparisons accept them (NumPy scalars such as
+        # np.float64 are fine everywhere)
+        _refuse_numpy_operands(ufunc.__name__, inputs, min_ndim=1 if ufunc in _COMPARISON_UFUNCS else 0)
         out = kwargs.get("out")
         result = getattr(ufunc, method)(*_unwrap(inputs), **_unwrap(kwargs))
         if out is not None:

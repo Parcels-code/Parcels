@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from xarray.core.indexing import BasicIndexer, ExplicitlyIndexedNDArrayMixin, OuterIndexer, VectorizedIndexer
@@ -32,7 +32,9 @@ def wrap_dataset(ds: xr.Dataset, max_cache_bytes: int) -> xr.Dataset:
     Returns
     -------
     xr.Dataset
-        Copy with dask arrays wrapped in ChunkCachedArray.
+        Copy with dask arrays wrapped in ChunkCachedArray. Data variables that
+        were already ChunkCachedArray-backed are wrapped again, around the dask
+        array they wrap, with ``max_cache_bytes``; their caches are reset.
     """
     from dask.base import is_dask_collection
 
@@ -47,8 +49,36 @@ def wrap_dataset(ds: xr.Dataset, max_cache_bytes: int) -> xr.Dataset:
         ds[name].load()
     for name in ds.data_vars:
         var = ds.variables[name]
-        if is_duck_array(var._data) and is_dask_collection(var._data):
-            var._data = ChunkCachedArray(var._data, max_cache_bytes)  # type: ignore[assignment, arg-type]
+        data: Any = var._data
+        if isinstance(data, ChunkCachedArray):
+            data = data.array
+        if is_duck_array(data) and is_dask_collection(data):
+            var._data = ChunkCachedArray(data, max_cache_bytes)  # type: ignore[assignment, arg-type]
+    return ds
+
+
+def unwrap_dataset(ds: xr.Dataset) -> xr.Dataset:
+    """Replace all ChunkCachedArray-backed data variables with the dask arrays they wrap.
+
+    Inverse of :func:`wrap_dataset` for the data variables. Returns a shallow
+    copy of the dataset; the cached chunks are dropped. Coordinates that
+    ``wrap_dataset`` loaded into memory stay loaded.
+
+    Parameters
+    ----------
+    ds : xr.Dataset
+        Source dataset (not modified).
+
+    Returns
+    -------
+    xr.Dataset
+        Copy with ChunkCachedArray-backed data variables restored to dask arrays.
+    """
+    ds = ds.copy()
+    for name in ds.data_vars:
+        var = ds.variables[name]
+        if isinstance(var._data, ChunkCachedArray):
+            var._data = var._data.array  # type: ignore[assignment]
     return ds
 
 

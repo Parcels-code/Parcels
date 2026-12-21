@@ -92,6 +92,11 @@ class FieldSet:
         assert_compatible_calendars(self.fields.values())
         self.context: dict[str, float] = {}
         assert_models_have_same_mesh(self.models)
+        # Wrap dask-backed field data in chunk caches by default. A model that is already wrapped (e.g. one that another
+        # FieldSet holds too, after `+`) keeps its caches and the settings it was wrapped with.
+        for model in self.models:
+            if not model._holds_chunk_cached_arrays():
+                model.to_chunk_cached_arrays()
 
     @property
     def mesh(self) -> FlatMesh | SphericalMesh:
@@ -207,12 +212,16 @@ class FieldSet:
     def to_chunk_cached_arrays(self, *, max_cache_bytes: int = 600_000_000):
         """Wrap dask-backed field data in chunk-level LRU caches.
 
-        Opt-in optimization that replaces each dask-backed data variable's
-        internal storage with a :class:`~parcels._chunk_cached_array.ChunkCachedArray`.
-        Delegates to each underlying model; repeated vectorized ``.isel()``
-        calls then hit an in-memory LRU cache instead of recomputing dask task
-        graphs. NumPy-backed (eager) fields are left unchanged, and re-invoking
-        is idempotent.
+        Replaces each dask-backed data variable's internal storage with a
+        :class:`~parcels._chunk_cached_array.ChunkCachedArray`. Delegates to each
+        underlying model; repeated vectorized ``.isel()`` calls then hit an
+        in-memory LRU cache instead of recomputing dask task graphs. NumPy-backed
+        (eager) fields are left unchanged.
+
+        A FieldSet wraps its dask-backed field data with the default settings when
+        it is created, so call this only to change the settings: field data that
+        is already wrapped is wrapped again with the settings given here, which
+        resets its caches.
 
         Parameters
         ----------
@@ -224,9 +233,66 @@ class FieldSet:
         FieldSet
             ``self``, to allow chaining.
         """
-        for model in self.models:
+        for model in self._models_with_constant_model():
             model.to_chunk_cached_arrays(max_cache_bytes=max_cache_bytes)
         return self
+
+    def to_dask_arrays(self):
+        """Restore dask-backed field data that was wrapped in chunk-level LRU caches.
+
+        Inverse of :meth:`to_chunk_cached_arrays`, which is applied by default
+        when a FieldSet is created. Use this to run with plain dask arrays,
+        e.g. with a ``dask.distributed`` Client. Delegates to each underlying
+        model; field data that is not a ``ChunkCachedArray`` is left unchanged,
+        so re-invoking is safe.
+
+        Returns
+        -------
+        FieldSet
+            ``self``, to allow chaining.
+        """
+        for model in self._models_with_constant_model():
+            model.to_dask_arrays()
+        return self
+
+    def to_numpy_arrays(self):
+        """Load all field data into memory as NumPy arrays.
+
+        Field data held in dask arrays (also those wrapped in chunk-level LRU caches by
+        :meth:`to_chunk_cached_arrays`) is computed, and field data held in CuPy is copied to the host.
+        All field data then has to fit in memory. Call this before creating a :class:`parcels.ParticleSet`,
+        which holds its particle data in the array library of the field data.
+
+        Returns
+        -------
+        FieldSet
+            ``self``, to allow chaining.
+        """
+        for model in self._models_with_constant_model():
+            model.to_numpy_arrays()
+        return self
+
+    def to_cupy_arrays(self):
+        """Copy all field data to the GPU as CuPy arrays, so that simulations run on the GPU.
+
+        Field data held in dask arrays (also those wrapped in chunk-level LRU caches by
+        :meth:`to_chunk_cached_arrays`) is computed first, so all field data has to fit in the memory of the GPU.
+        Call this before creating a :class:`parcels.ParticleSet`, which holds its particle data in the array
+        library of the field data. Needs CuPy; see the GPU acceleration guide for how to install it.
+
+        Returns
+        -------
+        FieldSet
+            ``self``, to allow chaining.
+        """
+        for model in self._models_with_constant_model():
+            model.to_cupy_arrays()
+        return self
+
+    def _models_with_constant_model(self) -> list[ModelData]:
+        if self.constant_model is None:
+            return list(self.models)
+        return [*self.models, self.constant_model]
 
     def add_constant_field(self, name: str, value):
         """Wrapper function to add a Field that is constant in space,
