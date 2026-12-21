@@ -133,8 +133,17 @@ class XLinear(ScalarInterpolator):
 
         corner_data = _get_corner_data_Agrid(data, ti, zi, yi, xi, lenT, lenZ, len(xsi), axis_dim)
         return self.interp_with_cache(
-            particle_positions, grid_positions, field, corner_data=corner_data, lenT=lenT,
-            tau=tau, lenZ=lenZ, zeta=zeta, xsi=xsi, eta=eta)
+            particle_positions,
+            grid_positions,
+            field,
+            corner_data=corner_data,
+            lenT=lenT,
+            tau=tau,
+            lenZ=lenZ,
+            zeta=zeta,
+            xsi=xsi,
+            eta=eta,
+        )
 
     def interp_with_cache(
         self,
@@ -606,11 +615,17 @@ def _Spatialslip(
         corner_dataW = _get_corner_data_Agrid(vectorfield.W.data, ti, zi, yi, xi, lenT, lenZ, npart, axis_dimW)
 
     _xlinear = XLinear()
-    u = _xlinear.interp_with_cache(particle_positions, grid_positions, vectorfield.U, corner_dataU, lenT, tau, lenZ, zeta, xsi, eta)
-    v = _xlinear.interp_with_cache(particle_positions, grid_positions, vectorfield.V, corner_dataV, lenT, tau, lenZ, zeta, xsi, eta)
+    u = _xlinear.interp_with_cache(
+        particle_positions, grid_positions, vectorfield.U, corner_dataU, lenT, tau, lenZ, zeta, xsi, eta
+    )
+    v = _xlinear.interp_with_cache(
+        particle_positions, grid_positions, vectorfield.V, corner_dataV, lenT, tau, lenZ, zeta, xsi, eta
+    )
     if vectorfield.W:
         corner_dataW = _get_corner_data_Agrid(vectorfield.W.data, ti, zi, yi, xi, lenT, lenZ, npart, axis_dim)
-        w = _xlinear.interp_with_cache(particle_positions, grid_positions, vectorfield.W, corner_dataW, lenT, tau, lenZ, zeta, xsi, eta)
+        w = _xlinear.interp_with_cache(
+            particle_positions, grid_positions, vectorfield.W, corner_dataW, lenT, tau, lenZ, zeta, xsi, eta
+        )
 
     def is_land(ti: int, zi: int, yi: int, xi: int):
         uval = corner_dataU[ti, zi, yi, xi, :]
