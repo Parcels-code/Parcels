@@ -13,10 +13,13 @@
 
 import inspect
 import os
+import re
 import sys
 import warnings
 from datetime import datetime
 from pathlib import Path
+
+from docutils import nodes
 
 PROJECT_ROOT = (Path(__file__).parent / "..").resolve()
 
@@ -599,3 +602,56 @@ autoapi_options = [
 autoapi_member_order = "bysource"
 autodoc_typehints = "none"
 autoapi_own_page_level = "class"
+
+
+_PROGRESS_INITIAL = re.compile(r" *0%\|[^|\n]*\| \[[^\n]*\] *")
+_PROGRESS_UPDATE = re.compile(
+    r"Integration time: .+? +\d{1,3}%\|[^|\n]*\| \[[^\n]*\] *"
+)
+
+
+def _collapse_notebook_progress(app, doctree, docname):
+    # MyST renders carriage-return refreshes as separate lines in stream output.
+    for cell in doctree.findall(nodes.container):
+        if cell.get("nb_element") != "cell_code_output":
+            continue
+
+        blocks = [
+            block
+            for block in cell.findall(nodes.literal_block)
+            if "stream" in block.get("classes", [])
+        ]
+        lines = [block.astext().splitlines(keepends=True) for block in blocks]
+        previous = None
+        initial = None
+
+        for block_index, block_lines in enumerate(lines):
+            for line_index, line in enumerate(block_lines):
+                text = line.rstrip("\r\n")
+                if _PROGRESS_INITIAL.fullmatch(text):
+                    previous = None
+                    initial = (block_index, line_index)
+                elif _PROGRESS_UPDATE.fullmatch(text):
+                    if initial is not None:
+                        lines[initial[0]][initial[1]] = ""
+                        initial = None
+                    if previous is not None:
+                        lines[previous[0]][previous[1]] = ""
+                    previous = (block_index, line_index)
+                else:
+                    initial = None
+
+        for block, block_lines in zip(blocks, lines, strict=True):
+            text = "".join(block_lines)
+            if text != block.astext():
+                if text:
+                    block.clear()
+                    block += nodes.Text(text)
+                    block.rawsource = text
+                else:
+                    block.parent.remove(block)
+
+
+def setup(app):
+    app.connect("doctree-resolved", _collapse_notebook_progress)
+    return {"parallel_read_safe": True, "parallel_write_safe": True}

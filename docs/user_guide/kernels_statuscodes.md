@@ -100,7 +100,7 @@ If we advect particles with the `AdvectionRK2_3D` kernel, Parcels will raise a `
 :tags: [raises-exception]
 pset = parcels.ParticleSet(fieldset, parcels.Particle, z=[0.5], y=[2], x=[1.5])
 kernels = [parcels.kernels.AdvectionRK2_3D]
-pset.execute(kernels, runtime=np.timedelta64(1, "m"), dt=np.timedelta64(1, "s"), verbose_progress=False)
+pset.execute(kernels, runtime=np.timedelta64(1, "m"), dt=np.timedelta64(1, "s"))
 ```
 
 When we add the `KeepInOcean_Move2D` Kernel, particles will stay at the surface:
@@ -110,7 +110,7 @@ pset = parcels.ParticleSet(fieldset, parcels.Particle, z=[0.5], y=[2], x=[1.5])
 
 kernels = [parcels.kernels.AdvectionRK2_3D, KeepInOcean_Move2D]
 
-pset.execute(kernels,runtime=np.timedelta64(20, "s"), dt=np.timedelta64(1, "s"), verbose_progress=False)
+pset.execute(kernels,runtime=np.timedelta64(20, "s"), dt=np.timedelta64(1, "s"))
 
 print(f"particle z at end of run = {pset.z}")
 ```
