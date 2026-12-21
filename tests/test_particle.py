@@ -1,12 +1,63 @@
 import numpy as np
 import pytest
 
+from parcels._core.mesh import FlatMesh, SphericalMesh
 from parcels._core.particle import (
     Particle,
     ParticleClass,
     Variable,
+    _particle_class_with_mesh,
     create_particle_data,
+    get_default_particle,
 )
+
+
+@pytest.mark.parametrize(
+    "mesh, expected",
+    [
+        (SphericalMesh(), {"x": "degrees_east", "y": "degrees_north"}),
+        (FlatMesh(), {"x": "m", "y": "m"}),
+    ],
+)
+def test_default_particle_spatial_units(mesh, expected):
+    particle = get_default_particle(np.float32, mesh=mesh)
+    variables = {var.name: var for var in particle.variables}
+
+    assert variables["x"].attrs["units"] == expected["x"]
+    assert variables["y"].attrs["units"] == expected["y"]
+
+
+def test_default_particle_mesh():
+    variables = {var.name: var for var in get_default_particle(np.float32).variables}
+    assert variables["x"].attrs["units"] == "degrees_east"
+    assert variables["y"].attrs["units"] == "degrees_north"
+
+    with pytest.raises(TypeError, match="Unknown mesh type: NoneType"):
+        get_default_particle(np.float32, None)
+
+
+def test_particle_mesh_preserves_original_variables():
+    particle = ParticleClass(
+        [
+            Variable("x", dtype=np.float64, initial=3, attrs={"units": "degrees_east", "long_name": "position"}),
+            Variable("y", to_write=False),
+        ]
+    )
+    flat = _particle_class_with_mesh(particle, FlatMesh())
+    spherical = _particle_class_with_mesh(particle, SphericalMesh())
+
+    assert flat.variables[0].attrs == {"units": "m", "long_name": "position"}
+    assert (
+        spherical.variables[0].attrs
+        == particle.variables[0].attrs
+        == {
+            "units": "degrees_east",
+            "long_name": "position",
+        }
+    )
+    assert flat.variables[0].dtype == np.float64
+    assert flat.variables[0].initial == 3
+    assert flat.variables[1].attrs == {}
 
 
 def test_variable_init():

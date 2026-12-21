@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import operator
+from copy import copy
 from typing import Any
 
 import numpy as np
 
 from parcels._compat import _attrgetter_helper
+from parcels._core.mesh import FlatMesh, SphericalMesh
 from parcels._core.statuscodes import StatusCode
 from parcels._core.utils.array_backend import array_namespace
 from parcels._core.utils.string import _assert_str_and_python_varname
@@ -13,6 +15,7 @@ from parcels._repr_utils import particleclass_repr, variable_repr
 
 __all__ = ["Particle", "ParticleClass", "Variable"]
 _TO_WRITE_OPTIONS = [True, False]
+_DEFAULT_MESH = SphericalMesh()
 
 
 class Variable:
@@ -123,9 +126,33 @@ def _assert_no_duplicate_variable_names(*, existing_vars: list[Variable], new_va
         existing_names.add(var.name)
 
 
-def get_default_particle(spatial_dtype: type[np.float32] | type[np.float64]) -> ParticleClass:
+def _get_spatial_units(mesh: SphericalMesh | FlatMesh) -> dict[str, str]:
+    if isinstance(mesh, SphericalMesh):
+        return {"x": "degrees_east", "lon": "degrees_east", "y": "degrees_north", "lat": "degrees_north"}
+    if isinstance(mesh, FlatMesh):
+        return {"x": "m", "lon": "m", "y": "m", "lat": "m"}
+    raise TypeError(f"Unknown mesh type: {type(mesh).__name__}")
+
+
+def _particle_class_with_mesh(particle: ParticleClass, mesh: SphericalMesh | FlatMesh) -> ParticleClass:
+    units = _get_spatial_units(mesh)
+    variables = []
+    for var in particle.variables:
+        if var.to_write and var.name in units:
+            var = copy(var)
+            var.attrs = {**var.attrs, "units": units[var.name]}
+        variables.append(var)
+    return ParticleClass(variables=variables)
+
+
+def get_default_particle(
+    spatial_dtype: type[np.float32] | type[np.float64],
+    mesh: SphericalMesh | FlatMesh = _DEFAULT_MESH,
+) -> ParticleClass:
     if spatial_dtype not in [np.float32, np.float64]:
         raise ValueError(f"spatial_dtype must be np.float32 or np.float64. Got {spatial_dtype=!r}")
+
+    spatial_units = _get_spatial_units(mesh)
 
     return ParticleClass(
         variables=[
@@ -148,18 +175,18 @@ def get_default_particle(spatial_dtype: type[np.float32] | type[np.float64]) -> 
                 dtype=spatial_dtype,
                 attrs={
                     "standard_name": "latitude",
-                    "units": "degrees_north",
+                    "units": spatial_units["y"],
                     "axis": "Y",
-                },  # TODO v4: https://github.com/Parcels-code/Parcels/issues/2720
+                },
             ),
             Variable(
                 "x",
                 dtype=spatial_dtype,
                 attrs={
                     "standard_name": "longitude",
-                    "units": "degrees_east",
+                    "units": spatial_units["x"],
                     "axis": "X",
-                },  # TODO v4: https://github.com/Parcels-code/Parcels/issues/2720
+                },
             ),
             Variable("dz", dtype=spatial_dtype, to_write=False),
             Variable("dy", dtype=spatial_dtype, to_write=False),
