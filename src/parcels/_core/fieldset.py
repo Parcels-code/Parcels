@@ -209,7 +209,9 @@ class FieldSet:
         """
         return self.to_chunk_cached_arrays()
 
-    def to_chunk_cached_arrays(self, *, max_cache_bytes: int = 600_000_000):
+    def to_chunk_cached_arrays(
+        self, *, max_cache_bytes: int = 600_000_000, parallel: bool = True, prefetch: bool = True
+    ):
         """Wrap dask-backed field data in chunk-level LRU caches.
 
         Replaces each dask-backed data variable's internal storage with a
@@ -227,6 +229,11 @@ class FieldSet:
         ----------
         max_cache_bytes : int, optional
             Maximum cache size in bytes, per variable. Defaults to 600 MB.
+        parallel : bool, optional
+            Download all missing chunks as one Dask compute batch. Defaults to True.
+            Dask is limited to one internal worker per batch.
+        prefetch : bool, optional
+            While kernels are executed, download the next time chunk in the background. Defaults to True.
 
         Returns
         -------
@@ -234,7 +241,7 @@ class FieldSet:
             ``self``, to allow chaining.
         """
         for model in self._models_with_constant_model():
-            model.to_chunk_cached_arrays(max_cache_bytes=max_cache_bytes)
+            model.to_chunk_cached_arrays(max_cache_bytes=max_cache_bytes, parallel=parallel, prefetch=prefetch)
         return self
 
     def to_dask_arrays(self):

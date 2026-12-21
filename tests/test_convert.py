@@ -89,7 +89,8 @@ def test_nemo_to_sgrid_with_depth(U, V, depth, coords):  # noqa: N803
         meta.get_value_by_id("node_dimension2"),  # Y edge
     }.issubset(set(ds["V"].dims))
 
-    parcels.FieldSet.from_sgrid_conventions(ds)
+    with pytest.warns(parcels.FieldSetWarning, match="chunk cache holds"):
+        parcels.FieldSet.from_sgrid_conventions(ds)
 
 
 def test_convert_nemo_to_sgrid_without_time():
