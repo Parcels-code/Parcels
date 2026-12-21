@@ -32,6 +32,8 @@ def test_time_interval_initialization(left, right):
     interval = TimeInterval(left, right)
     assert interval.left == left
     assert interval.right == right
+    assert timedelta_to_float(interval.duration) == 86400.0
+    assert interval.time_length_as_flt == 86400.0
 
     with pytest.raises(ValueError):
         TimeInterval(right, left)
