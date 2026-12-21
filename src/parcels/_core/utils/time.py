@@ -50,12 +50,17 @@ class TimeInterval:
         self.right = right
 
     @property
-    def time_length_as_flt(self):
-        if isinstance(self.right - self.left, np.timedelta64):
-            return timedelta_to_float(self.right - self.left)
-        if isinstance(self.right - self.left, timedelta):
-            return (self.right - self.left).total_seconds()
+    def duration(self):
+        """The length of the interval as a timedelta-like object."""
         return self.right - self.left
+
+    @property
+    def time_length_as_flt(self):
+        if isinstance(self.duration, np.timedelta64):
+            return timedelta_to_float(self.duration)
+        if isinstance(self.duration, timedelta):
+            return self.duration.total_seconds()
+        return timedelta_to_float(self.duration)
 
     def __contains__(self, item: T) -> bool:
         return self.left <= item <= self.right
@@ -192,13 +197,15 @@ def maybe_convert_python_timedelta_to_numpy(dt: timedelta | np.timedelta64) -> n
 
 
 @overload
-def timedelta_to_float(dt: float | timedelta | np.timedelta64) -> float: ...
+def timedelta_to_float(dt: float | timedelta | np.timedelta64 | TimeInterval) -> float: ...
 @overload
 def timedelta_to_float(dt: npt.NDArray[Any]) -> npt.NDArray[np.float64]: ...
 def timedelta_to_float(
-    dt: float | timedelta | np.timedelta64 | npt.NDArray[Any],
+    dt: float | timedelta | np.timedelta64 | TimeInterval | npt.NDArray[Any],
 ) -> float | npt.NDArray[np.float64]:
     """Convert a timedelta to a float in seconds."""
+    if isinstance(dt, TimeInterval):
+        return dt.time_length_as_flt
     if isinstance(dt, timedelta):
         return dt.total_seconds()
     if isinstance(dt, np.timedelta64):
