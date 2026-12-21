@@ -293,7 +293,6 @@ pset.execute(
     parcels.kernels.AdvectionRK4_3D,
     runtime=np.timedelta64(1, "D"),
     dt=np.timedelta64(1, "h"),
-    verbose_progress=False,
 )
 
 seconds = 86400
