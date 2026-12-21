@@ -142,6 +142,8 @@ If you move or delete a documentation page, add an entry to `rediraffe_redirects
 - `pixi run lint` - Run pre-commit hooks on all files (includes formatting, linting, and other code quality checks)
 - `pixi run typing` - Run mypy type checking on the codebase
 
+Notebook hooks strip outputs and Python version metadata, and normalize kernel display names while retaining kernel selection. To apply them to all tracked notebooks, run `pixi run pre-commit run nbstripout --all-files` followed by `pixi run pre-commit run normalize-notebook-kernel --all-files`.
+
 **Different environments**
 
 Parcels supports testing against different environments (e.g., different Python versions) with different feature sets. In CI we test against these environments, and you can too locally. For example:
