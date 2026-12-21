@@ -10,12 +10,12 @@ __all__ = ["T", "X", "Y", "Z", "datasets"]
 TIME = np.datetime64("2000-01-01") + np.arange(T) * np.timedelta64(1, "D")
 
 
-def _copernicusmarine():
+def _copernicusmarine(z_axis="depth"):
     """Copernicus Marine Service dataset as retrieved by the `copernicusmarine` toolkit"""
     return xr.Dataset(
         {
             "uo": (
-                ["time", "depth", "latitude", "longitude"],
+                ["time", z_axis, "latitude", "longitude"],
                 np.random.rand(T, Z, Y, X),
                 {
                     "valid_max": 5.0,
@@ -27,7 +27,7 @@ def _copernicusmarine():
                 },
             ),
             "vo": (
-                ["time", "depth", "latitude", "longitude"],
+                ["time", z_axis, "latitude", "longitude"],
                 np.random.rand(T, Z, Y, X),
                 {
                     "valid_max": 5.0,
@@ -40,16 +40,16 @@ def _copernicusmarine():
             ),
         },
         coords={
-            "depth": (
-                ["depth"],
+            z_axis: (
+                [z_axis],
                 np.linspace(0.49, 5727.92, Z),
                 {
                     "unit_long": "Meters",
                     "units": "m",
                     "axis": "Z",
-                    "long_name": "Depth",
-                    "standard_name": "depth",
-                    "positive": "down",
+                    "long_name": z_axis.capitalize(),
+                    "standard_name": z_axis,
+                    "positive": "down" if z_axis == "depth" else "up",
                 },
             ),
             "latitude": (
@@ -1423,7 +1423,8 @@ def _MOM5():
 
 
 datasets = {
-    "ds_copernicusmarine": _copernicusmarine(),
+    "ds_copernicusmarine": _copernicusmarine(z_axis="depth"),
+    "ds_copernicusmarine_elevation": _copernicusmarine(z_axis="elevation"),
     "ds_copernicusmarine_waves": _copernicusmarine_waves(),
     "ds_NEMO_MOI_U": _NEMO_MOI_U(),
     "ds_NEMO_MOI_V": _NEMO_MOI_V(),

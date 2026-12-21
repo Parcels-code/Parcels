@@ -842,7 +842,7 @@ def croco_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.D
 # ---------------------------------------------------------------------------
 
 _COPERNICUS_MARINE = _ModelConventions(
-    varnames_mapping={"depth": "ZG", "longitude": "lon", "latitude": "lat"},
+    varnames_mapping={"depth": "ZG", "elevation": "ZG", "longitude": "lon", "latitude": "lat"},
     axis_varnames={
         "lon": "X",
         "lat": "Y",
