@@ -347,7 +347,7 @@ class ParticleSet:
         kernels: Kernel | Iterable[types.FunctionType] | types.FunctionType,
         dt: datetime.timedelta | np.timedelta64 | float,
         endtime: np.timedelta64 | np.datetime64 | None = None,
-        runtime: datetime.timedelta | np.timedelta64 | float | None = None,
+        runtime: datetime.timedelta | np.timedelta64 | float | TimeInterval | None = None,
         output_file: ParticleFile | None = None,
         verbose_progress: bool = True,
     ):
@@ -367,8 +367,9 @@ class ParticleSet:
             Absolute end time, or simulation duration when a
             `numpy.timedelta64` is supplied.
         runtime : datetime.timedelta, numpy.timedelta64, float, or None, optional
-            Duration of the simulation. This is required when the FieldSet
-            does not define a time interval.
+            Duration of the simulation. A FieldSet time interval can be passed
+            directly. This is required when the FieldSet does not define a time
+            interval.
         output_file : ParticleFile or None, optional
             Particle output destination.
         verbose_progress : bool, optional
@@ -512,7 +513,7 @@ def _convert_dt_to_float(dt: datetime.timedelta | np.timedelta64 | float) -> tup
 
 
 def _convert_runtime_to_float(
-    runtime: datetime.timedelta | np.timedelta64 | float | None,
+    runtime: datetime.timedelta | np.timedelta64 | float | TimeInterval | None,
 ) -> float | None:
     if runtime is not None:
         try:

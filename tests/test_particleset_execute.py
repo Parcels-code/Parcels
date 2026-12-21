@@ -153,14 +153,17 @@ def test_pset_execute_invalid_arguments(fieldset, fieldset_no_time_interval):
         (np.timedelta64(5, "s"), does_not_raise()),
         (timedelta(seconds=2), does_not_raise()),
         (5.0, does_not_raise()),
+        ("fieldset_time_interval", does_not_raise()),
         (np.datetime64("2001-01-02T00:00:00"), pytest.raises(ValueError)),
         (datetime(2000, 1, 2, 0, 0, 0), pytest.raises(ValueError)),
     ],
 )
 def test_particleset_runtime_type(fieldset, runtime, expectation):
     pset = ParticleSet(fieldset, x=[0.2], y=[5.0], z=[50.0], pclass=Particle)
+    if runtime == "fieldset_time_interval":
+        runtime = fieldset.time_interval
     with expectation:
-        pset.execute(runtime=runtime, dt=np.timedelta64(10, "s"), kernels=DoNothing)
+        pset.execute(runtime=runtime, dt=np.timedelta64(1, "D"), kernels=DoNothing)
 
 
 @pytest.mark.parametrize(
@@ -176,7 +179,7 @@ def test_particleset_runtime_type(fieldset, runtime, expectation):
 def test_particleset_endtime_type(fieldset, endtime, expectation):
     pset = ParticleSet(fieldset, x=[0.2], y=[5.0], z=[50.0], pclass=Particle)
     with expectation:
-        pset.execute(endtime=endtime, dt=np.timedelta64(10, "m"), kernels=DoNothing)
+        pset.execute(endtime=endtime, dt=np.timedelta64(1, "D"), kernels=DoNothing)
 
 
 def test_sampleUonly(fieldset):
