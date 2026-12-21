@@ -170,9 +170,6 @@ class XLinear(ScalarInterpolator):
             + (1 - xsi) * eta * corner_data[1, 0, :]
             + xsi * eta * corner_data[1, 1, :]
         )
-        # global N_FILE
-        # value.__dask_graph__().visualize(f"pics/da_graph_{N_FILE}.svg", format="svg")
-        # N_FILE += 1
         return value.compute() if is_dask_collection(value) else value
 
 
