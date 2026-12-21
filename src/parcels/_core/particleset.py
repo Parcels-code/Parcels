@@ -12,7 +12,13 @@ import numpy as np
 from tqdm import tqdm
 
 from parcels._core.kernel import Kernel
-from parcels._core.particle import Particle, Variable, _create_variable_data, create_particle_data
+from parcels._core.particle import (
+    Particle,
+    Variable,
+    _create_variable_data,
+    _particle_class_with_mesh,
+    create_particle_data,
+)
 from parcels._core.particlesetview import ParticleSetView, ParticleSetViewArray
 from parcels._core.utils.array_backend import asarray_like
 from parcels._core.utils.time import (
@@ -80,6 +86,7 @@ class ParticleSet:
         self._kernel: Kernel | None = None
 
         self.fieldset = fieldset
+        pclass = _particle_class_with_mesh(pclass, fieldset.mesh)
         t = np.empty(shape=0) if t is None else np.array(t).flatten()
         y = np.empty(shape=0) if y is None else np.array(y).flatten()
         x = np.empty(shape=0) if x is None else np.array(x).flatten()

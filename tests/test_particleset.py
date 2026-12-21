@@ -54,8 +54,8 @@ def test_particleset_repr(fieldset):
     Pclass:
         Variable(name='t', dtype='float64', initial=0, to_write=True, attrs={'standard_name': 'time', 'units': 'seconds', 'axis': 'T'})
         Variable(name='z', dtype='float32', initial=0, to_write=True, attrs={'standard_name': 'vertical coordinate', 'units': 'm', 'positive': 'down'})
-        Variable(name='y', dtype='float32', initial=0, to_write=True, attrs={'standard_name': 'latitude', 'units': 'degrees_north', 'axis': 'Y'})
-        Variable(name='x', dtype='float32', initial=0, to_write=True, attrs={'standard_name': 'longitude', 'units': 'degrees_east', 'axis': 'X'})
+        Variable(name='y', dtype='float32', initial=0, to_write=True, attrs={'standard_name': 'latitude', 'units': 'm', 'axis': 'Y'})
+        Variable(name='x', dtype='float32', initial=0, to_write=True, attrs={'standard_name': 'longitude', 'units': 'm', 'axis': 'X'})
         Variable(name='dz', dtype='float32', initial=0, to_write=False, attrs={})
         Variable(name='dy', dtype='float32', initial=0, to_write=False, attrs={})
         Variable(name='dx', dtype='float32', initial=0, to_write=False, attrs={})
@@ -78,8 +78,8 @@ def test_particleset_repr(fieldset):
     Pclass:
         Variable(name='t', dtype='float64', initial=0, to_write=True, attrs={'standard_name': 'time', 'units': 'seconds', 'axis': 'T'})
         Variable(name='z', dtype='float32', initial=0, to_write=True, attrs={'standard_name': 'vertical coordinate', 'units': 'm', 'positive': 'down'})
-        Variable(name='y', dtype='float32', initial=0, to_write=True, attrs={'standard_name': 'latitude', 'units': 'degrees_north', 'axis': 'Y'})
-        Variable(name='x', dtype='float32', initial=0, to_write=True, attrs={'standard_name': 'longitude', 'units': 'degrees_east', 'axis': 'X'})
+        Variable(name='y', dtype='float32', initial=0, to_write=True, attrs={'standard_name': 'latitude', 'units': 'm', 'axis': 'Y'})
+        Variable(name='x', dtype='float32', initial=0, to_write=True, attrs={'standard_name': 'longitude', 'units': 'm', 'axis': 'X'})
         Variable(name='dz', dtype='float32', initial=0, to_write=False, attrs={})
         Variable(name='dy', dtype='float32', initial=0, to_write=False, attrs={})
         Variable(name='dx', dtype='float32', initial=0, to_write=False, attrs={})

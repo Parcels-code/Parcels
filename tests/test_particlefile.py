@@ -24,7 +24,7 @@ from parcels import (
 from parcels._core.particle import get_default_particle
 from parcels._core.particlefile import get_schema
 from parcels._core.utils.time import TimeInterval, timedelta_to_float
-from parcels._datasets.structured.generated import peninsula_dataset
+from parcels._datasets.structured.generated import peninsula_dataset, simple_UV_dataset
 from parcels.kernels import AdvectionRK4
 from tests.common_kernels import DoNothing
 
@@ -48,6 +48,24 @@ def test_metadata(fieldset, tmp_parquet):
 
     tab = pq.read_table(tmp_parquet)
     assert tab.schema.metadata[b"parcels_kernels"].decode().lower() == "DoNothing DoNothing".lower()
+
+
+@pytest.mark.parametrize(
+    "mesh_str, x_units, y_units",
+    [("flat", b"m", b"m"), ("spherical", b"degrees_east", b"degrees_north")],
+)
+def test_spatial_units_in_parquet_metadata(tmp_parquet, mesh_str, x_units, y_units):
+    ds = simple_UV_dataset(n_times=2, ny=3, nx=3, mesh_str=mesh_str)
+    fieldset = FieldSet.from_sgrid_conventions(ds)
+    pset = ParticleSet(fieldset, x=0, y=0)
+    ofile = ParticleFile(tmp_parquet, outputdt=np.timedelta64(1, "s"))
+
+    pset.execute(DoNothing, runtime=np.timedelta64(1, "s"), dt=np.timedelta64(1, "s"), output_file=ofile)
+
+    schema = pq.read_schema(tmp_parquet)
+    assert schema.field("x").metadata[b"units"] == x_units
+    assert schema.field("y").metadata[b"units"] == y_units
+    assert schema.field("z").metadata[b"units"] == b"m"
 
 
 def test_particlefile_writes_variables_added_to_pset(fieldset, tmp_parquet):
