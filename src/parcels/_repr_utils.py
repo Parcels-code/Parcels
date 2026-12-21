@@ -6,6 +6,7 @@ import textwrap
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, cast
 
+import array_api_compat
 import numpy as np
 import xarray as xr
 from dask.base import is_dask_collection
@@ -225,6 +226,8 @@ def _field_backend(field: Field | VectorField) -> str | None:
             return "Dask"
         elif isinstance(field.data.variable._data, ChunkCachedArray):
             return "ChunkCachedArray"
+        elif array_api_compat.is_cupy_array(field.data.variable._data):
+            return "CuPy"
         elif isinstance(field.data.data, np.ndarray):
             return "NumPy"
         else:

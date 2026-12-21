@@ -159,6 +159,7 @@ def test_convert_croco_offsets():
 
 _COPERNICUS_DATASETS = [
     datasets_circulation_models["ds_copernicusmarine"],
+    datasets_circulation_models["ds_copernicusmarine_elevation"],
     datasets_circulation_models["ds_copernicusmarine_waves"],
 ]
 

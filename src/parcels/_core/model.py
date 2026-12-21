@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib
 from abc import ABC, abstractmethod
 from collections.abc import Hashable, Sequence
 from functools import cached_property
@@ -14,11 +15,11 @@ from dask import is_dask_collection
 
 import parcels._sgrid as sgrid
 import parcels._typing as ptyping
-from parcels._chunk_cached_array import wrap_dataset
+from parcels._chunk_cached_array import ChunkCachedArray, unwrap_dataset, wrap_dataset
 from parcels._core.basegrid import BaseGrid
 from parcels._core.field import Field, VectorField
 from parcels._core.mesh import FlatMesh, SphericalMesh, _infer_mesh_from_coordinates
-from parcels._core.utils.array_backend import array_namespace
+from parcels._core.utils.array_backend import array_namespace, to_numpy
 from parcels._core.utils.time import TimeInterval, timedelta_to_float
 from parcels._core.uxgrid import UxGrid, _transpose_uxfield_data
 from parcels._core.xgrid import (
@@ -101,6 +102,20 @@ class ModelData(ABC):
                 )
         self._xp = self.grid._xp = namespace
 
+    def _replace_field_data(self, data: Any) -> None:
+        """Hold ``data`` as the field data, and update the array library that follows from it.
+
+        Sets ``_xp`` again and drops the cached ``_xp_*`` arrays of this model, its grid and the grid's spatial
+        hash, so that they are created again in the array library of the new field data.
+        """
+        self.data = data
+        self._set_xp_from_field_data()
+        for owner in (self, self.grid, self.grid._spatialhash):
+            if owner is None:
+                continue
+            for name in [name for name in vars(owner) if name.startswith("_xp_")]:
+                del vars(owner)[name]
+
     @cached_property
     def _xp_time_since_start_s(self):
         """The time axis, in seconds since the start of the time interval, in the array library of the field data."""
@@ -114,17 +129,17 @@ class ModelData(ABC):
     ) -> Self:
         """Wrap dask-backed field data in chunk-level LRU caches.
 
-        Opt-in optimization that replaces each dask-backed data variable's
-        internal storage with a :class:`~parcels._chunk_cached_array.ChunkCachedArray`.
-        Repeated vectorized ``.isel()`` calls then hit an in-memory LRU cache
-        keyed by chunk coordinates instead of recomputing dask task graphs.
+        Replaces each dask-backed data variable's internal storage with a
+        :class:`~parcels._chunk_cached_array.ChunkCachedArray`. Repeated
+        vectorized ``.isel()`` calls then hit an in-memory LRU cache keyed by
+        chunk coordinates instead of recomputing dask task graphs.
 
         Coordinate variables are loaded eagerly into memory (they are small 1D
         arrays) to avoid dask task-graph construction overhead on every
         ``.isel()`` call.
 
-        Idempotent: re-invoking is safe — ``wrap_dataset`` skips variables
-        whose storage is already a ``ChunkCachedArray``.
+        Field data that is already ``ChunkCachedArray``-backed is wrapped again
+        with these settings, which resets its caches.
 
         Parameters
         ----------
@@ -139,6 +154,53 @@ class ModelData(ABC):
         self.data = wrap_dataset(self.data, max_cache_bytes=max_cache_bytes, parallel=parallel, prefetch=prefetch)
         return self
 
+    def _holds_chunk_cached_arrays(self) -> bool:
+        return any(isinstance(self.data.variables[name]._data, ChunkCachedArray) for name in self.scalar_field_names)
+
+    def to_dask_arrays(self) -> Self:
+        """Restore ChunkCachedArray-backed field data to the dask arrays they wrap.
+
+        Inverse of :meth:`to_chunk_cached_arrays`. Field data that is not a
+        ``ChunkCachedArray`` is left unchanged, so re-invoking is safe.
+        Coordinates that were loaded into memory stay loaded.
+        """
+        self.data = unwrap_dataset(self.data)
+        return self
+
+    def to_numpy_arrays(self) -> Self:
+        """Load all field data into memory as NumPy arrays.
+
+        Field data held in dask arrays (also those wrapped in a ``ChunkCachedArray``) is computed, and field data
+        held in another array library (such as CuPy) is copied to the host.
+        """
+        data = unwrap_dataset(self.data)
+        for name in self.scalar_field_names:
+            variable = data.variables[name]
+            variable.data = to_numpy(variable.data)
+        self._replace_field_data(data)
+        return self
+
+    def to_cupy_arrays(self) -> Self:
+        """Copy all field data to the GPU as CuPy arrays.
+
+        Field data held in dask arrays (also those wrapped in a ``ChunkCachedArray``) is computed first.
+        """
+        if cast("XGrid | UxGrid", self.grid).z_interp_method is not None:
+            raise NotImplementedError(
+                "Time-varying vertical coordinates are not supported yet with field data held in CuPy. Keep the "
+                "field data in NumPy to run this simulation on the CPU."
+            )
+        cupy = _import_cupy()
+        data = unwrap_dataset(self.data)
+        for name in self.scalar_field_names:
+            variable = data.variables[name]
+            values = variable.data
+            if is_dask_collection(values):
+                values = values.compute()
+            variable.data = cupy.asarray(values)
+        self._replace_field_data(data)
+        return self
+
     @property
     def time_interval(self) -> TimeInterval | None:
         try:
@@ -149,6 +211,16 @@ class ModelData(ABC):
             )
             raise e
         return time_interval
+
+
+def _import_cupy() -> ModuleType:
+    try:
+        return importlib.import_module("cupy")
+    except ImportError as e:
+        raise ImportError(
+            "Holding field data in CuPy needs CuPy. See the GPU acceleration guide in the Parcels documentation "
+            "for how to install it."
+        ) from e
 
 
 def preprocess_sgrid_model_data(ds: xr.Dataset) -> xr.Dataset:

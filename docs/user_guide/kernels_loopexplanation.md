@@ -86,9 +86,6 @@ fieldset = parcels.FieldSet.from_sgrid_conventions(
         "Wind": ("UWind", "VWind")
     }
 )
-
-# Convert the FieldSet to chunk-cached arrays for better performance
-fieldset = fieldset.to_chunk_cached_arrays()
 ```
 
 Now we define a wind Kernel that uses a forward Euler method to apply the wind forcing. Note that we update the `particles.dx` and `particles.dy` variables, rather than `particles.x` and `particles.y` directly.
@@ -114,8 +111,13 @@ pset = parcels.ParticleSet(fieldset, pclass=parcels.Particle, y=lats, x=lons)
 output_file = parcels.ParticleFile(
     path="advection_then_wind.parquet", outputdt=np.timedelta64(6,'h')
 )
+
+def DeleteOutOfBounds(particles, fieldset):
+    out_of_bounds = particles.state == parcels.StatusCode.ErrorOutOfBounds
+    particles[out_of_bounds].state = parcels.StatusCode.Delete
+
 pset.execute(
-    [parcels.kernels.AdvectionRK2, windRK2],
+    [parcels.kernels.AdvectionRK2, windRK2, DeleteOutOfBounds],
     runtime=np.timedelta64(5,'D'),
     dt=np.timedelta64(1,'h'),
     output_file=output_file,
@@ -133,7 +135,7 @@ output_file_reverse = parcels.ParticleFile(
     path="wind_then_advection.parquet", outputdt=np.timedelta64(6,"h")
 )
 pset_reverse.execute(
-    [windRK2, parcels.kernels.AdvectionRK2],
+    [windRK2, parcels.kernels.AdvectionRK2, DeleteOutOfBounds],
     runtime=np.timedelta64(5,"D"),
     dt=np.timedelta64(1,"h"),
     output_file=output_file_reverse,

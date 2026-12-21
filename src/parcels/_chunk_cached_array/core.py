@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 from concurrent.futures import Future, ThreadPoolExecutor
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import dask
 import numpy as np
@@ -66,7 +66,9 @@ def wrap_dataset(ds: xr.Dataset, max_cache_bytes: int, *, parallel: bool = True,
     Returns
     -------
     xr.Dataset
-        Copy with dask arrays wrapped in ChunkCachedArray.
+        Copy with dask arrays wrapped in ChunkCachedArray. Data variables that
+        were already ChunkCachedArray-backed are wrapped again, around the dask
+        array they wrap, with ``max_cache_bytes``; their caches are reset.
     """
     from dask.base import is_dask_collection
 
@@ -81,8 +83,9 @@ def wrap_dataset(ds: xr.Dataset, max_cache_bytes: int, *, parallel: bool = True,
         ds[name].load()
     for name in ds.data_vars:
         var = ds.variables[name]
-        # If already wrapped, re-wrap its source so the new settings apply
-        data = var._data.array if isinstance(var._data, ChunkCachedArray) else var._data
+        data: Any = var._data
+        if isinstance(data, ChunkCachedArray):
+            data = data.array
         if is_duck_array(data) and is_dask_collection(data):
             # Cull the graph to this variable's own tasks once, so each block fetch doesn't re-scan
             # everything the source dataset defines (e.g. a whole remote copernicusmarine product)
@@ -93,6 +96,31 @@ def wrap_dataset(ds: xr.Dataset, max_cache_bytes: int, *, parallel: bool = True,
             var._data = ChunkCachedArray(  # type: ignore[assignment]
                 arr, max_cache_bytes, time_axis=time_axis, parallel=parallel, prefetch=prefetch
             )
+    return ds
+
+
+def unwrap_dataset(ds: xr.Dataset) -> xr.Dataset:
+    """Replace all ChunkCachedArray-backed data variables with the dask arrays they wrap.
+
+    Inverse of :func:`wrap_dataset` for the data variables. Returns a shallow
+    copy of the dataset; the cached chunks are dropped. Coordinates that
+    ``wrap_dataset`` loaded into memory stay loaded.
+
+    Parameters
+    ----------
+    ds : xr.Dataset
+        Source dataset (not modified).
+
+    Returns
+    -------
+    xr.Dataset
+        Copy with ChunkCachedArray-backed data variables restored to dask arrays.
+    """
+    ds = ds.copy()
+    for name in ds.data_vars:
+        var = ds.variables[name]
+        if isinstance(var._data, ChunkCachedArray):
+            var._data = var._data.array  # type: ignore[assignment]
     return ds
 
 

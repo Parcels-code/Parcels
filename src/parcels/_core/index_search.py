@@ -20,7 +20,7 @@ RIGHT_OUT_OF_BOUNDS = -1
 def _search_1d_array(
     arr: np.ndarray,
     x: np.ndarray,
-) -> tuple[np.ndarray, np.ndarray]:
+) -> dict[str, np.ndarray]:
     """
     Searches for particle locations in a 1D array and returns barycentric coordinate along dimension.
 
@@ -36,14 +36,16 @@ def _search_1d_array(
 
     Returns
     -------
-    array of int
-        Index of the element just before the position x in the array. Note that this index is -2 if the index is left out of bounds and -1 if the index is right out of bounds.
-    array of float
-        Barycentric coordinate.
+    dict
+        A mapping containing the found ``index`` and its ``bcoord``.
+        The index is -2 if the position is left out of bounds and -1 if it is right out of bounds.
     """
     xp = array_namespace(x)
     if len(arr) < 2:
-        return xp.zeros(shape=x.shape, dtype=np.int32), np.zeros_like(x)
+        return {
+            "index": xp.zeros(shape=x.shape, dtype=np.int32),
+            "bcoord": np.zeros_like(x),
+        }
     index = np.clip(np.searchsorted(arr, x, side="left") - 1, 0, len(arr) - 2)
     # Use broadcasting to avoid repeated array access
     arr_index = arr[index]
@@ -59,10 +61,13 @@ def _search_1d_array(
     index = np.where(x < arr[0], LEFT_OUT_OF_BOUNDS, index)
     index = np.where(x > arr[-1], RIGHT_OUT_OF_BOUNDS, index)
 
-    return np.atleast_1d(index), np.atleast_1d(bcoord)
+    return {
+        "index": np.atleast_1d(index),
+        "bcoord": np.atleast_1d(bcoord),
+    }
 
 
-def _search_1d_columns(columns: np.ndarray, x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def _search_1d_columns(columns: np.ndarray, x: np.ndarray) -> dict[str, np.ndarray]:
     """
     Searches for particle locations in per-particle 1D columns and returns barycentric coordinate along dimension.
 
@@ -80,14 +85,16 @@ def _search_1d_columns(columns: np.ndarray, x: np.ndarray) -> tuple[np.ndarray, 
 
     Returns
     -------
-    array of int
-        Index of the element just before the position x in each column. Note that this index is -2 if the index is left out of bounds and -1 if the index is right out of bounds.
-    array of float
-        Barycentric coordinate.
+    dict
+        A mapping containing the found ``index`` and its ``bcoord``.
+        The index is -2 if the position is left out of bounds and -1 if it is right out of bounds.
     """
     n_levels = columns.shape[1]
     if n_levels < 2:
-        return np.zeros(shape=x.shape, dtype=np.int32), np.zeros_like(x)
+        return {
+            "index": np.zeros(shape=x.shape, dtype=np.int32),
+            "bcoord": np.zeros_like(x),
+        }
     # The number of column entries strictly below x equals np.searchsorted(column, x, side="left")
     index = np.clip((columns < x[:, None]).sum(axis=1) - 1, 0, n_levels - 2)
     rows = np.arange(columns.shape[0])
@@ -98,7 +105,7 @@ def _search_1d_columns(columns: np.ndarray, x: np.ndarray) -> tuple[np.ndarray, 
     index = np.where(x < columns[:, 0], LEFT_OUT_OF_BOUNDS, index)
     index = np.where(x > columns[:, -1], RIGHT_OUT_OF_BOUNDS, index)
 
-    return index, bcoord
+    return {"index": index, "bcoord": bcoord}
 
 
 def _search_time_index(field: Field, time: np.ndarray):
@@ -125,9 +132,14 @@ def _search_time_index(field: Field, time: np.ndarray):
     if not field.time_interval.is_all_time_in_interval(time):
         raise OutsideTimeInterval(time)
 
-    ti, tau = _search_1d_array(field.model._xp_time_since_start_s, time)
+    time_position = _search_1d_array(field.model._xp_time_since_start_s, time)
 
-    return {"T": {"index": np.atleast_1d(ti), "bcoord": np.atleast_1d(tau)}}
+    return {
+        "T": {
+            "index": np.atleast_1d(time_position["index"]),
+            "bcoord": np.atleast_1d(time_position["bcoord"]),
+        }
+    }
 
 
 def curvilinear_point_in_cell(grid, y: np.ndarray, x: np.ndarray, yi: np.ndarray, xi: np.ndarray):
@@ -298,7 +310,7 @@ def _spherical_project_cell_and_query(clon, clat, x, y):
 
 def _search_indices_curvilinear_2d(
     grid: XGrid, y: np.ndarray, x: np.ndarray, yi: np.ndarray | None = None, xi: np.ndarray | None = None
-):
+) -> dict[str, dict[str, np.ndarray]]:
     """Searches a grid for particle locations in 2D curvilinear coordinates.
 
     Parameters
@@ -316,12 +328,9 @@ def _search_indices_curvilinear_2d(
 
     Returns
     -------
-    tuple
-        A tuple containing four elements:
-        - yi (np.ndarray): Array of found j-indices corresponding to the input coordinates.
-        - eta (np.ndarray): Array of barycentric coordinates in the j-direction within the found grid cells.
-        - xi (np.ndarray): Array of found i-indices corresponding to the input cooordinates.
-        - xsi (np.ndarray): Array of barycentric coordinates in the i-direction within the found grid cells.
+    dict
+        A mapping with Y and X entries.  Each entry contains the found ``index`` and
+        corresponding ``bcoord`` for that axis.
     """
     xp = array_namespace(x)
     if (xi is not None) and (yi is not None):
@@ -350,7 +359,10 @@ def _search_indices_curvilinear_2d(
     xsi = coords[:, 0]
     eta = coords[:, 1]
 
-    return (yi, eta, xi, xsi)
+    return {
+        "Y": {"index": yi, "bcoord": eta},
+        "X": {"index": xi, "bcoord": xsi},
+    }
 
 
 def uxgrid_point_in_cell(grid, y: np.ndarray, x: np.ndarray, yi: np.ndarray, xi: np.ndarray):

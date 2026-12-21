@@ -48,8 +48,12 @@ def fieldset_fesom_channel(ds_fesom_channel):
 
 def test_fesom_fieldset(ds_fesom_channel, fieldset_fesom_channel):
     # Check that the fieldset has the expected properties
-    assert (fieldset_fesom_channel.U.data == ds_fesom_channel.U).all()
-    assert (fieldset_fesom_channel.V.data == ds_fesom_channel.V).all()
+    for name in ("U", "V"):
+        field_data = getattr(fieldset_fesom_channel, name).data
+        # Dask-backed field data is wrapped in a ChunkCachedArray by default, which can't be materialised
+        # as a whole, so compare the dask array that it wraps
+        assert isinstance(field_data.variable._data, ChunkCachedArray)
+        assert (field_data.copy(data=field_data.variable._data.array) == ds_fesom_channel[name]).all()
 
 
 def test_fesom2_square_delaunay_uniform_z_coordinate_eval():

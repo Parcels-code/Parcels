@@ -4,6 +4,7 @@ import xarray as xr
 
 import parcels._sgrid as sgrid
 import parcels.convert
+import parcels.tutorial
 from parcels import (
     FieldSet,
     Particle,
@@ -377,6 +378,26 @@ def test_get_offsets_dictionary():
 
     assert offsets["X"] == 0
     assert offsets["Z"] == 0
+
+
+@pytest.mark.parametrize("ti", [5, 20])
+@pytest.mark.parametrize("xi", [0, 10, 70])
+def test_interp3Dfields_swash(ti, xi):
+    files = parcels.tutorial.get_dataset_files("SWASH_data/data")
+    names = ["coord", "U", "V", "W", "WATLEV", "ZK"]
+    file_dict = {name: file for name, file in zip(names, files, strict=True)}
+    with pytest.warns(UserWarning, match="The swash_to_sgrid function is experimental"):
+        ds_fset = parcels.convert.swash_to_sgrid(field_files=file_dict)
+    fieldset = FieldSet.from_sgrid_conventions(ds_fset)
+
+    yi = 0
+    t = fieldset.watlev.grid.time[ti]
+    yc = (fieldset.watlev.grid.lat[yi, 0] + fieldset.watlev.grid.lat[yi + 1, 0]) / 2
+    xc = (fieldset.watlev.grid.lon[yi, xi] + fieldset.watlev.grid.lon[yi, xi + 1]) / 2
+
+    interp = fieldset.watlev.eval(np.asarray(t), np.asarray(0.0), np.asarray(yc), np.asarray(xc))
+    raw = fieldset.watlev.data[0, 0, yi, xi].values
+    np.testing.assert_allclose(interp, raw, atol=1e-5)
 
 
 class XNearest_Velocity(VectorInterpolator):  # noqa:  N801
