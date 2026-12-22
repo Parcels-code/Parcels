@@ -96,39 +96,18 @@ def _gather_corners(
                 true_dims.append(dims[axis])
 
     # TODO: fix lat/lon being hardcoded for 2 dimensional particle positions
-    # start = datetime.now()
     new_array = np.concat([selection_dict[dim].values for dim in true_dims]).reshape(len(true_dims), -1)
-    # lat, lon = selection_dict["lat"].values, selection_dict["lon"].values
-    # print("convert_to_numpy", (datetime.now()-start).total_seconds())
-    # new_array = np.concat((lat, lon)).reshape(2, -1)
-
-    # max_lon = np.max(lon)
-    # new_ids = lat*(max_lon+1) + lon
-    # print("concat", new_ids.shape, (datetime.now()-start).total_seconds())
-    # old_unique_corner_ids, inverse = np.unique(new_array, return_inverse=True, axis=1)
     unique_corner_ids, inverse = fast_unique(new_array)
 
     new_selection_dict = {k: v[:unique_corner_ids.shape[1]] for k, v in selection_dict.items() if k in flat_dims}
     new_selection_dict.update({
         key: xr.Variable("points", unique_corner_ids[i_key])
         for i_key, key in enumerate(true_dims)
-        # "lat": xr.Variable("points", unique_corner_ids[0]),
-        # "lon": xr.Variable("points", unique_corner_ids[1]),
     })
-    # print(new_selection_dict)
     new_data = data.variable.isel(new_selection_dict).data
-    # print("select", (datetime.now()-start).total_seconds())
 
     broadcasted_data = new_data[inverse].reshape(*counts, -1)
-    # print("revert shape", (datetime.now()-start).total_seconds())
-
-    old_data = data.variable.isel(selection_dict).data.reshape(shape)
-    print(broadcasted_data.shape, old_data.shape)
-    print(levels)
-    assert np.all(broadcasted_data == old_data)
-    # raise ValueError()
     return broadcasted_data
-    # return data.variable.isel(selection_dict).data.reshape(shape)
 
 
 def _get_corner_data_Agrid(
