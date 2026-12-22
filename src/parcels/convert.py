@@ -1184,7 +1184,7 @@ def _convert_Pa_to_hPa(ds: xr.Dataset) -> xr.Dataset:
     return ds
 
 
-def era5_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.Dataset | None = None) -> xr.Dataset:
+def ecmwf_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.Dataset | None = None) -> xr.Dataset:
     """Create an sgrid-compliant xarray.Dataset from a dataset of ECMWF-datastores-client netcdf files.
 
     Parameters
