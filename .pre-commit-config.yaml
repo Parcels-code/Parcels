@@ -47,6 +47,11 @@ repos:
         entry: python tools/normalize_notebook_kernel.py
         language: python
         types: [jupyter]
+      - id: check-notebook-mystnb
+        name: check notebook MyST-NB temporary execution
+        entry: python tools/check_notebook_mystnb.py
+        language: python
+        types: [jupyter]
   - repo: https://github.com/ComPWA/taplo-pre-commit
     rev: v0.9.3
     hooks:
