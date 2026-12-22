@@ -97,7 +97,7 @@ def particlefile_to_v3_zarr(from_parquet: str | Path | io.BytesIO, to_zarr: str 
     ds = xr.Dataset(
         ds_dict,
         coords={"trajectory": trajectories.to_numpy()},
-        attrs=_decode_dict_to_utf8(table.schema.metadata),
+        attrs=_decode_dict_to_utf8(table.schema.metadata or {}),
     )
     ds = ds.assign_coords({"obs": ds["obs"]})
 
