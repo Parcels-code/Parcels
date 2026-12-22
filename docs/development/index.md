@@ -142,7 +142,7 @@ If you move or delete a documentation page, add an entry to `rediraffe_redirects
 - `pixi run lint` - Run pre-commit hooks on all files (includes formatting, linting, and other code quality checks)
 - `pixi run typing` - Run mypy type checking on the codebase
 
-Notebook hooks strip outputs and Python version metadata, and normalize kernel display names while retaining kernel selection. To apply them to all tracked notebooks, run `pixi run pre-commit run nbstripout --all-files` followed by `pixi run pre-commit run normalize-notebook-kernel --all-files`.
+Notebook hooks strip outputs and Python version metadata, normalize kernel display names while retaining kernel selection, and require `mystnb.execution_in_temp = true`. To apply them to all tracked notebooks, run `pixi run pre-commit run nbstripout --all-files`, `pixi run pre-commit run normalize-notebook-kernel --all-files`, and `pixi run pre-commit run check-notebook-mystnb --all-files`.
 
 **Different environments**
 
