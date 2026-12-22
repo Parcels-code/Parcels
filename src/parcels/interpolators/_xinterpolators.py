@@ -22,6 +22,23 @@ if TYPE_CHECKING:
 _CORNER_AXES: tuple[ptyping.XgcmAxisDirection, ...] = ("T", "Z", "Y", "X")
 
 
+def fast_unique(array):
+    min_vals = np.min(array, axis=1)
+    array -= min_vals.reshape(-1, 1)
+    max_vals = np.max(array, axis=1)
+    mult = [1]
+    summed_idx = np.zeros(array.shape[1], dtype=np.int64)
+    for i_dim in range(len(max_vals)):
+        summed_idx += mult[-1]*array[i_dim]
+        mult.append(mult[-1]*(max_vals[i_dim]+1))
+    unq_summed, inverse = np.unique(summed_idx, sorted=False, return_inverse=True)
+    unq_array = []
+    for i_dim in range(len(max_vals)):
+        unq_array.append(np.mod(unq_summed, mult[i_dim+1]) // mult[i_dim])
+    unq_array = np.concat(unq_array).reshape(2, -1)
+    return unq_array + min_vals.reshape(-1, 1), inverse
+
+
 def _gather_corners(
     data: xr.DataArray,
     axis_dim: dict[ptyping.XgridAxis, str],
@@ -72,7 +89,36 @@ def _gather_corners(
             in_slot_i = np.expand_dims(stacked, other_slots)
             selection_dict[dims[axis]] = xr.Variable("points", np.broadcast_to(in_slot_i, shape).reshape(-1))
 
-    return data.variable.isel(selection_dict).data.reshape(shape)
+    # TODO: fix lat/lon being hardcoded for 2 dimensional particle positions
+    # start = datetime.now()
+    lat, lon = selection_dict["lat"].values, selection_dict["lon"].values
+    # print("convert_to_numpy", (datetime.now()-start).total_seconds())
+    new_array = np.concat((lat, lon)).reshape(2, -1)
+
+    # max_lon = np.max(lon)
+    # new_ids = lat*(max_lon+1) + lon
+    # print("concat", new_ids.shape, (datetime.now()-start).total_seconds())
+    # old_unique_corner_ids, inverse = np.unique(new_array, return_inverse=True, axis=1)
+    unique_corner_ids, inverse = fast_unique(new_array)
+
+    new_selection_dict = {k: v[:unique_corner_ids.shape[1]] for k, v in selection_dict.items() if k not in ["lat", "lon"]}
+    new_selection_dict.update({
+        "lat": xr.Variable("points", unique_corner_ids[0]),
+        "lon": xr.Variable("points", unique_corner_ids[1]),
+    })
+    # print(new_selection_dict)
+    new_data = data.variable.isel(new_selection_dict).data
+    # print("select", (datetime.now()-start).total_seconds())
+
+    broadcasted_data = new_data[inverse].reshape(*counts, -1)
+    # print("revert shape", (datetime.now()-start).total_seconds())
+
+    # old_data = data.variable.isel(selection_dict).data.reshape(shape)
+    # print(broadcasted_data.shape, old_data.shape)
+    # print(np.all(broadcasted_data == old_data))
+    # raise ValueError()
+    return broadcasted_data
+    # return data.variable.isel(selection_dict).data.reshape(shape)
 
 
 def _get_corner_data_Agrid(
