@@ -226,6 +226,21 @@ def test_convert_swash():
     FieldSet.from_sgrid_conventions(ds_fset)
 
 
+_ECMWF_DATASETS = [
+    parcels.tutorial.open_dataset("CDS_ERA5_lowres_data/data"),
+    parcels.tutorial.open_dataset("AIFSmeteo/data"),
+]
+
+
+@pytest.mark.parametrize("ds", _ECMWF_DATASETS)
+def test_convert_ecmwf(ds):
+    ds = ds.copy()
+    ds_fset = convert.ecmwf_to_sgrid(fields={"U": ds["u"], "V": ds["v"], "W": ds["w"]})
+    assert ds_fset["W"].units == "hPa/s"
+    assert ds_fset["ZG"].units == "hPa"
+    FieldSet.from_sgrid_conventions(ds_fset)
+
+
 def test_convert_fesom_to_ugrid():
     grid_file = open_remote_dataset("Benchmarks_FESOM2-baroclinic-gyre/grid")
     data_files = open_remote_dataset("Benchmarks_FESOM2-baroclinic-gyre/data")
