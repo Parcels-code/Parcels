@@ -118,8 +118,22 @@ class XLinear(ScalarInterpolator):
         particle_positions: dict[str, float | np.ndarray],
         grid_positions: dict[Literal["T", "X", "Y", "Z"], dict[str, np.ndarray]],
         field: Field,
+        corner_data: np.ndarray | None = None,
     ):
-        """Trilinear interpolation on a regular grid."""
+        """Interpolate a field trilinearly on a regular grid.
+
+        Parameters
+        ----------
+        particle_positions : dict
+            Particle positions and associated particle data.
+        grid_positions : dict
+            Grid indices and barycentric coordinates for each particle.
+        field : Field
+            Scalar field to interpolate.
+        corner_data : np.ndarray | None, optional
+            Precomputed corner data for the interpolation.
+            If None, it will be computed internally. Default is None.
+        """
         xi, xsi = grid_positions["X"]["index"], grid_positions["X"]["bcoord"]
         yi, eta = grid_positions["Y"]["index"], grid_positions["Y"]["bcoord"]
         zi, zeta = grid_positions["Z"]["index"], grid_positions["Z"]["bcoord"]
@@ -132,55 +146,6 @@ class XLinear(ScalarInterpolator):
         lenZ = 2 if np.any(zeta > 0) else 1
 
         corner_data = _get_corner_data_Agrid(data, ti, zi, yi, xi, lenT, lenZ, len(xsi), axis_dim)
-        return self.interp_with_cache(
-            particle_positions,
-            grid_positions,
-            field,
-            corner_data=corner_data,
-            lenT=lenT,
-            tau=tau,
-            lenZ=lenZ,
-            zeta=zeta,
-            xsi=xsi,
-            eta=eta,
-        )
-
-    def interp_with_cache(
-        self,
-        particle_positions: dict[str, float | np.ndarray],
-        grid_positions: dict[ptyping.XgridAxis, dict[str, int | float | np.ndarray]],
-        field: Field,
-        corner_data,
-        lenT,
-        tau,
-        lenZ,
-        zeta,
-        xsi,
-        eta,
-    ):
-        """Interpolate a field trilinearly on a regular grid.
-
-        Parameters
-        ----------
-        particle_positions : dict
-            Particle positions and associated particle data.
-        grid_positions : dict
-            Grid indices and barycentric coordinates for each particle.
-        field : Field
-            Scalar field to interpolate.
-        """
-        # xi, xsi = grid_positions["X"]["index"], grid_positions["X"]["bcoord"]
-        # yi, eta = grid_positions["Y"]["index"], grid_positions["Y"]["bcoord"]
-        # zi, zeta = grid_positions["Z"]["index"], grid_positions["Z"]["bcoord"]
-        # ti, tau = grid_positions["T"]["index"], grid_positions["T"]["bcoord"]
-
-        # axis_dim = field.grid.get_axis_dim_mapping(field.data.dims)
-        # data = field.data
-
-        # lenT = 2 if np.any(tau > 0) else 1
-        # lenZ = 2 if np.any(zeta > 0) else 1
-
-        # corner_data = _get_corner_data_Agrid(data, ti, zi, yi, xi, lenT, lenZ, len(xsi), axis_dim)
 
         if lenT == 2:
             tau = tau[np.newaxis, :]
@@ -615,17 +580,11 @@ def _Spatialslip(
         corner_dataW = _get_corner_data_Agrid(vectorfield.W.data, ti, zi, yi, xi, lenT, lenZ, npart, axis_dimW)
 
     _xlinear = XLinear()
-    u = _xlinear.interp_with_cache(
-        particle_positions, grid_positions, vectorfield.U, corner_dataU, lenT, tau, lenZ, zeta, xsi, eta
-    )
-    v = _xlinear.interp_with_cache(
-        particle_positions, grid_positions, vectorfield.V, corner_dataV, lenT, tau, lenZ, zeta, xsi, eta
-    )
+    u = _xlinear.interp(particle_positions, grid_positions, vectorfield.U, corner_dataU)
+    v = _xlinear.interp(particle_positions, grid_positions, vectorfield.V, corner_dataV)
     if vectorfield.W:
         corner_dataW = _get_corner_data_Agrid(vectorfield.W.data, ti, zi, yi, xi, lenT, lenZ, npart, axis_dim)
-        w = _xlinear.interp_with_cache(
-            particle_positions, grid_positions, vectorfield.W, corner_dataW, lenT, tau, lenZ, zeta, xsi, eta
-        )
+        w = _xlinear.interp(particle_positions, grid_positions, vectorfield.W, corner_dataW)
 
     def is_land(ti: int, zi: int, yi: int, xi: int):
         uval = corner_dataU[ti, zi, yi, xi, :]
