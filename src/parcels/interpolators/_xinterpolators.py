@@ -139,13 +139,12 @@ class XLinear(ScalarInterpolator):
         zi, zeta = grid_positions["Z"]["index"], grid_positions["Z"]["bcoord"]
         ti, tau = grid_positions["T"]["index"], grid_positions["T"]["bcoord"]
 
-        axis_dim = field.grid.get_axis_dim_mapping(field.data.dims)
-        data = field.data
-
         lenT = 2 if np.any(tau > 0) else 1
         lenZ = 2 if np.any(zeta > 0) else 1
 
-        corner_data = _get_corner_data_Agrid(data, ti, zi, yi, xi, lenT, lenZ, len(xsi), axis_dim)
+        if corner_data is None:
+            axis_dim = field.grid.get_axis_dim_mapping(field.data.dims)
+            corner_data = _get_corner_data_Agrid(field.data, ti, zi, yi, xi, lenT, lenZ, len(xsi), axis_dim)
 
         if lenT == 2:
             tau = tau[np.newaxis, :]
