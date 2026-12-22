@@ -152,6 +152,43 @@ def test_raw_2d_interpolation(field, interpolator, t, z, y, x, expected):
     np.testing.assert_equal(value, expected)
 
 
+def test_xlinear_interp_with_optional_corner_data(field, monkeypatch):
+    """XLinear should accept precomputed corner data or gather it internally."""
+    t = np.atleast_1d(1.0)
+    z = np.atleast_1d(2.5)
+    y = np.atleast_1d(0.49)
+    x = np.atleast_1d(0.51)
+    particle_positions = {"time": t, "z": z, "lat": y, "lon": x}
+    grid_positions = field.grid.search(z, y, x)
+    grid_positions.update(_search_time_index(field, t))
+
+    interpolator = XLinear()
+    without_corner_data = interpolator.interp(particle_positions, grid_positions, field)
+
+    axis_dim = field.grid.get_axis_dim_mapping(field.data.dims)
+    ti = grid_positions["T"]["index"]
+    zi = grid_positions["Z"]["index"]
+    yi = grid_positions["Y"]["index"]
+    xi = grid_positions["X"]["index"]
+    tau = grid_positions["T"]["bcoord"]
+    zeta = grid_positions["Z"]["bcoord"]
+    lenT = 2 if np.any(tau > 0) else 1
+    lenZ = 2 if np.any(zeta > 0) else 1
+    corner_data = _get_corner_data_Agrid(field.data, ti, zi, yi, xi, lenT, lenZ, len(x), axis_dim)
+
+    def fail_if_corner_data_is_gathered(*args, **kwargs):
+        pytest.fail("_get_corner_data_Agrid should not run when corner_data is supplied")
+
+    monkeypatch.setattr(
+        "parcels.interpolators._xinterpolators._get_corner_data_Agrid",
+        fail_if_corner_data_is_gathered,
+    )
+    with_corner_data = interpolator.interp(particle_positions, grid_positions, field, corner_data)
+
+    np.testing.assert_equal(without_corner_data, 13.99)
+    np.testing.assert_equal(with_corner_data, without_corner_data)
+
+
 @pytest.mark.parametrize("mesh", [FlatMesh(), SphericalMesh()])
 @pytest.mark.parametrize(
     "func, t, z, y, x, expected",
