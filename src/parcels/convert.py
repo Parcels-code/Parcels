@@ -1146,6 +1146,96 @@ def swash_to_sgrid(field_files: dict, dt: int | None = None) -> xr.Dataset:
 
 
 # ---------------------------------------------------------------------------
+# ERA5 convert section
+# ---------------------------------------------------------------------------
+
+_ERA5 = _ModelConventions(
+    varnames_mapping={
+        "pressure_level": "ZG",
+        "pressure": "ZG",
+        "plev": "ZG",
+        "valid_time": "time",
+        "lat": "latitude",
+        "lon": "longitude",
+        "u": "U",
+        "v": "V",
+        "w": "W",
+    },
+    axis_varnames={
+        "longitude": "X",
+        "latitude": "Y",
+        "ZG": "Z",
+        "time": "T",
+    },
+)
+
+
+def _convert_Pa_to_hPa(ds: xr.Dataset) -> xr.Dataset:
+    # Convert pressure from Pa to hPa and the pressure tendency from Pa/s to hPa/s
+    if "ZG" in ds and ds["ZG"].units == "Pa":
+        logger.info("Converting vertical coordinate from Pa to hPa")
+        ds["ZG"] = ds["ZG"] / 100.0
+        ds["ZG"].attrs["units"] = "hPa"
+
+    if "W" in ds and ds["W"].units in ["Pa/s", "Pa s^-1", "Pa s**-1"]:
+        logger.info("Converting W from Pa/s to hPa/s")
+        ds["W"] = ds["W"] / 100.0
+        ds["W"].attrs["units"] = "hPa/s"
+    return ds
+
+
+def era5_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.Dataset | None = None) -> xr.Dataset:
+    """Create an sgrid-compliant xarray.Dataset from a dataset of ECMWF-datastores-client netcdf files.
+
+    Parameters
+    ----------
+    fields : dict[str, xr.Dataset | xr.DataArray]
+        Dictionary mapping Parcels field names (e.g., "U", "V") to xarray.DataArray objects as obtained from a
+        set of Climate Data Store netcdf files, e.g. ``{"U": ds["u"]}``. An xarray.Dataset can be given instead of a
+        DataArray if it contains a variable with the field name, which is then used (e.g., ``{"U": ds_u}`` uses
+        ``ds_u["U"]``).
+
+    Returns
+    -------
+    xarray.Dataset
+        Dataset object following SGRID conventions to be (optionally) modified and passed to a FieldSet constructor.
+
+    """
+    field_das = _normalize_fields(fields)
+    ds = xr.merge(list(field_das.values()))
+    ds.attrs.clear()  # Clear global attributes from the merging
+
+    ds = _maybe_rename_variables(ds, _ERA5.varnames_mapping)
+    ds = _set_axis_attrs(ds, _ERA5.axis_varnames)
+
+    # Reverse the latitude axis (and its data) to ascending order
+    if ds["latitude"][0] > ds["latitude"][-1]:
+        ds = ds.isel(latitude=slice(None, None, -1))
+
+    # Reverse the pressure levels so that pressure increases downwards
+    if ds["ZG"][0] > ds["ZG"][-1]:
+        ds = ds.isel(ZG=slice(None, None, -1))
+
+    ds = _convert_Pa_to_hPa(ds)
+    ds = sgrid._attach_sgrid_metadata(
+        ds,
+        sgrid.SGrid2DMetadata(
+            cf_role="grid_topology",
+            topology_dimension=2,
+            node_dimensions=("longitude", "latitude"),
+            node_coordinates=("longitude", "latitude"),
+            face_dimensions=(
+                sgrid.FaceNodePadding("x_center", "longitude", sgrid.Padding.NONE),
+                sgrid.FaceNodePadding("y_center", "latitude", sgrid.Padding.NONE),
+            ),
+            vertical_dimensions=(sgrid.FaceNodePadding("ZC", "ZG", sgrid.Padding.NONE),),
+        ),
+    )
+
+    return ds
+
+
+# ---------------------------------------------------------------------------
 # Unstructured Grid general functions section
 # ---------------------------------------------------------------------------
 

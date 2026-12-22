@@ -144,6 +144,7 @@ _ODIE_REGISTRY_FILES: list[str] = (
         "data/AIFS-meteo-data/aifs-single_2025_07_01_18_subset.nc",
         "data/AIFS-meteo-data/aifs-single_2025_07_02_00_subset.nc",
     ]
+    + ["data/CDS_ERA5_data/CDS_ERA5_lowres_data.nc"]
 )
 
 _ODIE = pooch.create(
@@ -296,7 +297,8 @@ _DATASET_KEYS_AND_CONFIGS: dict[str, tuple[_ParcelsDataset, _Purpose, _Scope]] =
     # ("WOA_data/data", (_V3Dataset(_ODIE,"data/WOA_data/woa18_decav_t*_04.nc", _preprocess_set_cf_calendar_360_day), _Purpose.TUTORIAL)),
     ("SWASH_data/data", (_V3Dataset(_ODIE,"data-matlab/SWASH_data/F2*.mat"), _Purpose.TUTORIAL, _Scope.DOWNLOAD_ONLY)),
     ("CROCOoverflow_data/data", (_V3Dataset(_ODIE,"data/CROCOOverflow_data/over_his.nc"), _Purpose.TUTORIAL, _Scope.OPEN)),
-    ("AIFSmeteo/data", (_V3Dataset(_ODIE,"data/AIFS-meteo-data/*.nc"), _Purpose.TUTORIAL, _Scope.OPEN))
+    ("AIFSmeteo/data", (_V3Dataset(_ODIE,"data/AIFS-meteo-data/*.nc"), _Purpose.TUTORIAL, _Scope.OPEN)),
+    ("CDS_ERA5_lowres_data/data", (_V3Dataset(_ODIE,"data/CDS_ERA5_data/CDS_ERA5_lowres_data.nc"), _Purpose.TUTORIAL, _Scope.OPEN)),
 ] + [
     ("Benchmarks_FESOM2-baroclinic-gyre/data", (_ZarrZipDataset(_ODIE, 'data-zarr/Benchmarks_FESOM2-baroclinic-gyre/data.zip', zarr_format=2), _Purpose.TESTING, _Scope.OPEN)),
     ("Benchmarks_FESOM2-baroclinic-gyre/grid", (_ZarrZipDataset(_ODIE, 'data-zarr/Benchmarks_FESOM2-baroclinic-gyre/grid.zip', zarr_format=2), _Purpose.TESTING, _Scope.OPEN)),
