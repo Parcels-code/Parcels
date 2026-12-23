@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from parcels._core.basegrid import GridType
 from parcels._core.statuscodes import (
     StatusCode,
     _raise_field_interpolation_error,
@@ -20,7 +19,6 @@ from parcels._core.statuscodes import (
 from parcels._core.utils.kernel_linting import validate_kernel
 from parcels._core.warnings import FieldEvalWarning, KernelWarning
 from parcels.kernels import (
-    AdvectionAnalytical,
     AdvectionRK45,
 )
 
@@ -135,12 +133,7 @@ class Kernel:
         This function is to be called from the derived class when setting up the 'kernel'.
         """
         if self.fieldset is not None:
-            if kernel is AdvectionAnalytical:
-                if self._fieldset.U.interp_method != "cgrid_velocity":
-                    raise NotImplementedError("Analytical Advection only works with C-grids")
-                if self._fieldset.U.grid._gtype not in [GridType.CurvilinearZGrid, GridType.RectilinearZGrid]:
-                    raise NotImplementedError("Analytical Advection only works with Z-grids in the vertical")
-            elif kernel is AdvectionRK45:
+            if kernel is AdvectionRK45:
                 if not hasattr(self.fieldset, "RK45_tol"):
                     warnings.warn(
                         "Setting RK45 tolerance to 10 m. Use fieldset.add_context('RK45_tol', [distance]) to change.",
