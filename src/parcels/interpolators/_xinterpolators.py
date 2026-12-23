@@ -830,13 +830,16 @@ class XLinearInvdistLandTracer(ScalarInterpolator):
 
                 valid_mask = ~land_mask
                 # Normal inverse-distance weighting
-                inv_dist = 1.0 / dist2
+                safe_dist2 = xp.where(dist2 == 0, 1.0, dist2)
+                inv_dist = 1.0 / safe_dist2
                 weighted = np.where(valid_mask, corner_data * inv_dist, 0.0)
 
                 val = np.sum(weighted, axis=(0, 1, 2, 3))
                 w_sum = np.sum(np.where(valid_mask, inv_dist, 0.0), axis=(0, 1, 2, 3))
 
-                values[some_land] = val[some_land] / w_sum[some_land]
+                some_land_w_sum = w_sum[some_land]
+                safe_w_sum = xp.where(some_land_w_sum == 0, 1.0, some_land_w_sum)
+                values[some_land] = val[some_land] / safe_w_sum
 
                 # If a particle hits exactly one of the 8 corner points, extract it
                 exact_mask = (dist2 == 0) & valid_mask
