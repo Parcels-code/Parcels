@@ -302,6 +302,18 @@ def test_invdistland_interpolation(field, interpolator, t, z, y, x, expected):
     np.testing.assert_array_almost_equal(value, expected)
 
 
+def test_invdistland_interpolation_exact_corner_without_zero_division_warning(field):
+    field.data[:] = 1.0
+    field.data[:, :, 1:3, 1:3] = 0
+    field.data[:, :, 0, 0] = 7.0
+    field.interp_method = XLinearInvdistLandTracer()
+
+    with np.errstate(divide="raise", invalid="raise"):
+        value = field[0, 0, 0.0, 0.0]
+
+    np.testing.assert_array_almost_equal(value, 7.0)
+
+
 @pytest.mark.parametrize("mesh", [SphericalMesh(), FlatMesh()])
 def test_interpolation_mesh_type(mesh, npart=10):
     mesh_str = "spherical" if mesh.is_spherical() else "flat"
