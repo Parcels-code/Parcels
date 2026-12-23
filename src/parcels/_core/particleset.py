@@ -86,7 +86,7 @@ class ParticleSet:
         self._kernel: Kernel | None = None
 
         self.fieldset = fieldset
-        pclass = _particle_class_with_mesh(pclass, fieldset.mesh)
+        pclass = _particle_class_with_mesh(pclass, fieldset.mesh, z_units=fieldset.vertical_units)
         t = np.empty(shape=0) if t is None else np.array(t).flatten()
         y = np.empty(shape=0) if y is None else np.array(y).flatten()
         x = np.empty(shape=0) if x is None else np.array(x).flatten()

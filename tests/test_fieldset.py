@@ -12,7 +12,12 @@ from re_assert import Matches
 import parcels.tutorial
 import tests
 from parcels import Particle, ParticleFile, ParticleSet, Variable, convert
-from parcels._core.fieldset import FieldSet, IncompatibleMeshesException, _datetime_to_msg
+from parcels._core.fieldset import (
+    FieldSet,
+    IncompatibleMeshesException,
+    IncompatibleVerticalUnitsException,
+    _datetime_to_msg,
+)
 from parcels._core.mesh import SphericalMesh
 from parcels._core.model import _default_vector_field_components, _infer_mesh_from_sgrid_data
 from parcels._core.statuscodes import CalendarError
@@ -271,6 +276,7 @@ def test_fieldset_samegrids_UV():
 
     assert fieldset.U.grid is fieldset.V.grid
     assert len(fieldset.gridset) == 1
+    assert fieldset.vertical_units == "m"
 
 
 def test_fieldset_grid_deduplication():
@@ -399,6 +405,25 @@ def test_fieldset_add_different_meshes():
     )
 
     with pytest.raises(IncompatibleMeshesException, match="All ModelData objects must have the same meshes."):
+        _ = fset1 + fset2
+
+
+def test_fieldset_add_different_vertical_units():
+    ds1 = simple_UV_dataset(mesh_str="flat")
+    ds1["ZG"].attrs["units"] = "m"
+    ds2 = simple_UV_dataset(mesh_str="flat").rename({"U": "U_wind", "V": "V_wind"})
+    ds2["ZG"].attrs["units"] = "hPa"
+
+    fset1 = FieldSet.from_sgrid_conventions(ds1)
+    fset2 = FieldSet.from_sgrid_conventions(
+        ds2,
+        vector_fields={"UV_wind": ("U_wind", "V_wind")},
+    )
+
+    with pytest.raises(
+        IncompatibleVerticalUnitsException,
+        match="All grids in a FieldSet must use the same vertical units.",
+    ):
         _ = fset1 + fset2
 
 

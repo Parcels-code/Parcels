@@ -61,6 +61,13 @@ class ModelData(ABC):
     def mesh(self) -> FlatMesh | SphericalMesh:
         return self.grid.mesh
 
+    @property
+    def vertical_units(self) -> str | None:
+        if "Z" not in self.grid.axes:
+            return None
+        grid_z = getattr(self.grid, "z", None)
+        return getattr(grid_z, "attrs", {}).get("units")
+
     @abstractmethod
     def construct_fields(self) -> list[Field | VectorField]: ...
 

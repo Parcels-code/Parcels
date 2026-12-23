@@ -60,6 +60,17 @@ def test_particle_mesh_preserves_original_variables():
     assert flat.variables[1].attrs == {}
 
 
+def test_particle_z_units_match_grid_units():
+    particle = ParticleClass(
+        [
+            Variable("z", dtype=np.float64, attrs={"units": "m", "positive": "down"}),
+        ]
+    )
+    adapted = _particle_class_with_mesh(particle, SphericalMesh(), z_units="hPa")
+
+    assert adapted.variables[0].attrs == {"units": "hPa", "positive": "down"}
+
+
 def test_variable_init():
     var = Variable("test")
     assert var.name == "test"
