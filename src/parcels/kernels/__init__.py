@@ -1,5 +1,4 @@
 from ._advection import (
-    AdvectionAnalytical,
     AdvectionEE,
     AdvectionRK2,
     AdvectionRK2_3D,
@@ -16,7 +15,6 @@ from ._integration import RK2, RK4
 
 __all__ = [  # noqa: RUF022
     # advection
-    "AdvectionAnalytical",
     "AdvectionEE",
     "AdvectionRK2",
     "AdvectionRK2_3D",
