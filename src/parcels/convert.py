@@ -1174,10 +1174,9 @@ def _convert_Pa_to_hPa(ds: xr.Dataset) -> xr.Dataset:
     # Convert pressure from Pa to hPa and the pressure tendency from Pa/s to hPa/s
     if "ZG" in ds and ds["ZG"].units == "Pa":
         logger.info("Converting vertical coordinate from Pa to hPa")
-        ds["ZG"] = ds["ZG"] / 100.0
-        ds["ZG"].attrs["units"] = "hPa"
+        ds["ZG"] = (ds["ZG"] / 100.0).assign_attrs({**ds["ZG"].attrs, "units": "hPa"})
 
-    if "W" in ds and ds["W"].units in ["Pa/s", "Pa s^-1", "Pa s**-1"]:
+    if "W" in ds and ds["W"].units in ["Pa/s", "Pa s-1", "Pa s^-1", "Pa s**-1"]:
         logger.info("Converting W from Pa/s to hPa/s")
         ds["W"] = ds["W"] / 100.0
         ds["W"].attrs["units"] = "hPa/s"
@@ -1202,7 +1201,7 @@ def ecmwf_to_sgrid(*, fields: dict[str, xr.Dataset | xr.DataArray], coords: xr.D
 
     """
     field_das = _normalize_fields(fields)
-    ds = xr.merge(list(field_das.values()))
+    ds = xr.merge(list(field_das.values()) + ([coords] if coords is not None else []))
     ds.attrs.clear()  # Clear global attributes from the merging
 
     ds = _maybe_rename_variables(ds, _ERA5.varnames_mapping)
