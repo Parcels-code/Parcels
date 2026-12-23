@@ -92,6 +92,7 @@ class FieldSet:
         assert_compatible_calendars(self.fields.values())
         self.context: dict[str, float] = {}
         assert_models_have_same_mesh(self.models)
+        assert_models_have_same_vertical_units(self)
         # Wrap dask-backed field data in chunk caches by default. A model that is already wrapped (e.g. one that another
         # FieldSet holds too, after `+`) keeps its caches and the settings it was wrapped with.
         for model in self.models:
@@ -102,6 +103,15 @@ class FieldSet:
     def mesh(self) -> FlatMesh | SphericalMesh:
         """Mesh used by all models in the FieldSet."""
         return self.models[0].mesh
+
+    @property
+    def vertical_units(self) -> str | None:
+        """Vertical units used by all models in the FieldSet."""
+        for model in self.models:
+            units = model.vertical_units
+            if units is not None:
+                return units
+        return None
 
     def __setattr__(self, name, value):
         """Set field attribute by name. If context exists and name in context, raise error to prevent overwriting context variable."""
@@ -513,6 +523,23 @@ def assert_models_have_same_mesh(models: list[ModelData]):
             raise IncompatibleMeshesException(
                 f"All ModelData objects must have the same meshes. ModelData at index 0 has a mesh of {first_mesh!r} while ModelData at index {i} has mesh {model.mesh!r} "
             )
+
+
+class IncompatibleVerticalUnitsException(ValueError): ...
+
+
+def assert_models_have_same_vertical_units(fieldset: FieldSet):
+    vertical_units: set[str | None] = {fieldset.vertical_units}
+    for model in fieldset.models:
+        units = model.vertical_units
+        if units is not None:
+            vertical_units.add(units)
+
+    if len(vertical_units) > 1:
+        raise IncompatibleVerticalUnitsException(
+            f"All grids in a FieldSet must use the same vertical units. "
+            f"Got {sorted(vertical_units, key=lambda unit: unit or '')!r}"
+        )
 
 
 def assert_compatible_calendars(fields: Iterable[Field | VectorField]):

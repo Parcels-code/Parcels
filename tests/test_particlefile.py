@@ -68,6 +68,19 @@ def test_spatial_units_in_parquet_metadata(tmp_parquet, mesh_str, x_units, y_uni
     assert schema.field("z").metadata[b"units"] == b"m"
 
 
+def test_vertical_units_in_parquet_metadata(tmp_parquet):
+    ds = simple_UV_dataset(n_times=2, ny=3, nx=3, mesh_str="flat")
+    ds["ZG"].attrs["units"] = "hPa"
+    fieldset = FieldSet.from_sgrid_conventions(ds)
+    pset = ParticleSet(fieldset, x=0, y=0)
+    ofile = ParticleFile(tmp_parquet, outputdt=np.timedelta64(1, "s"))
+
+    pset.execute(DoNothing, runtime=np.timedelta64(1, "s"), dt=np.timedelta64(1, "s"), output_file=ofile)
+
+    schema = pq.read_schema(tmp_parquet)
+    assert schema.field("z").metadata[b"units"] == b"hPa"
+
+
 def test_particlefile_writes_variables_added_to_pset(fieldset, tmp_parquet):
     pset = ParticleSet(fieldset, x=0, y=0)
     ofile = ParticleFile(tmp_parquet, outputdt=np.timedelta64(1, "s"))

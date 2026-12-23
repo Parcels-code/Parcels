@@ -134,8 +134,14 @@ def _get_spatial_units(mesh: SphericalMesh | FlatMesh) -> dict[str, str]:
     raise TypeError(f"Unknown mesh type: {type(mesh).__name__}")
 
 
-def _particle_class_with_mesh(particle: ParticleClass, mesh: SphericalMesh | FlatMesh) -> ParticleClass:
+def _particle_class_with_mesh(
+    particle: ParticleClass,
+    mesh: SphericalMesh | FlatMesh,
+    z_units: str | None = None,
+) -> ParticleClass:
     units = _get_spatial_units(mesh)
+    if z_units is not None:
+        units["z"] = z_units
     variables = []
     for var in particle.variables:
         if var.to_write and var.name in units:
