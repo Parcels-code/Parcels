@@ -29,6 +29,11 @@ def fieldset_repr(fieldset: FieldSet) -> str:
     return buf.getvalue().rstrip()
 
 
+def _is_timevarying_z(grid: Any) -> bool:
+    """Check if the grid has time-varying z coordinates"""
+    return False if grid.z.ndim == 1 else True
+
+
 def field_repr(field: Field, level: int = 0) -> str:
     """Return a pretty repr for Field"""
     with xr.set_options(display_expand_data=False):
@@ -38,6 +43,7 @@ def field_repr(field: Field, level: int = 0) -> str:
         interp_method   : {field.interp_method!r}
         time_interval   : {field.time_interval!r}
         igrid           : {field.igrid!r}
+        time-varying z  : {_is_timevarying_z(field.grid)}
         backend         : {_field_backend(field)}
     DataArray:
 {textwrap.indent(repr(field.data), 8 * " ")}
@@ -68,6 +74,7 @@ def xgrid_repr(grid: Any) -> str:
     Parcels attributes:
         mesh                  : {grid.mesh}
         spatialhash           : {grid._spatialhash}
+        time-varying z        : {_is_timevarying_z(grid)}
     SGRID Metadata:
 {textwrap.indent(sgrid_metadata.getvalue().rstrip(), 8 * " ")}
 """
