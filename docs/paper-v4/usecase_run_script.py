@@ -113,7 +113,7 @@ fieldset_wind = parcels.FieldSet.from_sgrid_conventions(
 fieldset += fieldset_wind
 
 fieldset = fieldset.to_chunk_cached_arrays()
-fieldset.describe()
+print(fieldset)
 
 # %% Create the simulation
 release = "coast"  # 'coast' or 'off_shore'

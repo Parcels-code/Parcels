@@ -63,10 +63,10 @@ fieldset = parcels.FieldSet.from_sgrid_conventions(ds_fset)
 
 The {py:obj}`parcels.FieldSet` keeps the (dask) chunks it has already read in an in-memory cache, instead of re-reading them from disk on every time step. This is especially useful for large datasets. For more information about squeezing performance out of Parcels, see the [performance tutorial](./simulation_performance.md).
 
-You can inspect the {py:obj}`parcels.FieldSet` object with the `describe` method in order to see which {py:obj}`parcels.Field`s are included, and which grid and interpolation method is used for each field. This also gives information on the type of mesh and the time interval of the {py:obj}`parcels.FieldSet`:
+You can inspect the {py:obj}`parcels.FieldSet` object to see which {py:obj}`parcels.Field`s are included, and which grid and interpolation method is used for each field. This also gives information on the type of mesh and the time interval of the {py:obj}`parcels.FieldSet`:
 
 ```{code-cell}
-fieldset.describe()
+print(fieldset)
 ```
 
 The subset contains a region of the Agulhas current along the southeastern coast of Africa:
