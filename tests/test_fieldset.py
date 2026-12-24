@@ -7,7 +7,6 @@ import pandas as pd
 import pytest
 import xarray as xr
 from hypothesis import given, settings
-from re_assert import Matches
 
 import parcels.tutorial
 import tests
@@ -54,7 +53,9 @@ def test_fieldset_init_wrong_types():
 
 
 def test_fieldset_repr(fieldset):
-    Matches(r"\<.*FieldSet object at.*\>").assert_matches(repr(fieldset))
+    fieldset_repr = repr(fieldset)
+    assert "| Name" in fieldset_repr
+    assert "mesh: FlatMesh()" in fieldset_repr
 
 
 def test_fieldset_add_context(fieldset):

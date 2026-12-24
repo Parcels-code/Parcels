@@ -271,7 +271,7 @@ Once the metadata looks right, pass the dataset to {py:func}`parcels.FieldSet.fr
 
 ```{code-cell}
 fieldset = parcels.FieldSet.from_sgrid_conventions(ds)
-fieldset.describe()
+print(fieldset)
 ```
 
 Here we check that:
@@ -377,7 +377,7 @@ Then check the result:
 ds = mymodel_to_sgrid(fields={...}, coords=...)
 ds.sgrid.metadata.describe()
 fieldset = parcels.FieldSet.from_sgrid_conventions(ds)
-fieldset.describe()
+print(fieldset)
 ```
 
 ## Contributing your converter to Parcels

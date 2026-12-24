@@ -23,6 +23,30 @@ def test_uxgrid_axes(uxds):
 
 
 @pytest.mark.parametrize("time_varying", [False, True])
+def test_uxgrid_repr(time_varying):
+    uxds = uxdatasets["stommel_gyre_delaunay"]
+    if time_varying:
+        values = np.broadcast_to(
+            np.array([0.0, 1.0])[None, :, None],
+            (2, 2, uxds.uxgrid.n_face),
+        )
+        z = ux.UxDataArray(
+            values,
+            dims=("time", "ZG", "n_face"),
+            uxgrid=uxds.uxgrid,
+            attrs={"positive": "up"},
+        )
+    else:
+        z = uxds.coords["ZG"].copy(deep=True)
+    grid = UxGrid(uxds.uxgrid, z=z, mesh=FlatMesh())
+
+    grid_repr = repr(grid)
+    assert grid_repr.startswith("<UxGrid>")
+    assert "time-varying z        : " + str(time_varying) in grid_repr
+    assert "uxarray Grid:" in grid_repr
+
+
+@pytest.mark.parametrize("time_varying", [False, True])
 def test_uxgrid_depth_positive_direction(time_varying):
     uxds = uxdatasets["stommel_gyre_delaunay"]
     if time_varying:

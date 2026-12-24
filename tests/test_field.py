@@ -43,11 +43,15 @@ def test_field_init_param_types():
 
 
 def test_field_repr(fieldset):
-    Matches(r"Field\(name=.*, model=.*\)").assert_matches(repr(fieldset.U))
+    Matches(r"<Field 'U'>").assert_matches(repr(fieldset.U))
 
 
 def test_vectorfield_repr(fieldset):
-    Matches(r"\<.*VectorField object at.*\>").assert_matches(repr(fieldset.UV))
+    vectorfield_repr = repr(fieldset.UV)
+    Matches(r"<VectorField 'UV'>").assert_matches(vectorfield_repr)
+    assert "U                     : 'U'" in vectorfield_repr
+    assert "V                     : 'V'" in vectorfield_repr
+    assert "W                     :" not in vectorfield_repr
 
 
 def test_vectorfield_init_different_time_intervals():

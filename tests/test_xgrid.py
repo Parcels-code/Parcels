@@ -60,7 +60,26 @@ def test_grid_init_param_types(ds):
 
 
 def test_xgrid_repr(fieldset):
-    Matches(r"\<.*XGrid object at.*\>").assert_matches(repr(fieldset.U.grid))
+    grid_repr = repr(fieldset.U.grid)
+    Matches(r"<XGrid>").assert_matches(grid_repr)
+    assert "SGRID Metadata:" in grid_repr
+    assert "Grid2DMetadata" in grid_repr
+    assert "Axis padding:" in grid_repr
+    assert "time-varying z        : False" in grid_repr
+
+
+@pytest.mark.parametrize(
+    ("dataset_factory", "expected"),
+    [
+        (simple_UV_dataset, False),
+        (simple_UV_sigma_dataset, True),
+    ],
+)
+def test_xgrid_repr_timevarying_z(dataset_factory, expected):
+    ds = dataset_factory(n_times=2, nz=3, ny=4, nx=4)
+    grid = FieldSet.from_sgrid_conventions(ds).U.grid
+
+    assert f"time-varying z        : {expected}" in repr(grid)
 
 
 @pytest.mark.parametrize("ds, attr, expected", test_cases)

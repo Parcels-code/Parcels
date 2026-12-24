@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import textwrap
 from dataclasses import dataclass
+from io import StringIO
 from typing import TYPE_CHECKING, Any, Literal, cast
 
 import array_api_compat
@@ -23,24 +24,14 @@ if TYPE_CHECKING:
 
 def fieldset_repr(fieldset: FieldSet) -> str:
     """Return a pretty repr for FieldSet"""
-    fields = cast(
-        "list[Field]", [f for f in fieldset.fields.values() if getattr(f.__class__, "__name__", "") == "Field"]
-    )
-    vfields = cast(
-        "list[VectorField]",
-        [f for f in fieldset.fields.values() if getattr(f.__class__, "__name__", "") == "VectorField"],
-    )
+    buf = StringIO()
+    fieldset.describe(buf)
+    return buf.getvalue().rstrip()
 
-    fields_repr = "\n".join([repr(f) for f in fields])
-    vfields_repr = "\n".join([vectorfield_repr(vf, from_fieldset_repr=True) for vf in vfields])
 
-    out = f"""<{type(fieldset).__name__}>
-    fields:
-{textwrap.indent(fields_repr, 8 * " ")}
-    vectorfields:
-{textwrap.indent(vfields_repr, 8 * " ")}
-"""
-    return textwrap.dedent(out).strip()
+def _is_timevarying_z(grid: Any) -> bool:
+    """Check if the grid has time-varying z coordinates"""
+    return False if grid.z.ndim == 1 else True
 
 
 def field_repr(field: Field, level: int = 0) -> str:
@@ -52,34 +43,53 @@ def field_repr(field: Field, level: int = 0) -> str:
         interp_method   : {field.interp_method!r}
         time_interval   : {field.time_interval!r}
         igrid           : {field.igrid!r}
+        time-varying z  : {_is_timevarying_z(field.grid)}
+        backend         : {_field_backend(field)}
     DataArray:
 {textwrap.indent(repr(field.data), 8 * " ")}
-{textwrap.indent(repr(field.grid), 4 * " ")}
 """
     return textwrap.indent(out, " " * level * 4).strip()
 
 
-def vectorfield_repr(vector_field: VectorField, from_fieldset_repr=False) -> str:
+def vectorfield_repr(vector_field: VectorField) -> str:
     """Return a pretty repr for VectorField"""
     out = f"""<{type(vector_field).__name__} {vector_field.name!r}>
     Parcels attributes:
         name                  : {vector_field.name!r}
         interp_method         : {vector_field.interp_method!r}
         vector_type           : {vector_field.vector_type!r}
-    {field_repr(vector_field.U, level=1) if not from_fieldset_repr else ""}
-    {field_repr(vector_field.V, level=1) if not from_fieldset_repr else ""}
-    {field_repr(vector_field.W, level=1) if not from_fieldset_repr and vector_field.W else ""}"""
+        U                     : {vector_field.U.name!r}
+        V                     : {vector_field.V.name!r}"""
+    if vector_field.W is not None:
+        out += f"\n        W                     : {vector_field.W.name!r}"
     return out
 
 
 def xgrid_repr(grid: Any) -> str:
     """Return a pretty repr for Grid"""
+    sgrid_metadata = StringIO()
+    grid.sgrid_metadata.describe(sgrid_metadata)
+
     out = f"""<{type(grid).__name__}>
     Parcels attributes:
         mesh                  : {grid.mesh}
         spatialhash           : {grid._spatialhash}
+        time-varying z        : {_is_timevarying_z(grid)}
     SGRID Metadata:
-{textwrap.indent(repr(grid.sgrid_metadata), 8 * " ")}
+{textwrap.indent(sgrid_metadata.getvalue().rstrip(), 8 * " ")}
+"""
+    return textwrap.dedent(out).strip()
+
+
+def uxgrid_repr(grid: Any) -> str:
+    """Return a pretty repr for UxGrid"""
+    out = f"""<{type(grid).__name__}>
+    Parcels attributes:
+        mesh                  : {grid.mesh}
+        spatialhash           : {grid._spatialhash}
+        time-varying z        : {_is_timevarying_z(grid)}
+    uxarray Grid:
+{textwrap.indent(repr(grid.uxgrid), 8 * " ")}
 """
     return textwrap.dedent(out).strip()
 

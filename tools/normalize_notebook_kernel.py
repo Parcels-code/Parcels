@@ -13,8 +13,14 @@ def normalize_notebook(path: Path) -> None:
 
     name = kernelspec["name"]
     display_name = "Python 3" if name == "python3" else name
-    if kernelspec.get("display_name") != display_name:
-        kernelspec["display_name"] = display_name
+
+    canonical_kernelspec = {
+        "language": kernelspec["language"],
+        "name": name,
+        "display_name": display_name,
+    }
+    if list(kernelspec) != list(canonical_kernelspec):
+        notebook["metadata"]["kernelspec"] = canonical_kernelspec
         path.write_text(json.dumps(notebook, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 

@@ -18,6 +18,7 @@ from parcels._core.utils.string import _assert_str_and_python_varname
 from parcels._core.uxgrid import UxGrid
 from parcels._core.warnings import FieldEvalWarning
 from parcels._core.xgrid import XGrid
+from parcels._repr_utils import field_repr, vectorfield_repr
 from parcels._typing import VectorType
 from parcels.interpolators import ScalarInterpolator, VectorInterpolator
 
@@ -155,7 +156,7 @@ class Field:
         return self.model.time_interval
 
     def __repr__(self):
-        return f"Field(name={self.name!r}, model={self.model})"
+        return field_repr(self)
 
     @property
     def interp_method(self):
@@ -281,8 +282,8 @@ class VectorField:
 
         self.interp_method = interp_method
 
-    # def __repr__(self):
-    #     return vectorfield_repr(self)
+    def __repr__(self):
+        return vectorfield_repr(self)
 
     @property
     def interp_method(self):
@@ -345,7 +346,7 @@ class VectorField:
             _update_particle_states_interp_value(particles, vel)
             _mask_outofbounds_values(grid_positions, vel)
 
-        if "3D" == self.vector_type:
+        if self.vector_type == "3D":
             return (u, v, w)
         else:
             return (u, v)
