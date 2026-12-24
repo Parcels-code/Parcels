@@ -60,7 +60,11 @@ def test_grid_init_param_types(ds):
 
 
 def test_xgrid_repr(fieldset):
-    Matches(r"\<.*XGrid object at.*\>").assert_matches(repr(fieldset.U.grid))
+    grid_repr = repr(fieldset.U.grid)
+    Matches(r"<XGrid>").assert_matches(grid_repr)
+    assert "SGRID Metadata:" in grid_repr
+    assert "Grid2DMetadata" in grid_repr
+    assert "Axis padding:" in grid_repr
 
 
 @pytest.mark.parametrize("ds, attr, expected", test_cases)
