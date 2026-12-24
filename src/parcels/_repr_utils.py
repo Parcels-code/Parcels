@@ -81,6 +81,19 @@ def xgrid_repr(grid: Any) -> str:
     return textwrap.dedent(out).strip()
 
 
+def uxgrid_repr(grid: Any) -> str:
+    """Return a pretty repr for UxGrid"""
+    out = f"""<{type(grid).__name__}>
+    Parcels attributes:
+        mesh                  : {grid.mesh}
+        spatialhash           : {grid._spatialhash}
+        time-varying z        : {_is_timevarying_z(grid)}
+    uxarray Grid:
+{textwrap.indent(repr(grid.uxgrid), 8 * " ")}
+"""
+    return textwrap.dedent(out).strip()
+
+
 def particleset_repr(pset: ParticleSet) -> str:
     """Return a pretty repr for ParticleSet"""
     if len(pset) < 10:

@@ -12,6 +12,7 @@ from parcels._core.basegrid import BaseGrid
 from parcels._core.index_search import GRID_SEARCH_ERROR, _search_1d_array, _search_1d_columns, uxgrid_point_in_cell
 from parcels._core.mesh import BaseMesh, TMesh, is_spherical
 from parcels._core.utils.array_backend import array_namespace
+from parcels._repr_utils import uxgrid_repr
 from parcels.interpolators import (
     UxVerticalCoordinateConstantFace,
     UxVerticalCoordinateLinearNode,
@@ -86,6 +87,9 @@ class UxGrid(BaseGrid):
             self._init_time_varying_z()
         if is_dask_collection(self.uxgrid.face_node_connectivity.data):
             self.uxgrid.face_node_connectivity.load()
+
+    def __repr__(self) -> str:
+        return uxgrid_repr(self)
 
     def _init_time_varying_z(self) -> None:
         """Checks the dims of a time-varying (3D) z and assigns its default z_interp_method."""
