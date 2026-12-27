@@ -22,6 +22,23 @@ if TYPE_CHECKING:
 _CORNER_AXES: tuple[ptyping.XgcmAxisDirection, ...] = ("T", "Z", "Y", "X")
 
 
+def fast_unique(array):
+    min_vals = np.min(array, axis=1)
+    array -= min_vals.reshape(-1, 1)
+    max_vals = np.max(array, axis=1)
+    mult = [1]
+    summed_idx = np.zeros(array.shape[1], dtype=np.int64)
+    for i_dim in range(len(max_vals)):
+        summed_idx += mult[-1] * array[i_dim]
+        mult.append(mult[-1] * (max_vals[i_dim] + 1))
+    unq_summed, inverse = np.unique(summed_idx, sorted=False, return_inverse=True)
+    unq_array = []
+    for i_dim in range(len(max_vals)):
+        unq_array.append(np.mod(unq_summed, mult[i_dim + 1]) // mult[i_dim])
+    unq_array = np.concat(unq_array).reshape(array.shape[0], -1)
+    return unq_array + min_vals.reshape(-1, 1), inverse
+
+
 def _gather_corners(
     data: xr.DataArray,
     axis_dim: dict[ptyping.XgridAxis, str],
@@ -63,6 +80,8 @@ def _gather_corners(
     shape = (*counts, npart)
 
     selection_dict = {}
+    flat_dims = []
+    true_dims = []
     for i, axis in enumerate(_CORNER_AXES):
         if dims[axis] is not None and dims[axis] in data.dims:
             stacked = np.stack(np.broadcast_arrays(*levels[axis]))  # (n_levels, npart)
@@ -71,8 +90,23 @@ def _gather_corners(
             other_slots = tuple(j for j in range(len(_CORNER_AXES)) if j != i)
             in_slot_i = np.expand_dims(stacked, other_slots)
             selection_dict[dims[axis]] = xr.Variable("points", np.broadcast_to(in_slot_i, shape).reshape(-1))
+            if counts[i] == 1:
+                flat_dims.append(dims[axis])
+            else:
+                true_dims.append(dims[axis])
 
-    return data.variable.isel(selection_dict).data.reshape(shape)
+    # TODO: fix lat/lon being hardcoded for 2 dimensional particle positions
+    new_array = np.concat([selection_dict[dim].values for dim in true_dims]).reshape(len(true_dims), -1)
+    unique_corner_ids, inverse = fast_unique(new_array)
+
+    new_selection_dict = {k: v[: unique_corner_ids.shape[1]] for k, v in selection_dict.items() if k in flat_dims}
+    new_selection_dict.update(
+        {key: xr.Variable("points", unique_corner_ids[i_key]) for i_key, key in enumerate(true_dims)}
+    )
+    new_data = data.variable.isel(new_selection_dict).data
+
+    broadcasted_data = new_data[inverse].reshape(*counts, -1)
+    return broadcasted_data
 
 
 def _get_corner_data_Agrid(
